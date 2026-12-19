@@ -1,0 +1,14 @@
+{
+  "name": "spoiler-umbrella-promo-video",
+  "private": true,
+  "description": "紹介動画（HyperFrames で HTML から MP4 を書き出す）",
+  "scripts": {
+    "sync": "./sync.sh",
+    "render:landscape": "./sync.sh && HYPERFRAMES_NO_TELEMETRY=1 hyperframes render landscape -o out/promo-16x9-30s.mp4",
+    "render:portrait": "./sync.sh && HYPERFRAMES_NO_TELEMETRY=1 hyperframes render portrait -o out/promo-9x16-15s.mp4"
+  },
+  "devDependencies": {
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.49"
+  }
+}

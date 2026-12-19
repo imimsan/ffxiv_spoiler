@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja" data-sf-theme="dim">
+<head>
+<meta charset="utf-8">
+<title>ネタバレよけ傘 紹介動画（縦 9:16・15 秒）</title>
+<link rel="stylesheet" href="shared/sf-content.css">
+<link rel="stylesheet" href="shared/promo.css">
+<script src="shared/gsap.min.js"></script>
+<script src="shared/rain-scene.js"></script>
+<script src="shared/timeline.js"></script>
+<style>
+  #root { width: 1080px; height: 1920px; }
+  .hero-copy { position: absolute; left: 80px; right: 60px; top: 250px; }
+  .hero-copy .eyebrow { font-size: 30px; margin-bottom: 30px; }
+  .hero-copy .display { font-size: 118px; }
+  .hero-copy .lead { margin-top: 40px; font-size: 38px; line-height: 1.6; }
+
+  .cap { position: absolute; left: 80px; right: 60px; top: 170px; }
+  .cap .eyebrow { font-size: 28px; margin-bottom: 22px; }
+  .cap h2 { font-weight: 800; font-size: 84px; line-height: 1.18; letter-spacing: -.02em; }
+  .cap p { margin-top: 26px; font-size: 34px; color: var(--sub); line-height: 1.55; }
+  .tl { position: absolute; left: 75px; top: 700px; width: 600px; height: 740px; transform-origin: 0 0; }
+  .tl .tl-view { position: relative; height: 680px; overflow: hidden; }
+
+  .scrim { background: linear-gradient(180deg, rgba(4, 9, 21, .8) 0%, rgba(4, 9, 21, .55) 45%, rgba(4, 9, 21, 0) 70%); }
+  .end { position: absolute; left: 80px; right: 60px; top: 300px; }
+  .end .brand img { width: 150px; height: 150px; border-radius: 34px; box-shadow: 0 20px 60px -10px rgba(80, 160, 255, .6); }
+  .end .brand h1 { margin-top: 40px; font-weight: 800; font-size: 124px; letter-spacing: -.03em; line-height: 1.1; }
+  .end .tagline { margin-top: 44px; font-size: 44px; line-height: 1.5; }
+  .end .tagline em { font-style: normal; color: var(--sky); }
+  .end .note { margin-top: 30px; font-size: 32px; }
+  .fine { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font-size: 26px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="promo" data-start="0" data-duration="15" data-width="1080" data-height="1920">
+  <div class="layer sky"><div class="glow"></div><div class="fog f1"></div><div class="fog f2"></div></div>
+  <canvas id="rain" class="rain"></canvas>
+  <div class="layer vignette"></div>
+  <div class="layer scrim" id="scrim"></div>
+
+  <!-- 1. 夜の雨 -->
+  <div class="hero-copy" id="hero">
+    <p class="eyebrow" id="h-eb">FF14 8.0 をこれから遊ぶ人へ</p>
+    <h1 class="display">
+      <span class="line" id="h-l1">ネタバレの雨は、</span>
+      <span class="line" id="h-l2"><em>傘の外</em>で。</span>
+    </h1>
+    <p class="lead" id="h-lead">X（パソコン版）に降ってくる<br>ネタバレを、傘がはじいて<br>伏せ字にします。</p>
+  </div>
+
+  <!-- 2. たたまれるタイムライン -->
+  <div class="cap" id="cap">
+    <p class="eyebrow">しくみ</p>
+    <h2>あやしい投稿だけ、<br>目の前でたたむ。</h2>
+    <p>理由だけ残して、語そのものは見せません。</p>
+  </div>
+  <div class="tl" id="tl">
+    <div class="tl-head"><span class="dot"></span><span>ホーム</span>
+      <span class="ext"><img src="shared/icon128.png" alt=""><span class="badge" id="badge">0</span></span></div>
+    <div class="tl-view"><div class="tl-scroll" id="tls"></div></div>
+  </div>
+
+  <!-- 3. 終わり -->
+  <div class="end" id="end">
+    <div class="brand"><img src="shared/icon128.png" alt=""><h1>ネタバレよけ傘</h1></div>
+    <p class="tagline">FF14 8.0 のネタバレから、<br><em>X（パソコン版）</em>の<br>タイムラインを守る拡張機能。</p>
+    <p class="note">パソコンの Chrome・Edge で使えます。</p>
+  </div>
+  <p class="fine" id="fine">画面の投稿・名前・語はすべて架空のものです。</p>
+</div>
+
+<script>
+(async () => {
+  await Promise.all([
+    document.fonts.load('400 30px "Umbrella Rounded"', 'あ●'),
+    document.fonts.load('700 30px "Umbrella Rounded"', 'ヴァルドの正体は…●'),
+    document.fonts.load('800 30px "Umbrella Rounded"', 'あ'),
+    document.fonts.load('400 15px "Noto Sans JP"', 'あ'),
+    document.fonts.load('700 15px "Noto Sans JP"', 'あ'),
+  ]);
+  await document.fonts.ready;
+  const $ = (s) => document.querySelector(s);
+  const W = 1080, H = 1920;
+
+  const rain = RainScene($('#rain'), {
+    W, H, R: 230, baseX: W * 0.5, baseY: H * 0.74, sway: 0.13, drops: 320, maxTiles: 28, spawn: 3.8, size: 1.4, seed: 11,
+  });
+
+  const posts = buildTimeline($('#tls'), POSTS);
+  const geo = posts.map((p) => {
+    const h0 = p.querySelector('.orig').offsetHeight;
+    const ph = p.querySelector('.sf-ph');
+    const h1 = ph ? ph.offsetHeight + 24 : h0;
+    p.style.height = h0 + 'px';
+    return { h0, h1 };
+  });
+
+  const tl = gsap.timeline({ paused: true });
+  const E = 'expo.out';
+
+  // ---- 1. 夜の雨（0〜5 秒） ----
+  tl.fromTo(['#h-eb', '#h-l1', '#h-l2', '#h-lead'], { opacity: 0, y: 36, filter: 'blur(12px)' },
+    { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.2, ease: E, stagger: 0.24 }, 0.2);
+  tl.to('#hero', { opacity: 0, y: -40, filter: 'blur(10px)', duration: 0.7, ease: 'power2.in' }, 4.6);
+  tl.fromTo('#scrim', { opacity: 0.6 }, { opacity: 0, duration: 1 }, 4.8);
+  tl.fromTo('#rain', { opacity: 1 }, { opacity: 0.25, duration: 1, ease: 'power2.inOut' }, 4.8);
+
+  // ---- 2. たたまれるタイムライン（5〜11.6 秒） ----
+  tl.fromTo('#cap', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.9, ease: E }, 5.2);
+  tl.fromTo('#tl', { opacity: 0, y: 260, rotationX: 18, scale: 1.55 },
+    { opacity: 1, y: 0, rotationX: 0, scale: 1.55, transformPerspective: 2400, duration: 1.3, ease: E }, 5.1);
+  const sweep = (i, at) => {
+    const p = posts[i];
+    const sw = p.querySelector('.sweep');
+    tl.fromTo(sw, { backgroundPosition: '150% 0' }, { backgroundPosition: '-50% 0', duration: 0.8, ease: 'none', immediateRender: false }, at);
+    tl.fromTo(sw, { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    tl.to(sw, { opacity: 0, duration: 0.45 }, at + 0.35);
+    tl.fromTo(p.querySelectorAll('mark'), { '--mk': 0 }, { '--mk': 0.45, duration: 0.3, immediateRender: false }, at + 0.2);
+  };
+  let hidden = 0;
+  const badgeAt = [];
+  const fold = (i, at) => {
+    const p = posts[i];
+    tl.fromTo(p, { height: geo[i].h0 }, { height: geo[i].h1, duration: 0.9, ease: 'power3.inOut', immediateRender: false }, at);
+    tl.fromTo(p.querySelector('.orig'), { rotationX: 0, opacity: 1 }, { rotationX: -96, opacity: 0, duration: 0.7, ease: 'power2.in', immediateRender: false }, at);
+    tl.fromTo(p.querySelector('.sf-ph'), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, ease: E, immediateRender: false }, at + 0.45);
+    badgeAt.push([at + 0.5, ++hidden]);
+  };
+  sweep(1, 6.3); sweep(3, 6.6);
+  fold(1, 7.1); fold(3, 7.6);
+  const scrollTo = geo.slice(0, 4).reduce((a, g, i) => a + (i === 1 || i === 3 ? g.h1 : g.h0), 0) - 30;
+  tl.fromTo('#tls', { y: 0 }, { y: -(scrollTo - 230), duration: 1.6, ease: 'power2.inOut' }, 8.7);
+  sweep(5, 10.0);
+  fold(5, 10.4);
+  tl.to(['#cap', '#tl'], { opacity: 0, y: -30, duration: 0.6, ease: 'power2.in' }, 11.6);
+
+  // ---- 3. 終わり（12〜15 秒） ----
+  tl.to('#rain', { opacity: 1, duration: 1, ease: 'power2.out' }, 11.8);
+  tl.to('#scrim', { opacity: 1, duration: 1 }, 11.8);
+  tl.fromTo('#end .brand', { opacity: 0, y: 30, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.1, ease: E }, 12.1);
+  tl.fromTo(['#end .tagline', '#end .note'], { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: E, stagger: 0.22 }, 12.5);
+  tl.fromTo('#fine', { opacity: 0 }, { opacity: 1, duration: 0.7 }, 12.9);
+  tl.set({}, {}, 15);
+
+  const badge = $('#badge');
+  tl.eventCallback('onUpdate', () => {
+    const t = tl.time();
+    rain.seek(t);
+    let n = 0;
+    for (const [at, v] of badgeAt) if (t >= at) n = v;
+    badge.textContent = String(n);
+  });
+  rain.seek(0);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines.promo = tl;
+})();
+</script>
+</body>
+</html>

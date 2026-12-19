@@ -1,0 +1,11 @@
+node_modules/
+out/
+fonts/*.ttf
+shared/gsap.min.js
+shared/sf-content.css
+shared/icon128.png
+landscape/shared/
+landscape/fonts/
+portrait/shared/
+portrait/fonts/
+.hyperframes/

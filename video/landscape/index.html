@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ja" data-sf-theme="dim">
+<head>
+<meta charset="utf-8">
+<title>ネタバレよけ傘 紹介動画（横 16:9・30 秒）</title>
+<link rel="stylesheet" href="shared/sf-content.css">
+<link rel="stylesheet" href="shared/promo.css">
+<script src="shared/gsap.min.js"></script>
+<script src="shared/rain-scene.js"></script>
+<script src="shared/timeline.js"></script>
+<style>
+  #root { width: 1920px; height: 1080px; }
+  .hero-copy { position: absolute; left: 150px; top: 250px; width: 980px; }
+  .hero-copy .eyebrow { font-size: 26px; margin-bottom: 26px; }
+  .hero-copy .display { font-size: 116px; }
+  .hero-copy .lead { margin-top: 34px; font-size: 32px; line-height: 1.6; }
+  .meter.m1 { position: absolute; right: 90px; bottom: 80px; font-size: 22px; }
+  .meter.m1 b { font-size: 46px; min-width: 2.2ch; }
+
+  .s2-copy { position: absolute; left: 150px; top: 210px; width: 700px; }
+  .s2-copy .eyebrow { font-size: 24px; margin-bottom: 22px; }
+  .s2-copy h2 { font-weight: 800; font-size: 74px; line-height: 1.18; letter-spacing: -.02em; }
+  .s2-copy .steps { margin-top: 60px; gap: 34px; }
+  .s2-copy .steps li { padding-left: 76px; font-size: 25px; line-height: 1.55; }
+  .s2-copy .steps li .n { width: 52px; height: 52px; font-size: 26px; }
+  .s2-copy .steps li b { font-size: 33px; margin-bottom: 4px; }
+  .stage { position: absolute; left: 960px; top: 0; width: 960px; height: 1080px; perspective: 2200px; }
+  .tl { position: absolute; left: 30px; top: 96px; width: 600px; height: 640px; transform-origin: 0 0; }
+  .tl .tl-view { position: relative; height: 580px; overflow: hidden; }
+
+  .s3 { position: absolute; inset: 0; }
+  .s3 h2 { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-weight: 800; font-size: 78px; letter-spacing: -.02em; }
+  .s3 .cards { position: absolute; left: 170px; right: 170px; top: 330px; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+  .s3 .card { min-height: 470px; }
+  .s3 .card .tag { font-size: 24px; margin-bottom: 16px; }
+  .s3 .card h3 { font-size: 50px; line-height: 1.3; margin-bottom: 22px; }
+  .s3 .card p.body { font-size: 26px; line-height: 1.65; }
+  .s3 .seg { margin-top: 34px; }
+  .s3 .seg span { font-size: 26px; padding: 12px 0; }
+  .s3 .seg-scale { margin-top: 10px; font-size: 20px; }
+  .s3 .words { margin-top: 34px; }
+  .s3 .words span { font-size: 24px; }
+
+  .end { position: absolute; left: 150px; top: 300px; width: 1000px; }
+  .end .brand { display: flex; align-items: center; gap: 30px; }
+  .end .brand img { width: 128px; height: 128px; border-radius: 28px; box-shadow: 0 20px 60px -10px rgba(80, 160, 255, .6); }
+  .end .brand h1 { font-weight: 800; font-size: 112px; letter-spacing: -.03em; line-height: 1.1; }
+  .end .tagline { margin-top: 42px; font-size: 36px; color: var(--ink); line-height: 1.5; }
+  .end .tagline em { font-style: normal; color: var(--sky); }
+  .end .note { margin-top: 26px; font-size: 26px; }
+  .scrim { background: radial-gradient(70% 90% at 22% 45%, rgba(4, 9, 21, .78), rgba(4, 9, 21, 0) 70%); }
+  .fine { position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; font-size: 20px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="promo" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+  <div class="layer sky"><div class="glow"></div><div class="fog f1"></div><div class="fog f2"></div></div>
+  <canvas id="rain" class="rain"></canvas>
+  <div class="layer vignette"></div>
+  <div class="layer scrim" id="scrim"></div>
+
+  <!-- 1. 夜の雨 -->
+  <div class="hero-copy" id="hero">
+    <p class="eyebrow r" id="h-eb">FF14 8.0 をこれから遊ぶ人へ</p>
+    <h1 class="display">
+      <span class="line r" id="h-l1">ネタバレの雨は、</span>
+      <span class="line r" id="h-l2"><em>傘の外</em>で。</span>
+    </h1>
+    <p class="lead r" id="h-lead">X（パソコン版）に降ってくるネタバレを、<br>傘がはじいて伏せ字にします。</p>
+  </div>
+  <div class="meter m1 glass" id="meter"><span>はじいたネタバレ</span><b id="hits">0</b></div>
+
+  <!-- 2. たたまれるタイムライン -->
+  <div class="s2-copy" id="s2">
+    <p class="eyebrow">しくみ</p>
+    <h2>あやしい投稿だけ、<br>目の前でたたむ。</h2>
+    <ol class="steps">
+      <li id="st0"><span class="n">1</span><b>見つける</b>みんなが登録したネタバレ語を手がかりにします。</li>
+      <li id="st1"><span class="n">2</span><b>たたむ</b>投稿をそっと折りたたみ、理由だけ残します。<br>語そのものは見せません。</li>
+      <li id="st2"><span class="n">3</span><b>見たいときだけ</b>「表示する」で開けます。<br>強さはオフから 5 まで選べます。</li>
+    </ol>
+  </div>
+  <div class="stage" id="stage">
+    <div class="tl" id="tl">
+      <div class="tl-head"><span class="dot"></span><span>ホーム</span>
+        <span class="ext"><img src="shared/icon128.png" alt=""><span class="badge" id="badge">0</span></span></div>
+      <div class="tl-view"><div class="tl-scroll" id="tls"></div></div>
+    </div>
+  </div>
+
+  <!-- 3. 二つの入り口 -->
+  <div class="s3" id="s3">
+    <h2>傘をひとつ、どうぞ。</h2>
+    <div class="cards">
+      <div class="card glass" id="c1">
+        <p class="tag">ストーリーを進めている人へ</p>
+        <h3>入れるだけで、守ります。</h3>
+        <p class="body">ネタバレの可能性がある投稿を、そっとたたみます。</p>
+        <div class="seg" id="seg"><span>オフ</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        <div class="seg-scale"><span>ゆるめ</span><span>標準は 3</span><span>がっちり</span></div>
+      </div>
+      <div class="card glass" id="c2">
+        <p class="tag">クリアした人へ</p>
+        <h3>あなたの一語が、<br>次の人の傘に。</h3>
+        <p class="body">ネタバレになる語を登録すると、<br>2 人が同じ語を登録したときに全員へ配られます。</p>
+        <div class="words" id="words"><span>●●●●</span><span>●●●●●</span><span>●●●</span><span>●●●●●●</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 終わり -->
+  <div class="end" id="end">
+    <div class="brand"><img src="shared/icon128.png" alt=""><h1>ネタバレよけ傘</h1></div>
+    <p class="tagline">FF14 8.0 のネタバレから、<br><em>X（パソコン版）</em>のタイムラインを<br>守る拡張機能。</p>
+    <p class="note">パソコンの Chrome・Edge で使えます。</p>
+  </div>
+  <p class="fine" id="fine">画面の投稿・名前・語はすべて架空のものです。</p>
+</div>
+
+<script>
+(async () => {
+  await Promise.all([
+    document.fonts.load('400 30px "Umbrella Rounded"', 'あ●'),
+    document.fonts.load('700 30px "Umbrella Rounded"', 'ヴァルドの正体は…●'),
+    document.fonts.load('800 30px "Umbrella Rounded"', 'あ'),
+    document.fonts.load('400 15px "Noto Sans JP"', 'あ'),
+    document.fonts.load('700 15px "Noto Sans JP"', 'あ'),
+  ]);
+  await document.fonts.ready;
+  const $ = (s) => document.querySelector(s);
+  const W = 1920, H = 1080;
+
+  const hitsEl = $('#hits');
+  let shown = -1;
+  const rain = RainScene($('#rain'), {
+    W, H, R: 250, baseX: W * 0.745, baseY: H * 0.58, sway: 0.075, drops: 340, maxTiles: 34, spawn: 4.2, size: 1.35, seed: 7,
+    onHit: (n) => { if (n !== shown) { shown = n; hitsEl.textContent = String(n); } },
+  });
+
+  // タイムライン
+  const posts = buildTimeline($('#tls'), POSTS);
+  const geo = posts.map((p) => {
+    const h0 = p.querySelector('.orig').offsetHeight;
+    const ph = p.querySelector('.sf-ph');
+    const h1 = ph ? ph.offsetHeight + 24 : h0;
+    p.style.height = h0 + 'px';
+    return { h0, h1 };
+  });
+
+  const tl = gsap.timeline({ paused: true, onUpdate: () => rain.seek(tl.time()) });
+  const E = 'expo.out';
+
+  // ---- 1. 夜の雨（0〜8.6 秒） ----
+  tl.fromTo(['#h-eb', '#h-l1', '#h-l2', '#h-lead'], { opacity: 0, y: 36, filter: 'blur(12px)' },
+    { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.3, ease: E, stagger: 0.28 }, 0.3);
+  tl.fromTo('#meter', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 1, ease: E }, 1.6);
+  tl.to(['#hero', '#meter'], { opacity: 0, y: -40, filter: 'blur(10px)', duration: 0.8, ease: 'power2.in' }, 8.2);
+  tl.fromTo('#rain', { opacity: 1 }, { opacity: 0.28, duration: 1.2, ease: 'power2.inOut' }, 8.4);
+
+  // ---- 2. たたまれるタイムライン（8.8〜21 秒） ----
+  tl.fromTo('#s2', { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 1, ease: E }, 9.0);
+  tl.fromTo('#tl', { opacity: 0, x: 420, rotationY: -28, rotationX: 10, scale: 1.33 },
+    { opacity: 1, x: 0, rotationY: -12, rotationX: 6, scale: 1.33, duration: 1.6, ease: E }, 8.9);
+  tl.to('#tl', { rotationY: -6, rotationX: 3, duration: 11, ease: 'sine.inOut' }, 10.5);
+  const steps = ['#st0', '#st1', '#st2'];
+  gsap.set(steps, { opacity: 0.32 });
+  const stepOn = (i, at) => {
+    tl.to(steps[i], { opacity: 1, x: 8, duration: 0.5, ease: E }, at);
+    tl.to(`${steps[i]} .n`, { backgroundColor: '#a9d4ff', boxShadow: '0 0 24px rgba(169,212,255,.7)', duration: 0.5 }, at);
+    if (i > 0) tl.to(steps[i - 1], { opacity: 0.45, x: 0, duration: 0.5 }, at);
+  };
+  const sweep = (i, at) => {
+    const p = posts[i];
+    const sw = p.querySelector('.sweep');
+    tl.fromTo(sw, { backgroundPosition: '150% 0' }, { backgroundPosition: '-50% 0', duration: 0.8, ease: 'none', immediateRender: false }, at);
+    tl.fromTo(sw, { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    tl.to(sw, { opacity: 0, duration: 0.45 }, at + 0.35);
+    tl.fromTo(p.querySelectorAll('mark'), { '--mk': 0 }, { '--mk': 0.45, duration: 0.3, immediateRender: false }, at + 0.2);
+  };
+  let hidden = 0;
+  const badgeAt = [];
+  const fold = (i, at) => {
+    const p = posts[i];
+    tl.fromTo(p, { height: geo[i].h0 }, { height: geo[i].h1, duration: 0.9, ease: 'power3.inOut', immediateRender: false }, at);
+    tl.fromTo(p.querySelector('.orig'), { rotationX: 0, opacity: 1 }, { rotationX: -96, opacity: 0, duration: 0.7, ease: 'power2.in', immediateRender: false }, at);
+    tl.fromTo(p.querySelector('.sf-ph'), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, ease: E, immediateRender: false }, at + 0.45);
+    badgeAt.push([at + 0.5, ++hidden]);
+  };
+  stepOn(0, 10.3);
+  sweep(1, 10.8); sweep(3, 11.3);
+  stepOn(1, 12.4);
+  fold(1, 12.7); fold(3, 13.5);
+  // 下へ流す
+  const scrollTo = geo.slice(0, 4).reduce((a, g, i) => a + (i === 1 || i === 3 ? g.h1 : g.h0), 0) - 30;
+  tl.fromTo('#tls', { y: 0 }, { y: -scrollTo, duration: 2.6, ease: 'power2.inOut' }, 14.6);
+  sweep(5, 17.0);
+  fold(5, 17.6);
+  stepOn(2, 18.6);
+  const btn = posts[5].querySelectorAll('.sf-btn');
+  tl.fromTo(btn[0], { boxShadow: '0 0 0 0px rgba(29,155,240,0)' },
+    { keyframes: [{ boxShadow: '0 0 0 6px rgba(29,155,240,.7)', duration: 0.4 }, { boxShadow: '0 0 0 2px rgba(29,155,240,.5)', duration: 0.5 }, { boxShadow: '0 0 0 6px rgba(29,155,240,.7)', duration: 0.4 }, { boxShadow: '0 0 0 0px rgba(29,155,240,0)', duration: 0.6 }], immediateRender: false }, 19.0);
+  tl.to(['#s2', '#stage'], { opacity: 0, y: -30, duration: 0.7, ease: 'power2.in' }, 20.9);
+
+  // ---- 3. 二つの入り口（21.4〜26 秒） ----
+  tl.fromTo('#s3 h2', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1, ease: E }, 21.5);
+  tl.fromTo(['#c1', '#c2'], { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 1.1, ease: E, stagger: 0.25 }, 21.8);
+  const seg = [...document.querySelectorAll('#seg span')];
+  [0, 1, 2, 3].forEach((k) => {
+    tl.set(seg, { attr: { class: '' } }, 22.6 + k * 0.32);
+    tl.set(seg[k], { attr: { class: 'on' } }, 22.6 + k * 0.32);
+  });
+  tl.fromTo('#words span', { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(2)', stagger: 0.22 }, 23.2);
+  tl.to('#s3', { opacity: 0, y: -30, duration: 0.7, ease: 'power2.in' }, 25.8);
+
+  // ---- 4. 終わり（26.2〜30 秒） ----
+  tl.to('#rain', { opacity: 1, duration: 1.2, ease: 'power2.out' }, 26.0);
+  tl.fromTo('#scrim', { opacity: 0 }, { opacity: 1, duration: 1.2 }, 26.0);
+  tl.fromTo('#end .brand', { opacity: 0, y: 30, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.2, ease: E }, 26.4);
+  tl.fromTo(['#end .tagline', '#end .note'], { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1, ease: E, stagger: 0.25 }, 26.9);
+  tl.fromTo('#fine', { opacity: 0 }, { opacity: 1, duration: 0.8 }, 27.4);
+  tl.set({}, {}, 30);
+
+  // 拡張機能のバッジ（隠した数）は時刻から決める
+  const badge = $('#badge');
+  const setBadge = () => {
+    const t = tl.time();
+    let n = 0;
+    for (const [at, v] of badgeAt) if (t >= at) n = v;
+    badge.textContent = String(n);
+  };
+  const upd = tl.eventCallback('onUpdate');
+  tl.eventCallback('onUpdate', () => { upd(); setBadge(); });
+
+  // 最初の状態
+  gsap.set(['#end .brand', '#end .tagline', '#end .note', '#fine'], { opacity: 0 });
+  rain.seek(0);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines.promo = tl;
+})();
+</script>
+</body>
+</html>
