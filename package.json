@@ -8,7 +8,8 @@
     "e2e": "node test/e2e/flow.js",
     "build:brand": "node tools/build-brand.mjs",
     "perf": "node test/perf/run.js",
-    "flow": "node test/perf/settings-flow.js && node test/perf/layout.js"
+    "flow": "node test/perf/settings-flow.js && node test/perf/layout.js",
+    "a11y": "node test/perf/a11y.js"
   },
   "devDependencies": {
     "jsdom": "^26.0.0",
