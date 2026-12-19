@@ -99,8 +99,8 @@ async function main() {
   // 4. 登録サイト
   const site = await h.ctx.newPage();
   await site.setViewportSize({ width: 900, height: 700 });
-  await site.goto('http://localhost:8788/');
-  await site.waitForSelector('#confirm:not(.hidden)');
+  await site.goto('http://localhost:8788/register.html');
+  await site.waitForSelector('#st-confirm:not(.hidden)');
   await site.check('#cleared');
   await site.click('#go');
   await site.fill('#words', '新しいキャラクターの名前\nボスの名前');

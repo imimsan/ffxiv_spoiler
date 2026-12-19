@@ -22,7 +22,7 @@
     <nav id="nav" class="nav">
       <a href="#how">しくみ</a>
       <a href="#list">ネタバレ語の一覧</a>
-      <a href="#register">語を登録する</a>
+      <a href="register.html">語を登録する</a>
       <a class="btn pri install-only" data-store href="#">拡張機能を入れる</a>
     </nav>
   </header>
@@ -93,59 +93,21 @@
       <section class="card">
         <h2>クリアした人へ</h2>
         <p>ネタバレになる語を登録すると、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると全員に配布されます。</p>
-        <a class="btn" href="#register">語を登録する</a>
+        <a class="btn" href="register.html">語を登録する</a>
       </section>
     </div>
 
     <p class="safe">登録された語は伏せたまま表示します。このページを開いただけで語が見えることはありません。</p>
 
-    <!-- 語の登録。拡張機能とつながっていて、クリアの確認を通ったときだけ入力欄を出す -->
+    <!-- 語の登録は専用のページで（仕様 2.22） -->
     <section id="register" class="register">
-      <!-- つながっていないとき -->
-      <div id="need-extension" class="card center-card">
+      <div class="card reg-cta">
         <div class="center-head">
           <span class="logo lg" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
-          <h2>語の登録は、拡張機能を入れたパソコンから</h2>
+          <h2>クリアしたら、ネタバレ語の登録を</h2>
         </div>
-        <p>登録した語は、拡張機能が匿名の ID をつけて送ります。拡張機能を入れたパソコンの Chrome・Edge でこのページを開いてください。</p>
-        <p><a class="btn pri" data-store href="#">拡張機能を入れる</a></p>
-      </div>
-
-      <!-- クリアの確認（未クリアの人にネタバレを見せないため） -->
-      <div id="confirm" class="card center-card hidden">
-        <div class="center-head">
-          <span class="logo lg" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
-          <h2>ストーリーはクリアしましたか？</h2>
-        </div>
-        <p>ここから先は、みんなが登録した語がそのまま表示されることがあります。8.0「白銀のワンダラー」のメインストーリーをクリアしてから進んでください。</p>
-        <label class="big-check"><input type="checkbox" id="cleared" /> メインストーリーをクリアした</label>
-        <div class="btns end">
-          <a class="btn" href="#list">一覧にもどる</a>
-          <button id="go" type="button" class="btn pri" disabled>登録画面に進む</button>
-        </div>
-      </div>
-
-      <!-- 登録 -->
-      <div id="form" class="form-grid hidden">
-        <section class="card">
-          <h2>語を登録する</h2>
-          <p class="small">1 行に 1 語、3 文字以上。略称や愛称は別の行に。全角・半角、ひらがな・カタカナ、空白の違いは自動でそろえます。</p>
-          <div class="radio" role="radiogroup" aria-label="種類">
-            <label><input type="radio" name="kind" value="spoiler" checked /><span><b>ネタバレ確定語</b><span>含む投稿をレベル 1 から隠す</span></span></label>
-            <label><input type="radio" name="kind" value="related" /><span><b>FF14 関連語</b><span>レベル 2 から隠す</span></span></label>
-          </div>
-          <label class="field">登録する語
-            <textarea id="words" rows="4" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前"></textarea>
-          </label>
-          <button id="submit" type="button" class="btn pri end-self">登録する</button>
-          <ul id="results" class="results" aria-live="polite"></ul>
-        </section>
-        <section class="card">
-          <h2>自分が登録した語</h2>
-          <p class="small">この端末の拡張機能で登録した語です。何度でも取り消せます。</p>
-          <ul id="mine" class="mine"></ul>
-          <p class="small">このページの URL を共有して、登録を呼びかけてください。開いただけでは語は表示されません。</p>
-        </section>
+        <p>登録ページで、まとめて何語でも登録できます。拡張機能を入れたパソコンの Chrome・Edge から開いてください。</p>
+        <a class="btn pri big" href="register.html">登録ページを開く</a>
       </div>
     </section>
 
@@ -201,6 +163,7 @@
 
   <script src="brand.js"></script>
   <script src="config.js"></script>
+  <script src="ext.js"></script>
   <script src="app.js"></script>
   <script src="rain.js"></script>
   <script src="fold.js"></script>

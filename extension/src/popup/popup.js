@@ -94,7 +94,9 @@
     $('sync').disabled = false;
     if (st) renderStatus(st);
   });
-  const openSite = () => chrome.tabs.create({ url: SF.CONFIG.SITE_URL });
+  // 登録ページを開く。#ext= で自分の ID を渡すので、ストアの ID が決まる前や手元で読み込んだ版でもサイトとつながる（仕様 2.22）
+  const openSite = () =>
+    chrome.tabs.create({ url: new URL(`register.html#ext=${chrome.runtime.id}`, SF.CONFIG.SITE_URL).toString() });
   $('open-site').addEventListener('click', async () => {
     await SF.saveSettings({ clearGuideSeen: true });
     openSite();

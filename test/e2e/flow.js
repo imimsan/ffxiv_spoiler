@@ -69,17 +69,21 @@ async function main() {
 
     // B: 登録サイトでまとめて登録
     const pb = await b.ctx.newPage();
-    await pb.goto('http://localhost:8788/');
-    await pb.waitForSelector('#confirm:not(.hidden)');
+    await pb.goto('http://localhost:8788/register.html');
+    await pb.waitForSelector('#st-confirm:not(.hidden)');
     await pb.check('#cleared');
     await pb.click('#go');
     await pb.fill('#words', `${WORD}\nああ`);
+    // 短すぎる行は下見ではじき、送らない
+    assert.match(await pb.textContent('#preview li.ng'), /3 文字以上/);
+    assert.equal(await pb.textContent('#submit'), '1 語を登録する');
     await pb.click('#submit');
     await pb.waitForSelector('#results li');
     const results = await pb.$$eval('#results li', (lis) => lis.map((l) => l.textContent));
     console.log('B:', results);
+    assert.equal(results.length, 1);
     assert.match(results[0], /報告 2 件・全員に配布中/);
-    assert.match(results[1], /3 文字以上/);
+    assert.equal(await pb.inputValue('#words'), 'ああ', 'はじいた行は入力欄に残る');
     // 自分の登録の一覧に出る
     await pb.waitForFunction((w) => document.getElementById('mine').textContent.includes(w), WORD, { timeout: 5000 });
 
