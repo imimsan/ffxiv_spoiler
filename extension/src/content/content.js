@@ -142,7 +142,7 @@
       article.appendChild(placeholder(article, result, info, key));
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
       // X（React）が管理する要素の内側には差し込まず、article の末尾に足す
-      article.appendChild(mediaBar(article, result, key));
+      article.appendChild(mediaBar(article, result, info, key));
     }
     if (ctx.level > 0 && result.stage !== 'off') article.appendChild(menuButton(article, info, key, result));
     article.dataset.sfDone = '1';
@@ -211,6 +211,29 @@
     return svg;
   }
 
+  // 「FF14 勢」が理由のとき、その理由になった投稿者（本人か引用元）
+  function blamedAuthor(info) {
+    if (SF.authorStatus(info.handle, info.displayName, ctx)) return info.handle;
+    if (SF.authorStatus(info.quotedHandle, info.quotedDisplayName, ctx)) return info.quotedHandle;
+    return null;
+  }
+
+  // 「隠す必要なかった」で FF14 勢が理由だったとき: その人を自分の対象からすぐ外し、共有には「間違い」を送る
+  function notFF14Button(article, info, key, variant) {
+    const handle = blamedAuthor(info);
+    if (!handle) return null;
+    return button(
+      `@${handle} は FF14 勢ではない`,
+      async () => {
+        send({ type: 'reportOverhide' });
+        revealed.add(key);
+        await send({ type: 'setAuthor', handle, isFF14: false });
+        toast(`@${handle} を FF14 勢から外しました。報告ありがとうございます`);
+      },
+      variant
+    );
+  }
+
   function placeholder(article, result, info, key) {
     const ph = stopClicks(el('div', 'sf-ph'));
     ph.setAttribute('role', 'note');
@@ -229,6 +252,10 @@
         toast('報告しました。ありがとうございます');
       })
     );
+    if (result.reason === SF.REASON.AUTHOR) {
+      const b = notFF14Button(article, info, key);
+      if (b) actions.appendChild(b);
+    }
     if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
       actions.appendChild(
         button('間違った語', () => {
@@ -243,10 +270,14 @@
     return ph;
   }
 
-  function mediaBar(article, result, key) {
+  function mediaBar(article, result, info, key) {
     const bar = stopClicks(el('div', 'sf-mediabar'));
     bar.appendChild(icon('image'));
     bar.appendChild(el('span', 'sf-msg', `画像・動画をぼかしています（${SF.REASON_LABEL[result.reason] || ''}）`));
+    if (result.reason === SF.REASON.AUTHOR) {
+      const b = notFF14Button(article, info, key, 'small');
+      if (b) bar.appendChild(b);
+    }
     bar.appendChild(button('表示する', () => reveal(article, key), 'small'));
     return bar;
   }

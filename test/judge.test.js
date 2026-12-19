@@ -79,8 +79,8 @@ test('手動登録は自動判定・共有リストより優先する', () => {
   const c = ctx({ level: 4, manualAuthors: { ff_xiv_jp: false, friend: true } });
   assert.equal(SF.judge(post({ handle: 'ff_xiv_jp' }), c).action, 'show');
   assert.equal(SF.judge(post({ handle: 'friend' }), c).action, 'hide');
-  const named = post({ handle: 'abc', displayName: 'ひかる@Tiamat' });
-  assert.equal(SF.judge(named, c).action, 'hide');
+  const named = post({ handle: 'abc', displayName: 'ひかる@Tiamat', hasMedia: true });
+  assert.equal(SF.judge(named, c).action, 'blurMedia');
   c.manualAuthors.abc = false;
   assert.equal(SF.judge(named, c).action, 'show');
 });
@@ -124,4 +124,18 @@ test('段階: キーワードで決まらなければ投稿者、最後は end',
 test('関連語ありの印（自動判定の集計用）', () => {
   assert.equal(SF.judge(post({ text: 'エオルゼア' }), ctx({ level: 1 })).related, true);
   assert.equal(SF.judge(post({ text: '猫' }), ctx({ level: 1 })).related, false);
+});
+
+test('自動判定の候補は画像のぼかしまで。丸ごと隠すのは手動・共有で確定した人だけ', () => {
+  const c = ctx({ level: 4, relatedPostCount: (h) => (h === 'often' ? 3 : 0) });
+  assert.equal(SF.authorStatus('often', 'さとう', c), 'auto');
+  assert.equal(SF.authorStatus('ff_xiv_jp', '公式', c), 'confirmed');
+  // 候補: 本文だけなら表示、画像はぼかす（レベル 4 でも）
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'show');
+  assert.equal(SF.judge(post({ handle: 'often', hasMedia: true }), c).action, 'blurMedia');
+  assert.equal(SF.judge(post({ handle: 'rika', displayName: 'りか@Tiamat' }), c).action, 'show');
+  // 確定: レベル 4 なら丸ごと隠す
+  assert.equal(SF.judge(post({ handle: 'ff_xiv_jp', text: 'こんにちは' }), c).action, 'hide');
+  c.manualAuthors.often = true;
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'hide');
 });

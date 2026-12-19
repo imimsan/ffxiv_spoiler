@@ -49,14 +49,19 @@
   }
 
   // 投稿者が FF14 勢かどうか。手動登録 > 共有・初期リスト > 自動判定（仕様 2.7）
-  function isFF14Author(handle, displayName, ctx) {
-    if (!handle) return false;
+  // 戻り値: 'confirmed'（手動・共有で確定）| 'auto'（自動判定の候補）| null
+  function authorStatus(handle, displayName, ctx) {
+    if (!handle) return null;
     const h = String(handle).toLowerCase();
     const manual = ctx.manualAuthors && ctx.manualAuthors[h];
-    if (manual === true) return true;
-    if (manual === false) return false;
-    if (ctx.sharedAuthors && ctx.sharedAuthors.has(h)) return true;
-    return isAutoCandidate(h, displayName, ctx);
+    if (manual === true) return 'confirmed';
+    if (manual === false) return null;
+    if (ctx.sharedAuthors && ctx.sharedAuthors.has(h)) return 'confirmed';
+    return isAutoCandidate(h, displayName, ctx) ? 'auto' : null;
+  }
+
+  function isFF14Author(handle, displayName, ctx) {
+    return authorStatus(handle, displayName, ctx) !== null;
   }
 
   function isAutoCandidate(handle, displayName, ctx) {
@@ -110,15 +115,19 @@
     }
 
     // 3. 投稿者判定（フィルターレベルに従う）
+    // 投稿を丸ごと隠す（レベル 4）のは、手動・共有で確定した FF14 勢だけ。
+    // 自動判定の候補は画像・動画のぼかしまでにとどめる（誤判定の影響を小さくするため）
     if (level >= 3) {
-      const ff14 =
-        isFF14Author(info.handle, info.displayName, ctx) ||
-        isFF14Author(info.quotedHandle, info.quotedDisplayName, ctx);
-      if (ff14) {
-        if (level >= 4) return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
-        if (info.hasMedia) {
-          return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
-        }
+      const st = [
+        authorStatus(info.handle, info.displayName, ctx),
+        authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
+      ];
+      const confirmed = st.includes('confirmed');
+      if (confirmed && level >= 4) {
+        return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
+      }
+      if ((confirmed || st.includes('auto')) && info.hasMedia) {
+        return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
       }
     }
     if (level >= 5 && info.hasMedia) {
@@ -134,5 +143,6 @@
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
   SF.isFF14Author = isFF14Author;
+  SF.authorStatus = authorStatus;
   SF.judge = judge;
 })(globalThis);
