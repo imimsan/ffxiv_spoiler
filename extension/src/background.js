@@ -119,11 +119,15 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // ---------- 共有サーバー ----------
 
+// サーバーが答えないときは 10 秒で諦める（待ち続けると同期が止まったままになる）
+const FETCH_TIMEOUT_MS = 10000;
+
 async function api(path, body) {
   const res = await fetch(C.API_BASE + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -135,7 +139,7 @@ async function api(path, body) {
 }
 
 async function getJson(path) {
-  const res = await fetch(C.API_BASE + path);
+  const res = await fetch(C.API_BASE + path, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error('http_' + res.status);
   return res.json();
 }
@@ -474,7 +478,7 @@ async function hidePost(id) {
   if (id) {
     await serial(async () => {
       const { manualHidden } = await store.get('manualHidden');
-      const list = (manualHidden || []).filter((x) => x !== id);
+      const list = (Array.isArray(manualHidden) ? manualHidden : []).filter((x) => x !== id);
       list.push(id);
       await store.set({ manualHidden: list.slice(-MAX_MANUAL_HIDDEN) });
     });
@@ -557,7 +561,7 @@ async function getStatus() {
     pending: SF.decode(s.pending, []).length,
     ignored: SF.decode(s.ignoredWords, []).length,
     known: SF.decode(s.knownWords, []).length,
-    manualHidden: (s.manualHidden || []).length,
+    manualHidden: (Array.isArray(s.manualHidden) ? s.manualHidden.length : 0),
     dailyUsed: s.daily && s.daily.day === today() ? s.daily.count : 0,
     metrics: s.metrics || emptyMetrics(),
   };

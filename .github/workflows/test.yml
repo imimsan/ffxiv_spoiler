@@ -41,3 +41,17 @@ jobs:
           PERF_REAL_LIST: '1'
           PERF_SCROLL_SECONDS: '30'
           PERF_MEMORY_SECONDS: '0'
+  # 非機能の試験（test/nonfunc）: アクセシビリティ・送るデータ・速さと大きさ・壊れにくさ・安全。本番には送らない
+  nonfunc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      # Playwright は手元の開発環境に入っているものを使うので、package.json には入れず、ここでだけ入れる
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run nonfunc

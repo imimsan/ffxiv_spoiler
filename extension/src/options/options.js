@@ -292,8 +292,7 @@
     if (ch.readLater || ch.settings) drawLater();
   });
 
-  drawFeatures();
-  drawLater();
-  drawData();
   SF.renderPalettePicker($('palette'));
+  // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
+  Promise.all([drawFeatures(), drawLater(), drawData()]).then(() => performance.mark('sf-ready'));
 })();

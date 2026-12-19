@@ -14,7 +14,8 @@ const PALETTES = ['light', 'dark', 'blue', 'pink'];
 const failures = [];
 
 async function axe(page, label) {
-  await page.addScriptTag({ content: AXE });
+  // 拡張機能の画面は CSP でインラインのスクリプトを禁じているので、CDP から直接読み込む
+  await page.evaluate(AXE + ';0');
   const res = await page.evaluate(async () => {
     const r = await window.axe.run(document, { resultTypes: ['violations'] });
     return r.violations
@@ -28,14 +29,17 @@ async function axe(page, label) {
 // Tab を押し続けて、届いた要素とフォーカスの見え方を集める
 async function keyboard(page, label) {
   const want = await page.evaluate(() =>
-    [...document.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
+    [...document.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]')]
+      .filter((e) => e.getAttribute('tabindex') !== '-1') // 矢印キーで動く組（ロービング）は 1 組で 1 回
       .filter((e) => !e.disabled && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden')
+      // 閉じた <details> の中身は、開くまで届かなくてよい（見出しの summary には届く）
+      .filter((e) => { const d = e.closest('details:not([open])'); return !d || e === d.querySelector(':scope > summary'); })
       .filter((e) => !(e.type === 'radio' && !e.checked)) // ラジオは 1 組で 1 回
       .map((e) => e.id || e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label') || e.tagName)
   );
   const seen = new Set();
   const invisible = [];
-  for (let i = 0; i < want.length + 15; i++) {
+  for (let i = 0; i < want.length * 2 + 20; i++) {
     await page.keyboard.press('Tab');
     const f = await page.evaluate(() => {
       const e = document.activeElement;

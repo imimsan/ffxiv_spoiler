@@ -92,7 +92,7 @@
       ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
       manualAuthors: s.manualAuthors || {},
-      manualHidden: new Set(s.manualHidden || []),
+      manualHidden: new Set(Array.isArray(s.manualHidden) ? s.manualHidden : []), // 壊れた値でも止まらない
       relatedPostCount: (h) => (authorStats[h] ? authorStats[h].length : 0),
       worlds: config.worlds,
       autoRelatedPosts: config.autoRelatedPosts,

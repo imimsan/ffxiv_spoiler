@@ -60,7 +60,7 @@ html[data-palette="light"] {
   --ok: #00875a;
   --warn: #c9182b;
   --accent: #1d9bf0;
-  --accent-text: #0f6fb5;
+  --accent-text: #0b5c99; /* 選んだカードの淡い青の上でも 4.5:1 以上 */
   --accent-soft: rgba(29, 155, 240, 0.1);
 }
 html[data-palette="dark"] {

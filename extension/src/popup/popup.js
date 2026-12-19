@@ -112,5 +112,6 @@
   $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
   SF.renderPalettePicker($('palette'), { mini: true });
-  refresh();
+  // 速さの試験で使う印（開いてから、状態まで出そろった時刻）
+  refresh().then(() => performance.mark('sf-ready'));
 })();

@@ -8,7 +8,8 @@
     "e2e": "node test/e2e/flow.js",
     "build:brand": "node tools/build-brand.mjs",
     "perf": "node test/perf/run.js",
-    "flow": "node test/perf/settings-flow.js && node test/perf/layout.js"
+    "flow": "node test/perf/settings-flow.js && node test/perf/layout.js",
+    "nonfunc": "node test/nonfunc/a11y.js && node test/nonfunc/privacy.js && node test/nonfunc/speed.js && node test/nonfunc/robust.js && node test/nonfunc/security.js"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",

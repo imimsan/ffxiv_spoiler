@@ -1,11 +1,9 @@
 // 非機能: 送るデータ。拡張機能からサーバーへの通信をすべて横取りし、
 // 送るのが「語・種類・匿名 ID・操作」と「数だけの計測」だけで、投稿の本文・URL・ほかの人の名前が入らないことを確かめる。
-// 送り先は手元の wrangler dev（127.0.0.1:8787）。本番には送らない。
-//   (cd server && npx wrangler dev --port 8787) を起こしてから: node test/nonfunc/privacy.js
+// サーバーの代わりに、それらしい返事をするだけの差し替えを使う。本番には送らない。
+//   node test/nonfunc/privacy.js
 const assert = require('node:assert/strict');
-const { launch, forwardTo } = require('../e2e/harness.js');
-
-const LOCAL = 'http://127.0.0.1:8787';
+const { launch } = require('../e2e/harness.js');
 const TWEETS = [
   { id: '301', handle: 'neko_gohan', name: 'ねこごはん', text: '今日のお昼はオムライスにしました' },
   { id: '302', handle: 'sora_mog', name: 'そら', text: 'クリアした！ヴァルド城のところで泣いた' },
@@ -15,12 +13,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 (async () => {
   const sent = [];
-  const forward = forwardTo(LOCAL);
   const h = await launch({
     api: async (route) => {
       const r = route.request();
       sent.push({ url: r.url(), method: r.method(), body: r.postData() || '' });
-      return forward(route);
+      const p = new URL(r.url()).pathname;
+      if (p === '/v1/version') return route.fulfill({ json: { list: 1, config: 0, checkSeconds: 60 } });
+      if (p === '/v1/list') return route.fulfill({ json: { ok: true, version: 1, spoiler: [], related: [], authors: [], counts: { spoiler: 0, related: 0, authors: 0 } } });
+      if (p === '/v1/report') return route.fulfill({ json: { ok: true, reporters: 1, published: false } });
+      return route.fulfill({ json: { ok: true } });
     },
   });
   try {
@@ -85,7 +86,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
     assert.match(r.uid, UUID);
     uids.add(r.uid);
     assert.ok(['spoiler', 'related', 'author'].includes(r.kind), r.kind);
-    assert.ok(['ヴァルド城', 'しんしゅつきぼつ', 'hikaru_tiamat'].includes(r.value), `登録していない値を送った: ${r.value}`);
+    // 語は正規化してから送る（ひらがなはカタカナに）
+    assert.ok(['ヴァルド城', 'シンシュツキボツ', 'hikaru_tiamat'].includes(r.value), `登録していない値を送った: ${r.value}`);
   }
   assert.equal(uids.size, 1, '匿名 ID は 1 つ');
   const numbersOnly = (o, at) => {
