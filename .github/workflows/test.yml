@@ -24,6 +24,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run perf
+      - run: npm run flow
         env:
           PERF_SCROLL_SECONDS: '30'
           PERF_MEMORY_SECONDS: '90'

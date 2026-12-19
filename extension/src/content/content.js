@@ -249,8 +249,10 @@
     reloadTimer = setTimeout(loadState, 200);
   });
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.type === 'added') toastAdded(msg.result);
+    // ポップアップが「このタブで隠した投稿」の数を聞く
+    if (msg && msg.type === 'tabCount') sendResponse({ count: hiddenCount });
   });
 
   // ---------- 判定と適用 ----------
@@ -350,21 +352,25 @@
     }
   }
 
-  // ツールバーのアイコンに「このページで隠した数」を出す
+  // このタブで隠した投稿の数（ポップアップに出す。ツールバーのアイコンには出さない）。
+  // 数は増え続けてよいが、同じ投稿を二重に数えないための控えは一定の数で古いものから捨てる
   const hiddenKeys = new Set();
-  let badgeTimer = null;
-  function updateBadge(key, action) {
-    const before = hiddenKeys.size;
-    if (action === SF.ACTION.SHOW) hiddenKeys.delete(key);
-    else hiddenKeys.add(key);
-    if (hiddenKeys.size === before) return;
-    clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(() => send({ type: 'badge', count: hiddenKeys.size }), 400);
+  let hiddenCount = 0;
+  function countHidden(key, action) {
+    if (action === SF.ACTION.SHOW) {
+      if (!hiddenKeys.delete(key)) return;
+      hiddenCount--;
+    } else {
+      if (hiddenKeys.has(key)) return;
+      hiddenKeys.add(key);
+      hiddenCount++;
+      if (hiddenKeys.size > CACHE_MAX) hiddenKeys.delete(hiddenKeys.values().next().value);
+    }
   }
 
   function apply(article, result, info, key) {
     article.dataset.sfAction = result.action;
-    updateBadge(key, result.action);
+    countHidden(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
       article.appendChild(placeholder(article, result, info, key));
       rememberForLater(info, result);
@@ -603,7 +609,7 @@
   function mediaBar(article, result, info, key) {
     const bar = stopClicks(el('div', 'sf-mediabar'));
     bar.appendChild(icon('image'));
-    bar.appendChild(el('span', 'sf-msg', `画像・動画をぼかしています（${SF.REASON_LABEL[result.reason] || ''}）`));
+    bar.appendChild(el('span', 'sf-msg', `画像・動画を隠しています（${SF.REASON_LABEL[result.reason] || ''}）`));
     if (result.reason === SF.REASON.AUTHOR) {
       const b = notFF14Button(article, info, key, 'small');
       if (b) bar.appendChild(b);
@@ -613,10 +619,13 @@
     return bar;
   }
 
+  const menuOwner = new WeakMap(); // 開いているメニュー → それを開いた傘のボタン
+  let menuOpen = false;
   function closeMenus(except) {
+    menuOpen = false;
     document.querySelectorAll('.sf-menu').forEach((m) => {
       if (m !== except) {
-        const b = m.parentElement && m.parentElement.querySelector(':scope > .sf-menu-btn');
+        const b = menuOwner.get(m);
         if (b) b.setAttribute('aria-expanded', 'false');
         m.remove();
       }
@@ -650,13 +659,23 @@
       ev.preventDefault();
       ev.stopPropagation();
       const { article, info, key, result } = st;
-      const open = article.querySelector(':scope > .sf-menu');
+      const open = b.getAttribute('aria-expanded') === 'true';
       closeMenus();
       if (open) return;
       const m = menu(article, info, key, result);
-      article.appendChild(m);
-      // 上に開くと画面の上端（固定ヘッダー）に隠れるときは下に開く
-      if (m.getBoundingClientRect().top < 70) m.classList.add('sf-menu-down');
+      menuOwner.set(m, b);
+      // ページのいちばん上に置き、ボタンの上（上が狭いときは下）に出す
+      m.style.visibility = 'hidden';
+      html.appendChild(m);
+      const r = b.getBoundingClientRect();
+      const mh = m.offsetHeight;
+      const mw = m.offsetWidth;
+      const top = r.top - mh - 6 >= 70 ? r.top - mh - 6 : Math.min(r.bottom + 6, innerHeight - mh - 8);
+      const left = Math.max(8, Math.min(r.left - 8, innerWidth - mw - 8));
+      m.style.top = `${Math.max(8, top)}px`;
+      m.style.left = `${left}px`;
+      m.style.visibility = '';
+      menuOpen = true;
       b.setAttribute('aria-expanded', 'true');
       const first = m.querySelector('button');
       if (first) first.focus({ preventScroll: true });
@@ -697,20 +716,28 @@
     if (info.handle) {
       const manual = ctx.manualAuthors[info.handle];
       if (manual !== true) {
-        item('userPlus', `@${info.handle} を FF14 勢に登録`, async () => {
-          const r = await send({ type: 'setAuthor', handle: info.handle, isFF14: true });
-          toast(`FF14 勢に登録しました${countText(r)}`);
+        item('userPlus', `@${info.handle} を FF14 勢に登録`, () => {
+          const h = info.handle;
+          setAuthorNow(h, true);
+          const msg = ctx.level >= 3 ? 'この人の投稿を隠します（FF14 勢に登録しました）' : 'FF14 勢に登録しました';
+          toast(msg, {
+            ms: 8000,
+            actions: [['FF14 勢ではない', () => {
+              setAuthorNow(h, false);
+              toast('FF14 勢ではないと登録しました');
+            }]],
+          });
         });
       }
       if (manual !== false) {
-        item('userMinus', `@${info.handle} は FF14 勢ではない`, async () => {
-          await send({ type: 'setAuthor', handle: info.handle, isFF14: false });
+        item('userMinus', `@${info.handle} は FF14 勢ではない`, () => {
+          setAuthorNow(info.handle, false);
           toast('FF14 勢ではないと登録しました');
         });
       }
       if (manual === true || manual === false) {
-        item('undo', `@${info.handle} の登録を取り消す`, async () => {
-          await send({ type: 'setAuthor', handle: info.handle, isFF14: null });
+        item('undo', `@${info.handle} の登録を取り消す`, () => {
+          setAuthorNow(info.handle, null);
           toast('登録を取り消しました');
         });
       }
@@ -718,10 +745,28 @@
     return m;
   }
 
-  // メニューの外を押したら・Esc で閉じる
+  // FF14 勢の登録・取り消しを、保存を待たずにこの画面へすぐ反映する（保存とサーバーへの報告はそのあと）
+  function setAuthorNow(handle, isFF14) {
+    const m = Object.assign({}, ctx.manualAuthors);
+    if (isFF14 === null) delete m[handle];
+    else m[handle] = isFF14;
+    ctx.manualAuthors = m;
+    rejudgeSome(new Set([handle]), new Set());
+    return send({ type: 'setAuthor', handle, isFF14 });
+  }
+
+  // メニューの外を押したら・Esc・スクロールで閉じる（画面に対する位置で出しているため）
   document.addEventListener('click', (ev) => {
     if (!(ev.target instanceof Element) || !ev.target.closest('.sf-menu, .sf-menu-btn')) closeMenus();
   });
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (menuOpen) closeMenus();
+    },
+    { passive: true, capture: true }
+  );
+  window.addEventListener('resize', () => closeMenus(), { passive: true });
 
   // ---------- X のテーマ（背景色）に合わせる ----------
   // 3 秒ごとに見回るのはやめ、X が body / html の style・class を変えたときと、タブに戻ったときだけ見る。

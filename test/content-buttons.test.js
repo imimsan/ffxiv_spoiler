@@ -71,9 +71,14 @@ test('投稿の傘のボタンを押すとメニューが開き、X の投稿を
   let reached = 0;
   art.addEventListener('click', () => reached++);
   btn.click();
-  assert.ok(art.querySelector(':scope > .sf-menu'), 'メニューが開く');
+  // メニューは投稿の中ではなく、ページのいちばん上に出す（次の投稿の下に隠れて崩れないように）
+  const m = h.w.document.documentElement.querySelector(':scope > .sf-menu');
+  assert.ok(m, 'メニューが開く');
+  assert.ok(!art.querySelector('.sf-menu'), '投稿の中には置かない');
+  assert.ok(m.style.top && m.style.left, '画面に対する位置で出す');
   assert.equal(btn.getAttribute('aria-expanded'), 'true');
   assert.equal(reached, 0, '投稿のクリックには届かない');
   btn.click();
-  assert.ok(!art.querySelector(':scope > .sf-menu'), 'もう一度押すと閉じる');
+  assert.ok(!h.w.document.querySelector('.sf-menu'), 'もう一度押すと閉じる');
+  assert.equal(btn.getAttribute('aria-expanded'), 'false');
 });

@@ -82,12 +82,12 @@
   }
 
   // 投稿者が FF14 勢かどうか。手動登録 > 共有・初期リスト > 自動判定（仕様 2.7）
-  // 戻り値: 'confirmed'（手動・共有で確定）| 'auto'（自動判定の候補）| null
+  // 戻り値: 'manual'（自分で登録した）| 'confirmed'（共有・初期リストで確定）| 'auto'（自動判定の候補）| null
   function authorStatus(handle, displayName, ctx) {
     if (!handle) return null;
     const h = String(handle).toLowerCase();
     const manual = ctx.manualAuthors && ctx.manualAuthors[h];
-    if (manual === true) return 'confirmed';
+    if (manual === true) return 'manual';
     if (manual === false) return null;
     if (ctx.sharedAuthors && ctx.sharedAuthors.has(h)) return 'confirmed';
     return isAutoCandidate(h, displayName, ctx) ? 'auto' : null;
@@ -152,14 +152,18 @@
       return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
     }
 
-    // 3. 投稿者判定（フィルターレベルに従う）
-    // 投稿を丸ごと隠す（レベル 4）のは、手動・共有で確定した FF14 勢だけ。
+    // 3. 投稿者判定
+    // 自分で登録した FF14 勢は、オフ以外のどのレベルでも投稿を丸ごと隠す（登録した人には登録がそのまま効くように）
+    const st = [
+      authorStatus(info.handle, info.displayName, ctx),
+      authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
+    ];
+    if (st.includes('manual')) {
+      return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
+    }
+    // 共有・初期リストで確定した FF14 勢は、レベル 3 は画像・動画のぼかし、レベル 4 から丸ごと隠す。
     // 自動判定の候補は画像・動画のぼかしまでにとどめる（誤判定の影響を小さくするため）
     if (level >= 3) {
-      const st = [
-        authorStatus(info.handle, info.displayName, ctx),
-        authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
-      ];
       const confirmed = st.includes('confirmed');
       if (confirmed && level >= 4) {
         return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };

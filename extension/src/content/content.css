@@ -311,13 +311,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   min-width: 240px;
   overflow: hidden;
 }
+/* 投稿の傘のメニューは、投稿の中ではなくページのいちばん上に、画面に対する位置で出す。
+   X のタイムラインは投稿ごとに重なりの順番が決まっていて、投稿の中に置くと次の投稿の下に隠れて崩れて見えるため */
 .sf-menu {
-  left: 16px;
-  bottom: 44px;
-}
-.sf-menu.sf-menu-down {
-  bottom: auto;
-  top: calc(100% - 8px);
+  position: fixed;
+  max-width: calc(100vw - 16px);
 }
 .sf-menu-head {
   font-size: 12px;

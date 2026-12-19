@@ -7,7 +7,8 @@
     "build:lists": "node tools/build-lists.mjs",
     "e2e": "node test/e2e/flow.js",
     "build:brand": "node tools/build-brand.mjs",
-    "perf": "node test/perf/run.js"
+    "perf": "node test/perf/run.js",
+    "flow": "node test/perf/settings-flow.js"
   },
   "devDependencies": {
     "jsdom": "^26.0.0",
