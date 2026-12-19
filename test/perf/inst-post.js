@@ -12,12 +12,7 @@
     const t = performance.now();
     const r = j.apply(this, a);
     P.judgeMs += performance.now() - t;
-    if (r && r.stage !== 'cache' && r.stage !== 'off') {
-      P.judgeWork++;
-      const id = a[0] && a[0].id;
-      P.ids = P.ids || {};
-      P.ids[id] = (P.ids[id] || 0) + 1;
-    }
+    if (r && r.stage !== 'cache' && r.stage !== 'off') P.judgeWork++;
     return r;
   };
 })();

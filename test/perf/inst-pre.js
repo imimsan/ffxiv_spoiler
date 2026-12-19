@@ -32,7 +32,7 @@
         P.hist[kind] = (P.hist[kind] || 0) + 1;
         P.histMs = P.histMs || {};
         P.histMs[kind] = (P.histMs[kind] || 0) + d;
-        if (d > 8) { P.slow = P.slow || {}; P.slow[kind] = (P.slow[kind] || 0) + 1; P.slowList = P.slowList || []; P.slowList.push([kind, Math.round(d), Math.round(t), P.lastNote || '']); if (P.slowList.length > 60) P.slowList.shift(); }
+        if (d > 8) { P.slow = P.slow || {}; P.slow[kind] = (P.slow[kind] || 0) + 1; }
         if (d > P.maxBatchMs) P.maxBatchMs = d;
         if (d > 8) P.over8++;
         if (document.hidden) {
