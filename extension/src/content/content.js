@@ -13,6 +13,9 @@
   let gen = 0; // リストや設定が変わるたびに増やす（判定し直しの合図）
   const resultCache = new Map(); // 投稿 ID → 判定結果（手元のみ・ページ内）
   const revealed = new Set(); // 「表示する」を押した投稿（再読み込みまで表示したまま）
+  const revealedWhy = new Map(); // 開いた投稿 → 隠していた理由（「もう知っている」用）
+  const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
+  const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
   const relatedSent = new Set();
   let metricsDelta = null;
@@ -28,7 +31,7 @@
     }
   }
 
-  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig'];
+  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords'];
 
   async function loadState() {
     const s = await chrome.storage.local.get(STATE_KEYS);
@@ -49,7 +52,8 @@
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
-      ignoredWords: new Set(SF.decode(s.ignoredWords, [])),
+      // 「間違った語」と「もう知っている語」は、この端末では使わない
+      ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
       manualAuthors: s.manualAuthors || {},
       manualHidden: new Set(s.manualHidden || []),
@@ -67,6 +71,7 @@
     showStopBanner(stop);
     scheduleChecks();
     scanAll();
+    scanSuggest();
   }
 
   // 遠隔設定の目印で CSS を足す（同梱の content.css は初期値の目印で書いてある）
@@ -157,7 +162,7 @@
   }
 
   function cleanup(article) {
-    article.querySelectorAll(':scope > .sf-ph, :scope > .sf-mediabar, :scope > .sf-menu-btn, :scope > .sf-menu').forEach((n) =>
+    article.querySelectorAll(':scope > .sf-ph, :scope > .sf-mediabar, :scope > .sf-revealbar, :scope > .sf-menu-btn, :scope > .sf-menu').forEach((n) =>
       n.remove()
     );
     delete article.dataset.sfAction;
@@ -180,8 +185,10 @@
     article.dataset.sfSig = sig;
     article.dataset.sfGen = String(gen);
 
-    if (revealed.has(key)) {
+    if (peeking.has(key) || revealed.has(key)) {
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
+      const bar = peeking.has(key) ? peekBar(article, key) : knownBar(article, key);
+      if (bar) article.appendChild(bar);
       return;
     }
     const t0 = performance.now();
@@ -226,10 +233,83 @@
     article.dataset.sfDone = '1';
   }
 
-  function reveal(article, key) {
-    revealed.add(key);
+  function rejudge(article) {
     article.dataset.sfGen = '';
     process(article);
+  }
+
+  function rejudgeKey(key) {
+    document.querySelectorAll(sel.article).forEach((a) => {
+      if (a.dataset.sfKey === key) rejudge(a);
+    });
+  }
+
+  function reveal(article, key, result) {
+    revealed.add(key);
+    if (result && result.matched && result.matched.length) revealedWhy.set(key, result);
+    rejudge(article);
+  }
+
+  // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
+  function peek(article, key) {
+    peeking.set(key, Date.now() + PEEK_MS);
+    rejudge(article);
+    setTimeout(() => {
+      if (!peeking.has(key)) return;
+      peeking.delete(key);
+      rejudgeKey(key);
+    }, PEEK_MS);
+  }
+
+  function peekBar(article, key) {
+    const bar = stopClicks(el('div', 'sf-revealbar'));
+    bar.setAttribute('role', 'status');
+    const msg = el('span', 'sf-msg');
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((peeking.get(key) - Date.now()) / 1000));
+      msg.textContent = `あと ${left} 秒で隠します`;
+      if (left > 0 && bar.isConnected !== false) setTimeout(tick, 250);
+    };
+    tick();
+    bar.appendChild(icon('eyeOff'));
+    bar.appendChild(msg);
+    bar.appendChild(
+      button('このまま表示', () => {
+        peeking.delete(key);
+        revealed.add(key);
+        rejudgeKey(key);
+      }, 'small')
+    );
+    bar.appendChild(
+      button('いま隠す', () => {
+        peeking.delete(key);
+        rejudgeKey(key);
+      }, 'small')
+    );
+    return bar;
+  }
+
+  // 開いた投稿に「隠した語はもう知っている」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
+  function knownBar(article, key) {
+    const why = revealedWhy.get(key);
+    if (!why) return null;
+    const bar = stopClicks(el('div', 'sf-revealbar'));
+    bar.appendChild(el('span', 'sf-msg', `${SF.REASON_LABEL[why.reason] || ''}で隠していました`));
+    bar.appendChild(
+      button('隠した語はもう知っている', async () => {
+        revealedWhy.delete(key);
+        await send({ type: 'markKnown', words: why.matched });
+        toast('この語はこの端末で使わないようにしました（設定ページで戻せます）');
+      }, 'small')
+    );
+    bar.appendChild(
+      button('隠す', () => {
+        revealed.delete(key);
+        revealedWhy.delete(key);
+        rejudgeKey(key);
+      }, 'small')
+    );
+    return bar;
   }
 
   function el(tag, cls, text) {
@@ -323,7 +403,8 @@
     // 理由に語そのものは書かない（仕様 2.8）
     body.appendChild(el('div', 'sf-ph-reason', `理由: ${SF.REASON_LABEL[result.reason] || ''}`));
     const actions = el('div', 'sf-ph-actions');
-    actions.appendChild(button('表示する', () => reveal(article, key), 'primary'));
+    actions.appendChild(button('表示する', () => reveal(article, key, result), 'primary'));
+    actions.appendChild(button('5 秒だけ見る', () => peek(article, key)));
     actions.appendChild(
       button('隠す必要なかった', () => {
         send({ type: 'reportOverhide' });
@@ -357,6 +438,7 @@
       const b = notFF14Button(article, info, key, 'small');
       if (b) bar.appendChild(b);
     }
+    bar.appendChild(button('5 秒だけ見る', () => peek(article, key), 'small'));
     bar.appendChild(button('表示する', () => reveal(article, key), 'small'));
     return bar;
   }
@@ -497,17 +579,22 @@
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
     const targets = new Set();
+    const suggests = new Set();
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
       const a = t && t.closest && t.closest(sel.article);
       if (a) targets.add(a);
+      const sg = sel.suggest && t && t.closest && t.closest(sel.suggest);
+      if (sg) suggests.add(sg);
       for (const n of r.addedNodes) {
         if (n.nodeType !== 1) continue;
         if (n.matches(sel.article)) targets.add(n);
         else if (n.firstElementChild) n.querySelectorAll(sel.article).forEach((x) => targets.add(x));
+        if (sel.suggest && n.firstElementChild !== undefined) scanSuggest(n);
       }
     }
     targets.forEach(process);
+    suggests.forEach(judgeSuggest);
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
@@ -529,12 +616,10 @@
   // ---------- 文字を選択して登録（仕様 2.4 の 1） ----------
 
   let selIcon = null;
-  let selPop = null;
 
   function closeSelection() {
     if (selIcon) selIcon.remove();
-    if (selPop) selPop.remove();
-    selIcon = selPop = null;
+    selIcon = null;
   }
 
   function selectedText() {
@@ -544,60 +629,46 @@
     const len = [...SF.normalize(text)].length;
     if (len < SF.MIN_USER_WORD_LENGTH || len > SF.MAX_WORD_LENGTH) return null;
     const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
-    if (!node || node.closest('.sf-pop, .sf-menu, .sf-ph, input, textarea, [contenteditable="true"]')) return null;
+    if (!node || node.closest('.sf-menu, .sf-ph, .sf-toast, input, textarea, [contenteditable="true"]')) return null;
     return { text, rect: sel.getRangeAt(0).getBoundingClientRect() };
   }
 
   document.addEventListener('mouseup', (ev) => {
-    if (ev.target instanceof Element && ev.target.closest('.sf-sel-icon, .sf-pop')) return;
+    if (ev.target instanceof Element && ev.target.closest('.sf-sel-icon, .sf-toast')) return;
     setTimeout(() => {
       closeSelection();
       // フィルターがオフのクリア済みの人も登録できるよう、レベルに関係なく出す
       if (!ctx) return;
       const s = selectedText();
       if (!s) return;
+      // 選んだ文字のすぐ上に出す。1 クリックで確定語として追加（仕様 2.16）
       selIcon = el('button', 'sf-sel-icon');
       selIcon.type = 'button';
-      selIcon.title = 'ネタバレに追加';
-      selIcon.setAttribute('aria-label', '選択した語をネタバレに追加');
-      selIcon.appendChild(icon('umbrella'));
-      placeNear(selIcon, s.rect, 4, 30);
+      selIcon.setAttribute('aria-label', `「${s.text}」をネタバレに追加`);
+      selIcon.append(icon('umbrella'), document.createTextNode('ネタバレに追加'));
       selIcon.addEventListener('mousedown', (e) => e.preventDefault()); // 選択を消さない
-      selIcon.addEventListener('click', (e) => {
+      selIcon.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openSelectionPop(s);
+        closeSelection();
+        window.getSelection().removeAllRanges();
+        const r = await send({ type: 'addWordHeld', value: s.text, kind: 'spoiler' });
+        toastAdded(r);
       });
       document.body.appendChild(selIcon);
+      placeAbove(selIcon, s.rect);
     }, 0);
   });
 
-  // 選択範囲の右下に出す。画面の右端からはみ出さないようにする
-  function placeNear(node, rect, dy, width) {
-    const maxLeft = document.documentElement.clientWidth - width - 8;
-    node.style.left = `${window.scrollX + Math.max(8, Math.min(rect.right + 4, maxLeft))}px`;
-    node.style.top = `${window.scrollY + rect.bottom + dy}px`;
-  }
-
-  function openSelectionPop(s) {
-    if (selPop) selPop.remove();
-    selPop = el('div', 'sf-pop');
-    placeNear(selPop, s.rect, 38, 220);
-    selPop.appendChild(el('div', 'sf-pop-word', `「${s.text}」`));
-    const add = el('button');
-    add.type = 'button';
-    add.append(icon('eyeOff'), document.createTextNode('ネタバレに追加'));
-    add.addEventListener('mousedown', (e) => e.preventDefault());
-    add.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      closeSelection();
-      window.getSelection().removeAllRanges();
-      const r = await send({ type: 'addWord', value: s.text, kind: 'spoiler' });
-      toastAdded(r);
-    });
-    selPop.appendChild(add);
-    document.body.appendChild(selPop);
+  // 選択範囲の上（入らなければ下）に出す。画面の左右からはみ出さないようにする
+  function placeAbove(node, rect) {
+    const w = node.offsetWidth || 140;
+    const h = node.offsetHeight || 32;
+    const maxLeft = document.documentElement.clientWidth - w - 8;
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, maxLeft));
+    const top = rect.top - h - 8 < 60 ? rect.bottom + 8 : rect.top - h - 8;
+    node.style.left = `${window.scrollX + left}px`;
+    node.style.top = `${window.scrollY + top}px`;
   }
 
   document.addEventListener('scroll', closeSelection, { passive: true, capture: true });
@@ -615,6 +686,8 @@
     return `（みんなからの報告: ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`;
   }
 
+  const KIND_LABEL = { spoiler: '確定語', related: '関連語' };
+
   function toastAdded(r) {
     if (!r) return toast('登録できませんでした（拡張機能を再読み込みしてください）');
     if (!r.ok) {
@@ -622,20 +695,71 @@
       return toast(msg);
     }
     if (r.error === 'rate_limited') return toast('今日の送信上限に達したため、この端末だけに登録しました');
+    if (r.held) return toastHeld(r.word, r.kind, r.holdMs);
     if (r.queued) return toast('ネタバレ語に追加しました（サーバーにはあとで送ります）');
     toast('ネタバレ語に追加しました' + countText(r));
   }
 
+  // 追加の直後 8 秒は、手元で取り消し・関連語への変更ができる（送信は 8 秒後。仕様 2.16）
+  function toastHeld(word, kind, ms) {
+    const other = kind === 'spoiler' ? 'related' : 'spoiler';
+    toast(`「${word}」を${KIND_LABEL[kind]}に追加しました`, {
+      ms: ms || 8000,
+      actions: [
+        [`${KIND_LABEL[other]}にする`, async () => {
+          await send({ type: 'changeHeld', value: word, kind: other });
+          toastHeld(word, other, ms);
+        }],
+        ['取り消す', async () => {
+          await send({ type: 'changeHeld', value: word, kind: null });
+          toast(`「${word}」の追加を取り消しました`);
+        }],
+      ],
+    });
+  }
+
   let toastTimer = null;
-  function toast(text) {
+  function toast(text, { ms = 4000, actions = [] } = {}) {
     let t = document.querySelector('.sf-toast');
     if (!t) {
       t = el('div', 'sf-toast');
+      t.setAttribute('role', 'status');
       document.documentElement.appendChild(t);
     }
-    t.textContent = text;
+    t.textContent = '';
+    t.appendChild(el('span', 'sf-msg', text));
+    for (const [label, fn] of actions) {
+      t.appendChild(button(label, () => {
+        clearTimeout(toastTimer);
+        t.remove();
+        fn();
+      }, 'small'));
+    }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.remove(), 4000);
+    toastTimer = setTimeout(() => t.remove(), ms);
+  }
+
+  // ---------- 検索欄の候補（仕様 2.16） ----------
+
+  function scanSuggest(root) {
+    if (!ctx || !sel.suggest) return;
+    const scope = root && root.querySelectorAll ? root : document;
+    const nodes = [];
+    if (scope.matches && scope.matches(sel.suggest)) nodes.push(scope);
+    scope.querySelectorAll(sel.suggest).forEach((n) => nodes.push(n));
+    for (const n of nodes) judgeSuggest(n);
+  }
+
+  function judgeSuggest(node) {
+    const raw = node.textContent || '';
+    const sig = textKey(raw) + ':' + gen;
+    if (node.dataset.sfSig === sig) return;
+    node.dataset.sfSig = sig;
+    const m = /@([A-Za-z0-9_]{1,15})/.exec(raw);
+    const info = { id: null, quotedId: null, text: SF.normalize(raw), handle: m ? m[1].toLowerCase() : null, displayName: '', hasMedia: false };
+    const result = ctx.level > 0 ? SF.judge(info, ctx) : { action: SF.ACTION.SHOW };
+    if (result.action === SF.ACTION.HIDE) node.dataset.sfSuggest = 'hide';
+    else delete node.dataset.sfSuggest;
   }
 
   loadState();

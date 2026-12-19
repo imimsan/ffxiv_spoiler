@@ -52,6 +52,38 @@
     <p class="small">このページの URL を共有して、登録を呼びかけてください（ページを開いただけでは語は表示されません）。</p>
   </div>
 
+  <!-- 4. みんなが登録した語の一覧（語は伏せて、見るだけ。仕様 2.16） -->
+  <section id="list" class="box">
+    <div class="list-head">
+      <h2 style="margin:0">みんなが登録したネタバレ語</h2>
+      <a href="#" id="to-form" class="btnlink">語を登録する</a>
+    </div>
+    <p class="small">語は伏せています。長さもわからないよう、すべて同じ数の●で表示します。語そのものは、自分が登録した語だけを拡張機能の設定ページで見られます。</p>
+    <div class="stats">
+      <div><b id="n-spoiler">-</b><span>確定語</span></div>
+      <div><b id="n-related">-</b><span>関連語</span></div>
+      <div><b id="n-pending">-</b><span id="pending-label">確認待ち</span></div>
+    </div>
+    <div class="tools">
+      <div class="tabs" role="tablist" aria-label="種類で絞り込む">
+        <button type="button" class="tab on" data-kind="" role="tab" aria-selected="true">すべて</button>
+        <button type="button" class="tab" data-kind="spoiler" role="tab" aria-selected="false">確定語</button>
+        <button type="button" class="tab" data-kind="related" role="tab" aria-selected="false">関連語</button>
+      </div>
+      <label class="small">並べ替え
+        <select id="sort">
+          <option value="count">報告が多い順</option>
+          <option value="new">新しい順</option>
+        </select>
+      </label>
+    </div>
+    <table class="words">
+      <thead><tr><th scope="col">語</th><th scope="col">種類</th><th scope="col" class="num">みんなからの報告</th><th scope="col">状態</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="4" class="small">読み込み中…</td></tr></tbody>
+    </table>
+    <p class="center"><button type="button" id="more" class="secondary hidden">もっと見る</button></p>
+  </section>
+
   <footer><a href="privacy.html">プライバシーポリシー</a></footer>
 
   <script src="brand.js"></script>

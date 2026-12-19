@@ -108,9 +108,10 @@
     if (matched.length > 0) {
       return { action: ACTION.HIDE, reason: REASON.SPOILER, stage: 'keyword', matched };
     }
-    const related = findWords(info.text, ctx.relatedWords, ctx.ignoredWords).length > 0;
+    const relatedMatched = findWords(info.text, ctx.relatedWords, ctx.ignoredWords);
+    const related = relatedMatched.length > 0;
     if (related && level >= 2) {
-      return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related };
+      return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
     }
 
     // 3. 投稿者判定（フィルターレベルに従う）

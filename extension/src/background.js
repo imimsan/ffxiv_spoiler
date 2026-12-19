@@ -200,14 +200,75 @@ async function flushPending() {
   if (!list.length) return;
   const uid = await getUid();
   const rest = [];
+  const now = Date.now();
   for (const item of list) {
+    // 登録直後の 8 秒は送らずに待つ（その間は手元で取り消せる。仕様 2.16）
+    if (item.dueAt && item.dueAt > now) {
+      rest.push(item);
+      continue;
+    }
     try {
-      await api('/v1/report', Object.assign({ uid }, item));
+      const { kind, value, action } = item;
+      await api('/v1/report', { uid, kind, value, action });
     } catch (e) {
       if (!e.status || e.status >= 500) rest.push(item);
     }
   }
-  await store.set({ pending: SF.encode(rest) });
+  // 送っている間に増えた・取り消された分を反映してから書き戻す
+  await serial(async () => {
+    const cur = SF.decode((await store.get('pending')).pending, []);
+    const key = (p) => `${p.kind}\u0000${p.value}\u0000${p.action}\u0000${p.dueAt || ''}`;
+    const before = new Set(list.map(key));
+    const keep = new Set(rest.map(key));
+    const next = cur.filter((p) => !before.has(key(p)) || keep.has(key(p)));
+    await store.set({ pending: SF.encode(next) });
+  });
+}
+
+// ---------- 登録直後の取り置き（仕様 2.16） ----------
+
+const HOLD_MS = 8000;
+let holdTimer = null;
+function scheduleHeldFlush(ms) {
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => flushPending().catch(() => {}), ms + 300);
+}
+
+async function holdReport(kind, value) {
+  await serial(async () => {
+    const list = SF.decode((await store.get('pending')).pending, []).filter((p) => !(p.kind === kind && p.value === value));
+    list.push({ kind, value, action: 'add', dueAt: Date.now() + HOLD_MS });
+    await store.set({ pending: SF.encode(list.slice(-MAX_PENDING)) });
+  });
+  scheduleHeldFlush(HOLD_MS);
+}
+
+// 取り置き中の登録を取り消す（kind を渡せば、その種類で取り置き直す）。送信済みなら通常の取り消しを送る
+async function changeHeld(raw, kind) {
+  const value = SF.normalize(raw);
+  let wasHeld = false;
+  await serial(async () => {
+    const s = await store.get(['pending', 'myWords']);
+    const list = SF.decode(s.pending, []);
+    const rest = list.filter((p) => !(p.value === value && p.action === 'add' && p.dueAt));
+    wasHeld = rest.length !== list.length;
+    const mine = SF.decode(s.myWords, []);
+    const entry = mine.find((w) => w.v === value);
+    const others = mine.filter((w) => w.v !== value);
+    if (kind === 'spoiler' || kind === 'related') {
+      others.push({ v: value, raw: entry ? entry.raw : String(raw).trim().slice(0, 100), kind, t: Date.now() });
+    }
+    await store.set({ pending: SF.encode(rest), myWords: SF.encode(others) });
+  });
+  if (!wasHeld) {
+    // 8 秒を過ぎて送ったあと。ふつうの取り消しを送る
+    await report('spoiler', value, 'retract');
+    await report('related', value, 'retract');
+    if (kind === 'spoiler' || kind === 'related') await report(kind, value, 'add');
+  } else if (kind === 'spoiler' || kind === 'related') {
+    await holdReport(kind, value);
+  }
+  return { ok: true, kind: kind || null };
 }
 
 // 1 日の送信上限（手元の分）。上限を超えたら手元にだけ登録する
@@ -232,7 +293,7 @@ function validWord(raw) {
   return { value: v };
 }
 
-async function addWord(raw, kind = 'spoiler') {
+async function addWord(raw, kind = 'spoiler', { hold = false } = {}) {
   if (kind !== 'spoiler' && kind !== 'related') return { ok: false, error: 'bad_kind' };
   const { value, error } = validWord(raw);
   if (error) return { ok: false, error };
@@ -246,6 +307,10 @@ async function addWord(raw, kind = 'spoiler') {
     await store.set({ myWords: SF.encode(list), ignoredWords: SF.encode(ignored) });
   });
   if (!(await takeDailyQuota())) return { ok: true, local: true, error: 'rate_limited' };
+  if (hold) {
+    await holdReport(kind, value);
+    return { ok: true, held: true, holdMs: HOLD_MS, word: String(raw).trim().slice(0, 100), kind };
+  }
   const res = await report(kind, value, 'add');
   return { ok: true, reporters: res.reporters, published: res.published, queued: res.queued, error: res.error };
 }
@@ -288,6 +353,27 @@ async function reportWrong(words) {
       await report('related', v, 'wrong');
     }
   }
+  return { ok: true };
+}
+
+// 「この語はもう知っている」。この端末でだけ使わないようにする。サーバーには送らない（仕様 2.16）
+async function markKnown(words) {
+  const values = (words || []).map((w) => SF.normalize(w)).filter(Boolean);
+  await serial(async () => {
+    const { knownWords } = await store.get('knownWords');
+    const list = SF.decode(knownWords, []).filter((w) => !values.includes(w.v));
+    for (const v of values) list.push({ v, t: Date.now() });
+    await store.set({ knownWords: SF.encode(list) });
+  });
+  return { ok: true, count: values.length };
+}
+
+async function unmarkKnown(value) {
+  await serial(async () => {
+    const { knownWords } = await store.get('knownWords');
+    const list = SF.decode(knownWords, []).filter((w) => (value === null ? false : w.v !== value));
+    await store.set({ knownWords: SF.encode(list) });
+  });
   return { ok: true };
 }
 
@@ -387,7 +473,7 @@ async function sendMetrics() {
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords']);
   const config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
   const my = SF.decode(s.myWords, []);
   const initial = {
@@ -411,6 +497,7 @@ async function getStatus() {
     },
     pending: SF.decode(s.pending, []).length,
     ignored: SF.decode(s.ignoredWords, []).length,
+    known: SF.decode(s.knownWords, []).length,
     manualHidden: (s.manualHidden || []).length,
     dailyUsed: s.daily && s.daily.day === today() ? s.daily.count : 0,
     metrics: s.metrics || emptyMetrics(),
@@ -432,10 +519,32 @@ const handlers = {
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: () => sync().then(getStatus),
   check: () => check(),
-  // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）
+  // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）。
+  // 状態は配布リストに入っているかを手元で調べる（件数は出さない。仕様 2.16）
   listMyWords: async () => {
-    const { myWords } = await store.get('myWords');
-    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, label: w.raw || w.v, kind: w.kind, t: w.t })) };
+    const { myWords, shared } = await store.get(['myWords', 'shared']);
+    const published = {
+      spoiler: new Set(SF.decode(shared && shared.spoiler, [])),
+      related: new Set(SF.decode(shared && shared.related, [])),
+    };
+    return {
+      ok: true,
+      words: SF.decode(myWords, []).map((w) => ({
+        value: w.v,
+        label: w.raw || w.v,
+        kind: w.kind,
+        t: w.t,
+        published: !!(published[w.kind] && published[w.kind].has(w.v)),
+      })),
+    };
+  },
+  addWordHeld: (m) => addWord(m.value, m.kind || 'spoiler', { hold: true }),
+  changeHeld: (m) => changeHeld(m.value, m.kind || null),
+  markKnown: (m) => markKnown(m.words),
+  unmarkKnown: (m) => unmarkKnown(m.value === undefined ? null : m.value),
+  listKnown: async () => {
+    const { knownWords } = await store.get('knownWords');
+    return { ok: true, words: SF.decode(knownWords, []) };
   },
   listManualAuthors: async () => {
     const { manualAuthors } = await store.get('manualAuthors');
@@ -510,7 +619,7 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
 // 右クリック「ネタバレに追加」
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== 'sf-add-spoiler' || !info.selectionText) return;
-  const res = await addWord(info.selectionText, 'spoiler');
+  const res = await addWord(info.selectionText, 'spoiler', { hold: true });
   if (tab && tab.id !== undefined) {
     chrome.tabs.sendMessage(tab.id, { type: 'added', result: res }).catch(() => {});
   }

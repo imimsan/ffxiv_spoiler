@@ -10,7 +10,7 @@ const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a'
 
 function tweet(t, i) {
   const media = t.media
-    ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div></div></div>`
+    ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div>${t.alt ? `<img alt="${t.alt}" src="data:," style="display:none">` : ''}</div></div>`
     : '';
   const quote = t.quote
     ? `<div role="link" class="quote"><div data-testid="User-Name"><a role="link" href="/${t.quote.handle}"><span class="name">${t.quote.name}</span></a><span class="sub">@${t.quote.handle}</span><a href="/${t.quote.handle}/status/${t.quote.id}"><time>1日</time></a></div><div data-testid="tweetText">${t.quote.text}</div></div>`

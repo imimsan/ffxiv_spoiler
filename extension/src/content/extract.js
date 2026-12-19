@@ -3,6 +3,8 @@
 (function (root) {
   const SF = root.SF || (root.SF = {});
 
+  const DEFAULT_ALTS = new Set(['画像', 'Image', 'image', '動画', 'Video', 'GIF', 'Embedded video', '埋め込み動画']);
+
   function parseStatusId(href) {
     if (!href) return null;
     const m = /\/status\/(\d+)/.exec(href);
@@ -49,6 +51,11 @@
     const parts = [];
     for (const el of article.querySelectorAll(sel.text)) parts.push(el.textContent || '');
     for (const el of article.querySelectorAll(sel.card)) parts.push(el.textContent || '');
+    // 投稿者が画像に付けた説明文（alt）。X が自動で付ける「画像」などは除く（仕様 2.16）
+    for (const img of article.querySelectorAll(`:is(${sel.media}) img[alt]`)) {
+      const alt = (img.getAttribute('alt') || '').trim();
+      if (alt && !DEFAULT_ALTS.has(alt)) parts.push(alt);
+    }
     const rawText = parts.join('\n');
 
     const users = article.querySelectorAll(sel.user);

@@ -22,3 +22,26 @@ ul.results li, ul.mine li { display: flex; justify-content: space-between; gap: 
 .ok { color: #00ba7c; }
 .ng { color: #f4212e; }
 footer { margin-top: 40px; font-size: 13px; }
+
+/* みんなが登録した語の一覧（デザイン案 A） */
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.btnlink { background: #1d9bf0; color: #fff; text-decoration: none; border-radius: 999px; padding: 6px 16px; font-size: 14px; font-weight: 700; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.stats div { border: 1px solid #8884; border-radius: 10px; padding: 8px; text-align: center; display: flex; flex-direction: column; }
+.stats b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.stats span { font-size: 12px; color: #8a8f94; }
+.tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs { display: flex; gap: 4px; }
+.tab { background: transparent; color: inherit; border: 1px solid #8886; padding: 4px 14px; font-size: 13px; }
+.tab.on { background: #1d9bf0; border-color: #1d9bf0; color: #fff; }
+select { font: inherit; font-size: 13px; padding: 4px; border-radius: 6px; }
+table.words { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.words th { text-align: left; font-size: 12px; color: #8a8f94; font-weight: normal; border-bottom: 1px solid #8884; padding: 6px 4px; }
+table.words td { border-bottom: 1px solid #8882; padding: 8px 4px; }
+table.words .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mask { letter-spacing: 2px; color: #8a8f94; }
+.kind { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #1d9bf01f; color: #1d9bf0; }
+.kind.related { background: #8882; color: #8a8f94; }
+.st-ok { color: #00ba7c; font-size: 13px; }
+.st-wait { color: #8a8f94; font-size: 13px; }
+.center { text-align: center; }

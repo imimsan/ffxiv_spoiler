@@ -122,7 +122,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   pointer-events: auto;
 }
 
-.sf-mediabar {
+.sf-mediabar,
+.sf-revealbar {
   font: 13px/1.45 var(--sf-font);
   color: var(--sf-sub);
   display: flex;
@@ -136,14 +137,24 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   border: 1px solid var(--sf-line);
   cursor: default;
 }
-.sf-mediabar svg {
+.sf-mediabar svg,
+.sf-revealbar svg {
   width: 16px;
   height: 16px;
   color: var(--sf-accent);
   flex: 0 0 auto;
 }
-.sf-mediabar .sf-msg {
+.sf-mediabar .sf-msg,
+.sf-revealbar .sf-msg {
   flex: 1 1 180px;
+}
+.sf-revealbar svg {
+  fill: currentColor;
+}
+
+/* 検索欄の候補（仕様 2.16） */
+[data-sf-suggest="hide"] {
+  display: none !important;
 }
 
 /* ---------- ボタン ---------- */
@@ -277,18 +288,23 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
 .sf-sel-icon {
   position: absolute;
   z-index: 2147483646;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 8px;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
   border: none;
   background: var(--sf-accent);
   color: #fff;
+  font: 700 14px/1 var(--sf-font);
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   animation: sf-pop-in 0.12s ease-out;
+}
+.sf-sel-icon:hover {
+  filter: brightness(1.08);
 }
 .sf-sel-icon svg {
   width: 18px;
@@ -327,8 +343,22 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   padding: 12px 18px;
   border-radius: 6px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-  max-width: min(560px, 90vw);
+  max-width: min(640px, 92vw);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   animation: sf-toast-in 0.18s ease-out;
+}
+.sf-toast .sf-msg {
+  flex: 1 1 auto;
+}
+.sf-toast .sf-btn {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.sf-toast .sf-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
 }
 @keyframes sf-toast-in {
   from {

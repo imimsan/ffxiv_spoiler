@@ -1,38 +1,31 @@
+/* ポップアップは高さ 600px まで。スクロールなしで収める（デザイン案 A） */
 body { width: 360px; padding: 14px 16px 10px; }
-.head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .head h1 { font-size: 16px; flex: 1; }
 .pill {
   font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
   background: var(--accent-soft); color: var(--accent);
 }
 .pill.off { background: var(--hover); color: var(--sub); }
-section { margin-bottom: 14px; }
+section { margin-bottom: 12px; }
 h2 { font-size: 13px; color: var(--sub); margin-bottom: 8px; font-weight: 700; }
-.thanks { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--card); }
-.thanks p { margin: 0 0 10px; }
+.tabcount {
+  display: flex; align-items: baseline; justify-content: space-between;
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--card);
+}
+.tabcount span { color: var(--sub); font-size: 13px; }
+.tabcount b { font-size: 14px; }
+.tabcount b span { font-size: 22px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.thanks { border: 1px solid var(--accent); border-radius: 12px; padding: 12px; background: var(--accent-soft); }
+.thanks p { margin: 0 0 10px; font-size: 13px; }
+.row { display: flex; gap: 6px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .stats div {
-  border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px; text-align: center;
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px 4px; text-align: center;
   display: flex; flex-direction: column;
 }
-.stats b { font-size: 18px; }
+.stats b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .stats span { color: var(--sub); font-size: 11px; }
-details { border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 6px; }
-summary { cursor: pointer; color: var(--sub); font-weight: 700; font-size: 13px; }
-.kv { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
-.kv th { text-align: left; font-weight: normal; color: var(--sub); padding: 3px 0; }
-.kv td { text-align: right; padding: 3px 0; font-variant-numeric: tabular-nums; }
-.check { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; font-size: 12px; }
-.row { display: flex; gap: 6px; margin-top: 8px; }
-.foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
-/* ポップアップは高さ 600px までなので、レベル選択を詰める */
-.levels { gap: 4px; }
-.level { padding: 6px 10px; border-radius: 10px; gap: 0 8px; }
-.level .name { font-size: 13px; }
-.level .desc { font-size: 11px; }
-.level input { margin-top: 2px; }
-.head { margin-bottom: 8px; }
-section { margin-bottom: 12px; }
-.stats b { font-size: 16px; }
-.stats div { padding: 6px 4px; }
+.note .link { font-size: 12px; padding: 0 2px; }
+.foot { display: flex; gap: 16px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
 .stop { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }

@@ -1,4 +1,4 @@
-// 設定ページ: レベル、FF14 勢の手動登録、自分の語、端末のデータ
+// 設定ページ: レベル、FF14 勢の手動登録、自分の語、端末のデータ（デザイン案 A・仕様 2.16）
 (async function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -31,9 +31,49 @@
     $(id).className = 'msg ' + (ok ? 'ok' : 'ng');
   }
 
+  // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
+  const MASK = '●●●●●●';
+  const EYE = 'M12 5c4.5 0 8.3 2.9 10 7-1.7 4.1-5.5 7-10 7s-8.3-2.9-10-7c1.7-4.1 5.5-7 10-7zm0 2c-3.3 0-6.2 2-7.8 5 1.6 3 4.5 5 7.8 5s6.2-2 7.8-5c-1.6-3-4.5-5-7.8-5zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z';
+  function maskedWord(text) {
+    const wrap = document.createElement('span');
+    wrap.className = 'grow';
+    const label = span(MASK, 'mask');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'eye';
+    b.setAttribute('aria-label', '語を表示する（ネタバレ注意）');
+    b.setAttribute('aria-pressed', 'false');
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', EYE);
+    svg.appendChild(path);
+    b.appendChild(svg);
+    b.addEventListener('click', () => {
+      const show = label.textContent === MASK;
+      label.textContent = show ? text : MASK;
+      label.className = show ? '' : 'mask';
+      b.setAttribute('aria-pressed', String(show));
+      b.setAttribute('aria-label', show ? '語を伏せる' : '語を表示する（ネタバレ注意）');
+    });
+    const row = document.createElement('span');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.gap = '6px';
+    row.append(b, label);
+    wrap.appendChild(row);
+    return wrap;
+  }
+  function empty(ul) {
+    const e = li(span('まだありません'));
+    e.classList.add('empty');
+    ul.appendChild(e);
+  }
+
   // ---- レベル ----
   async function drawLevels(level) {
-    SF.renderLevelPicker($('levels'), level, async (v) => drawLevels((await SF.saveSettings({ level: v })).level));
+    SF.renderLevelSegment($('levels'), level, async (v) => drawLevels((await SF.saveSettings({ level: v })).level));
   }
   drawLevels((await SF.getSettings()).level);
 
@@ -43,11 +83,8 @@
     const ul = $('authors');
     ul.textContent = '';
     const entries = Object.entries(authors).sort((a, b) => a[0].localeCompare(b[0]));
-    if (!entries.length) {
-      const e = li(span('まだありません'));
-      e.classList.add('empty');
-      ul.appendChild(e);
-    }
+    $('author-count').textContent = `${entries.length} 人`;
+    if (!entries.length) empty(ul);
     for (const [handle, yes] of entries) {
       const a = document.createElement('a');
       a.href = `https://x.com/${handle}`;
@@ -80,23 +117,19 @@
   });
   drawAuthors();
 
-  // ---- 自分の語（ネタバレになるので、押すまで見せない） ----
+  // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
   async function drawWords() {
     const { words } = await send({ type: 'listMyWords' });
-    $('word-count').textContent = `いま ${words.length} 件。`;
+    $('word-count').textContent = `${words.length} 語`;
     const ul = $('words');
     ul.textContent = '';
-    if (!words.length) {
-      const e = li(span('まだありません'));
-      e.classList.add('empty');
-      ul.appendChild(e);
-    }
+    if (!words.length) empty(ul);
     for (const w of words.sort((a, b) => b.t - a.t)) {
-      const grow = span(w.label || w.value, 'grow');
       ul.appendChild(
         li(
-          grow,
+          maskedWord(w.label || w.value),
           span(w.kind === 'related' ? '関連語' : '確定語', 'badge' + (w.kind === 'related' ? ' no' : '')),
+          span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
           btn('取り消す', async () => {
             await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
             drawWords();
@@ -105,10 +138,25 @@
       );
     }
   }
-  $('show-words').addEventListener('click', () => {
-    $('word-gate').classList.add('hidden');
-    $('word-area').classList.remove('hidden');
-  });
+  async function drawKnown() {
+    const { words } = await send({ type: 'listKnown' });
+    $('known-count').textContent = `${words.length} 語`;
+    const ul = $('known');
+    ul.textContent = '';
+    if (!words.length) empty(ul);
+    for (const w of words.sort((a, b) => b.t - a.t)) {
+      ul.appendChild(
+        li(
+          maskedWord(w.v),
+          btn('戻す', async () => {
+            await send({ type: 'unmarkKnown', value: w.v });
+            drawKnown();
+          })
+        )
+      );
+    }
+  }
+  drawKnown();
   $('word-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const value = $('word-input').value.trim();
@@ -119,18 +167,58 @@
       return msg('word-msg', text, false);
     }
     $('word-input').value = '';
-    const count = typeof r.reporters === 'number' ? `（みんなからの報告: ${r.reporters} 件）` : '';
-    msg('word-msg', `登録しました${count}`, true);
+    msg('word-msg', '登録しました', true);
     drawWords();
   });
   drawWords();
 
   // ---- 端末のデータ ----
+  function row(table, label, value) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = label;
+    const td = document.createElement('td');
+    td.textContent = value;
+    tr.append(th, td);
+    table.appendChild(tr);
+  }
+
+  // 段階ごとに「そこで決まった数」と「次へ回った数」（仕様 2.12）
+  function drawMetrics(m) {
+    const t = $('metrics');
+    t.textContent = '';
+    const stages = m.stages || {};
+    let remain = m.judged || 0;
+    row(t, '判定した投稿', `${remain} 件`);
+    for (const [key, label] of [
+      ['cache', '1. キャッシュ'],
+      ['keyword', '2. キーワード'],
+      ['author', '3. 投稿者'],
+    ]) {
+      const decided = stages[key] || 0;
+      remain -= decided;
+      row(t, label, `決定 ${decided} / 次へ ${Math.max(remain, 0)}`);
+    }
+    const a = m.actions || {};
+    row(t, '隠した / ぼかした / 表示', `${a.hide || 0} / ${a.blurMedia || 0} / ${a.show || 0}`);
+    const avg = m.judged ? (m.totalMs / m.judged).toFixed(2) : '0';
+    row(t, '処理時間（平均 / 最大）', `${avg} ms / ${(m.maxMs || 0).toFixed(2)} ms`);
+    const r = m.reports || {};
+    row(t, '報告: 見えた / 隠しすぎ / 間違った語', `${r.leak || 0} / ${r.overhide || 0} / ${r.wrongWord || 0}`);
+  }
+
   async function drawData() {
     const st = await send({ type: 'getStatus' });
     $('n-hidden').textContent = st.manualHidden;
     $('n-ignored').textContent = st.ignored;
+    $('send-metrics').checked = !!(st.settings && st.settings.sendMetrics);
+    drawMetrics(st.metrics);
   }
+  $('send-metrics').addEventListener('change', (e) => SF.saveSettings({ sendMetrics: e.target.checked }));
+  $('reset-metrics').addEventListener('click', async () => {
+    await send({ type: 'resetMetrics' });
+    drawData();
+  });
   $('clear-hidden').addEventListener('click', async () => {
     await send({ type: 'clearManualHidden' });
     drawData();
@@ -144,6 +232,7 @@
     await send({ type: 'resetAll' });
     drawAuthors();
     drawWords();
+    drawKnown();
     drawData();
   });
   drawData();

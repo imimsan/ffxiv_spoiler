@@ -31,6 +31,43 @@
     }
   };
 
+  // オフ・1〜5 のボタンで選ぶ形（ポップアップ・設定ページ。デザイン案 A）
+  SF.renderLevelSegment = function (box, level, onChange) {
+    box.textContent = '';
+    const row = document.createElement('div');
+    row.className = 'seg';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', '守りの強さ');
+    for (const l of SF.LEVELS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-btn' + (l.value === level ? ' on' : '');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(l.value === level));
+      b.setAttribute('aria-label', l.label);
+      b.textContent = l.value === 0 ? 'オフ' : String(l.value);
+      b.addEventListener('click', () => onChange(l.value));
+      row.appendChild(b);
+    }
+    const scale = document.createElement('div');
+    scale.className = 'seg-scale';
+    scale.innerHTML = '<span>ゆるめ</span><span>がっちり</span>';
+    const cur = SF.LEVELS.find((l) => l.value === level) || SF.LEVELS[0];
+    const title = document.createElement('div');
+    title.className = 'seg-title';
+    title.textContent = cur.label;
+    if (cur.value === SF.DEFAULT_CONFIG.defaultLevel) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'おすすめ';
+      title.appendChild(tag);
+    }
+    const desc = document.createElement('p');
+    desc.className = 'seg-desc';
+    desc.textContent = cur.long;
+    box.append(row, scale, title, desc);
+  };
+
   // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル）
   SF.getSettings = async function () {
     const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);

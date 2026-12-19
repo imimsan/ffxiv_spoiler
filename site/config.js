@@ -3,4 +3,6 @@
 window.SF_SITE_CONFIG = {
   EXTENSION_ID: 'REPLACE_WITH_EXTENSION_ID',
   STORE_URL: 'https://chromewebstore.google.com/',
+  // 共有サーバー（語一覧の取得に使う。拡張機能の SF.CONFIG.API_BASE と同じ）
+  API_BASE: 'https://ffxiv-spoiler-api.example.workers.dev',
 };

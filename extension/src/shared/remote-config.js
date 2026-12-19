@@ -22,6 +22,9 @@
       media:
         '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]',
       card: '[data-testid="card.wrapper"]',
+      // 検索欄の候補 1 行ずつ（仕様 2.16）
+      suggest:
+        '[id^="typeaheadDropdown-"] [role="option"], [data-testid="typeaheadResult"], [data-testid="typeaheadRecentSearchesItem"]',
       trends:
         '[aria-label="タイムライン: トレンド"], [aria-label="Timeline: Trending now"], [aria-label="タイムライン: 話題を検索"], [aria-label="Timeline: Explore"], [data-testid="trend"]',
     }),

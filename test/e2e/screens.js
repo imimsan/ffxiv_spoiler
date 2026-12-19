@@ -85,9 +85,9 @@ async function main() {
   });
   await p.dispatchEvent('[data-testid="tweetText"] >> nth=1', 'mouseup');
   await p.waitForSelector('.sf-sel-icon');
-  await p.evaluate(() => document.querySelector('.sf-sel-icon').click());
   await p.waitForTimeout(300);
-  const box = await p.locator('.sf-pop').boundingBox();
+  // 選んだ文字のすぐ上に出る「ネタバレに追加」ボタン（1 クリックで追加。仕様 2.16）
+  const box = await p.locator('.sf-sel-icon').boundingBox();
   await render('3-register.png', frame({
     title: 'クリアした人が、文字を選ぶだけで登録',
     sub: '2 人が登録した語は、利用者全員に配られます。後から追う人を守れます。',

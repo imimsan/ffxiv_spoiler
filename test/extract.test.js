@@ -51,3 +51,14 @@ test('画面の目印（セレクター）を差し替えられる', () => {
   assert.equal(SF.extract(a, sel).text, 'ヴァルド');
   assert.equal(SF.extract(a).text, '');
 });
+
+test('画像の説明文（alt）も判定の文字に含め、X が自動で付ける「画像」は除く', () => {
+  const dom = new JSDOM(`<article data-testid="tweet">
+    <div data-testid="tweetText">見て</div>
+    <div data-testid="tweetPhoto"><img alt="ヴァルドとの決戦" src="a.png"></div>
+    <div data-testid="tweetPhoto"><img alt="画像" src="b.png"></div>
+  </article>`);
+  const info = SF.extract(dom.window.document.querySelector('article'));
+  assert.ok(info.rawText.includes('ヴァルドとの決戦'));
+  assert.ok(!info.rawText.includes('画像'));
+});

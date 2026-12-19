@@ -84,3 +84,17 @@ h1, h2, h3 { margin: 0; }
   color: var(--accent);
   margin-left: 6px;
 }
+
+/* オフ・1〜5 のボタン（デザイン案 A） */
+.seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--hover); }
+.seg-btn {
+  font: 700 14px/1 var(--font); color: var(--sub); background: transparent; border: none;
+  border-radius: 9px; padding: 9px 0; cursor: pointer;
+}
+.seg-btn:hover { color: var(--fg); }
+.seg-btn.on { background: var(--accent); color: #fff; }
+.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg-scale { display: flex; justify-content: space-between; color: var(--sub); font-size: 11px; margin: 4px 6px 8px; }
+.seg-title { font-weight: 700; }
+.seg-title .tag { font-size: 11px; font-weight: 700; color: var(--accent); margin-left: 6px; }
+.seg-desc { color: var(--sub); font-size: 12px; margin: 2px 0 0; }

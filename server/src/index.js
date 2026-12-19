@@ -237,6 +237,35 @@ async function getList(request, env, ctx) {
   });
 }
 
+// ---- 登録サイトの語一覧（仕様 2.16） ----
+// 語そのものは返さない。種類・登録した人数・状態だけ。確認待ちの人数も変わるので短めにキャッシュする
+const ENTRIES_CACHE_SECONDS = 60;
+const ENTRIES_LIMIT = 3000;
+
+async function getEntries(request, env, ctx) {
+  return cached(request, ctx, cacheKey(request.url, '/v1/entries'), ENTRIES_CACHE_SECONDS, async () => {
+    const t = thresholds(env);
+    const { results } = await env.DB.prepare(
+      `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed FROM entries
+       WHERE kind IN ('spoiler', 'related') AND dev_removed = 0 AND (adds > 0 OR dev = 1)
+       ORDER BY rowid DESC LIMIT ?`
+    )
+      .bind(ENTRIES_LIMIT)
+      .all();
+    const entries = [];
+    const counts = { spoiler: 0, related: 0, pending: 0 };
+    for (const r of results) {
+      const published = isPublished(r, t);
+      // 「間違い」で外れた語は出さない
+      if (!published && r.wrongs >= t.remove) continue;
+      if (published) counts[r.kind] += 1;
+      else counts.pending += 1;
+      entries.push({ id: r.id, kind: r.kind, reporters: r.adds, status: published ? 'published' : 'pending', dev: !!r.dev });
+    }
+    return { body: JSON.stringify({ ok: true, addThreshold: t.add, counts, entries }) };
+  });
+}
+
 // ---- 報告 ----
 
 async function postReport(request, env) {
@@ -395,6 +424,7 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/version') return await getVersion(request, env, ctx);
       if (request.method === 'GET' && url.pathname === '/v1/list') return await getList(request, env, ctx);
       if (request.method === 'GET' && url.pathname === '/v1/config') return await getConfig(request, env, ctx);
+      if (request.method === 'GET' && url.pathname === '/v1/entries') return await getEntries(request, env, ctx);
       if (request.method === 'POST' && url.pathname === '/v1/admin/config') return await postAdminConfig(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/report') return await postReport(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/metrics') return await postMetrics(request, env);

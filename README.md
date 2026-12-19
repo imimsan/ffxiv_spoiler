@@ -61,6 +61,7 @@ npm run deploy
     -d '{"entries":[{"kind":"spoiler","value":"語"},{"kind":"spoiler","value":"語","remove":true}]}'
   ```
 - 集計の確認: `GET /v1/admin/summary`（同じトークン）
+- 登録サイトの語一覧: `GET /v1/entries`（語そのものは返さず、種類・人数・状態だけ。60 秒キャッシュ）
 - 遠隔設定の変更（拡張機能を更新せずに反映。X を開いている人には 1 分ほどで届く。仕様 2.15）:
   ```sh
   # 送った項目だけ変わる。null を送ると同梱の初期値に戻る
@@ -79,6 +80,7 @@ npm run deploy
 ```sh
 (cd server && npm run migrate:local && npm run dev) &
 npm run e2e
+node test/e2e/features.js   # 1 クリック登録と 8 秒の取り置き、5 秒だけ見る、もう知っている、検索候補、画像の説明文
 ```
 
 ### 登録サイト（Cloudflare Pages）

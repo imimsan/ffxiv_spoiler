@@ -53,3 +53,25 @@ a.btn { display: inline-block; text-decoration: none; padding: 12px 28px; font-s
 .warnbox { border: 1px solid rgba(244, 33, 46, 0.35); background: rgba(244, 33, 46, 0.06); border-radius: 12px; padding: 12px 14px; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .btn.mini { font-size: 12px; padding: 5px 10px; }
+
+/* 設定ページ（デザイン案 A） */
+.toc {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; flex-wrap: wrap;
+  margin: 0 -4px 16px; padding: 8px 4px; background: var(--card);
+}
+.toc a { padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--fg); font-weight: 700; font-size: 13px; border: 1px solid var(--line); background: var(--bg); }
+.toc a:hover { background: var(--hover); }
+.card { scroll-margin-top: 60px; }
+.count { font-size: 13px; font-weight: 700; color: var(--sub); }
+.mask { letter-spacing: 2px; color: var(--sub); }
+.eye { border: none; background: none; color: var(--sub); cursor: pointer; padding: 4px; border-radius: 50%; display: grid; place-items: center; }
+.eye:hover { background: var(--hover); color: var(--fg); }
+.eye svg { width: 18px; height: 18px; fill: currentColor; }
+.badge.ok { background: rgba(0, 186, 124, 0.12); color: var(--ok); }
+.badge.wait { background: var(--hover); color: var(--sub); }
+.metrics { margin-top: 12px; }
+.metrics summary { cursor: pointer; color: var(--sub); font-weight: 700; font-size: 13px; }
+.kv { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.kv th { text-align: left; font-weight: normal; color: var(--sub); padding: 3px 0; }
+.kv td { text-align: right; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.check { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; font-size: 13px; }

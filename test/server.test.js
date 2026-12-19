@@ -231,3 +231,26 @@ test('遠隔設定: 検証して部分更新し、版を上げる。null で初�
   const conf = await call(e, 'GET', `/v1/config?v=${v.config}`);
   assert.deepEqual(conf.data.config, { checkSeconds: 120, disabled: false });
 });
+
+test('語一覧: 語は返さず、種類・人数・状態だけ。間違いで外れた語は出さない', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  await report(e, 2, 'ヴァルド');
+  await report(e, 1, 'ほげほげ'); // 確認待ち
+  await report(e, 3, 'エオルゼア', 'add', 'related');
+  await report(e, 1, 'とりけし');
+  for (let i = 10; i < 15; i++) await report(e, i, 'とりけし', 'wrong');
+  await report(e, 1, 'ff_xiv_jp', 'add', 'author'); // FF14 勢は出さない
+  const r = await call(e, 'GET', '/v1/entries');
+  assert.equal(r.status, 200);
+  const text = JSON.stringify(r.data);
+  for (const w of ['ヴァルド', 'ホゲホゲ', 'エオルゼア', 'ff_xiv_jp']) assert.equal(text.includes(w), false);
+  assert.equal(r.data.addThreshold, 2);
+  assert.deepEqual(r.data.counts, { spoiler: 1, related: 0, pending: 2 });
+  const rows = r.data.entries.map(({ kind, reporters, status }) => [kind, reporters, status]).sort();
+  assert.deepEqual(rows, [
+    ['related', 1, 'pending'],
+    ['spoiler', 1, 'pending'],
+    ['spoiler', 2, 'published'],
+  ]);
+});

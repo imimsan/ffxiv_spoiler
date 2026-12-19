@@ -10,22 +10,31 @@
   <header class="head">
     <img src="../../icons/icon48.png" alt="" width="28" height="28" />
     <h1 id="title"></h1>
-    <span id="status" class="pill">オン</span>
+    <span id="status" class="pill">守っています</span>
   </header>
 
   <p id="stop" class="stop hidden" role="status"></p>
 
-  <section>
-    <h2>フィルターレベル</h2>
-    <div id="levels" class="levels" role="radiogroup" aria-label="フィルターレベル"></div>
+  <section class="tabcount" id="tabcount-box">
+    <span>このタブで隠した投稿</span>
+    <b><span id="tabcount">0</span> 件</b>
   </section>
 
-  <section id="cleared-box" class="cleared">
-    <button id="cleared" type="button" class="btn primary wide">ストーリーをクリアした（オフにする）</button>
+  <section>
+    <h2>守りの強さ</h2>
+    <div id="levels"></div>
   </section>
+
+  <section id="cleared-box">
+    <button id="cleared" type="button" class="btn wide">ストーリーをクリアした（オフにする）</button>
+  </section>
+  <!-- クリアした直後に一度だけ出す案内（仕様 2.16） -->
   <section id="thanks-box" class="thanks hidden">
-    <p><strong>クリアおめでとうございます！</strong><br />後から追う人のために、ネタバレになる語の登録にご協力ください。</p>
-    <button id="open-site" type="button" class="btn primary wide">ネタバレ語を登録する</button>
+    <p><strong>クリアおめでとうございます！</strong><br />ネタバレになる語を登録すると、後から追う人を守れます。投稿の文字を選んで「ネタバレに追加」でも登録できます。</p>
+    <div class="row">
+      <button id="open-site" type="button" class="btn primary">語を登録する</button>
+      <button id="close-thanks" type="button" class="btn">閉じる</button>
+    </div>
   </section>
 
   <section>
@@ -37,18 +46,10 @@
       <div><b id="c-authors">-</b><span>FF14 勢</span></div>
       <div><b id="c-mine">-</b><span>自分の登録</span></div>
     </div>
-    <p class="note" id="sync-info"></p>
+    <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
   </section>
 
-  <details>
-    <summary>計測（この端末のみ）</summary>
-    <table class="kv" id="metrics"></table>
-    <label class="check"><input type="checkbox" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
-    <div class="row"><button id="reset-metrics" type="button" class="btn">計測をリセット</button></div>
-  </details>
-
   <footer class="foot">
-    <button id="sync" type="button" class="link">今すぐ更新</button>
     <button id="open-options" type="button" class="link">設定</button>
     <button id="open-site2" type="button" class="link">登録ページ</button>
   </footer>

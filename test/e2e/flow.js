@@ -60,11 +60,12 @@ async function main() {
     }, WORD);
     await pa.dispatchEvent('[data-testid="tweetText"] >> nth=0', 'mouseup');
     await pa.click('.sf-sel-icon');
-    await pa.click('.sf-pop button');
     await pa.waitForSelector('.sf-toast');
-    const toastA = await pa.textContent('.sf-toast');
+    const toastA = await pa.textContent('.sf-toast .sf-msg');
     console.log('A:', toastA);
-    assert.match(toastA, /報告: 1 件/);
+    assert.match(toastA, /確定語に追加しました/);
+    // 送信は 8 秒待ってから（その間は手元で取り消せる。仕様 2.16）
+    await pa.waitForTimeout(9000);
 
     // B: 登録サイトでまとめて登録
     const pb = await b.ctx.newPage();
