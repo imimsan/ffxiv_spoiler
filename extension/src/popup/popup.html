@@ -3,48 +3,58 @@
 <head>
   <meta charset="utf-8" />
   <title>ネタバレフィルター</title>
+  <link rel="stylesheet" href="../ui/base.css" />
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <h1 id="title">ネタバレフィルター</h1>
+  <header class="head">
+    <img src="../../icons/icon48.png" alt="" width="28" height="28" />
+    <h1 id="title">ネタバレフィルター</h1>
+    <span id="status" class="pill">オン</span>
+  </header>
 
   <section>
     <h2>フィルターレベル</h2>
-    <div id="levels" class="levels"></div>
-    <p class="note">クリアしたら「オフ」にするか、レベルを下げてください。</p>
+    <div id="levels" class="levels" role="radiogroup" aria-label="フィルターレベル"></div>
+  </section>
+
+  <section id="cleared-box" class="cleared">
+    <button id="cleared" type="button" class="btn primary wide">ストーリーをクリアした（オフにする）</button>
+  </section>
+  <section id="thanks-box" class="thanks hidden">
+    <p><strong>クリアおめでとうございます！</strong><br />後から追う人のために、ネタバレになる語の登録にご協力ください。</p>
+    <button id="open-site" type="button" class="btn primary wide">ネタバレ語を登録する</button>
   </section>
 
   <section>
-    <h2>登録数</h2>
+    <h2>みんなの登録</h2>
     <!-- 語そのものは表示しない（仕様 2.5） -->
-    <table class="counts">
-      <tr><th>ネタバレ確定語</th><td id="c-spoiler">-</td></tr>
-      <tr><th>FF14 関連語</th><td id="c-related">-</td></tr>
-      <tr><th>FF14 勢</th><td id="c-authors">-</td></tr>
-      <tr><th>自分の登録</th><td id="c-mine">-</td></tr>
-    </table>
+    <div class="stats">
+      <div><b id="c-spoiler">-</b><span>確定語</span></div>
+      <div><b id="c-related">-</b><span>関連語</span></div>
+      <div><b id="c-authors">-</b><span>FF14 勢</span></div>
+      <div><b id="c-mine">-</b><span>自分の登録</span></div>
+    </div>
     <p class="note" id="sync-info"></p>
-    <div class="row">
-      <button id="sync" type="button">今すぐ更新</button>
-      <button id="open-site" type="button">登録ページを開く</button>
-    </div>
-    <div class="row">
-      <button id="clear-mine" type="button" class="danger">自分の登録をすべて取り消す</button>
-    </div>
   </section>
 
-  <section>
-    <h2>計測（この端末のみ）</h2>
-    <table class="counts" id="metrics"></table>
+  <details>
+    <summary>計測（この端末のみ）</summary>
+    <table class="kv" id="metrics"></table>
     <label class="check"><input type="checkbox" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
-    <div class="row">
-      <button id="reset-metrics" type="button">計測をリセット</button>
-    </div>
-  </section>
+    <div class="row"><button id="reset-metrics" type="button" class="btn">計測をリセット</button></div>
+  </details>
+
+  <footer class="foot">
+    <button id="sync" type="button" class="link">今すぐ更新</button>
+    <button id="open-options" type="button" class="link">設定</button>
+    <button id="open-site2" type="button" class="link">登録ページ</button>
+  </footer>
 
   <script src="../shared/normalize.js"></script>
   <script src="../shared/obfuscate.js"></script>
   <script src="../shared/config.js"></script>
+  <script src="../ui/levels.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

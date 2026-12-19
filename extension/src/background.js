@@ -45,7 +45,11 @@ function today() {
 
 // ---------- 初期化 ----------
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
+  // 初めて入れたときは、ようこそ画面でレベルを選んでもらう
+  if (details && details.reason === 'install') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
+  }
   const { settings } = await store.get('settings');
   if (!settings) {
     await store.set({ settings: { level: C.DEFAULT_LEVEL, sendMetrics: false } });
@@ -340,7 +344,7 @@ async function sendMetrics() {
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden']);
   const my = SF.decode(s.myWords, []);
   const initial = {
     spoiler: SF.decode(SF.INITIAL_LISTS.spoiler, []).length,
@@ -359,6 +363,8 @@ async function getStatus() {
       notFF14: manual.filter((v) => v === false).length,
     },
     pending: SF.decode(s.pending, []).length,
+    ignored: SF.decode(s.ignoredWords, []).length,
+    manualHidden: (s.manualHidden || []).length,
     dailyUsed: s.daily && s.daily.day === today() ? s.daily.count : 0,
     metrics: s.metrics || emptyMetrics(),
   };
@@ -378,7 +384,36 @@ const handlers = {
   metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: () => sync().then(getStatus),
+  // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）
+  listMyWords: async () => {
+    const { myWords } = await store.get('myWords');
+    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, kind: w.kind, t: w.t })) };
+  },
+  listManualAuthors: async () => {
+    const { manualAuthors } = await store.get('manualAuthors');
+    return { ok: true, authors: manualAuthors || {} };
+  },
+  clearManualHidden: () => store.set({ manualHidden: [] }).then(() => ({ ok: true })),
+  clearIgnored: () => store.set({ ignoredWords: SF.encode([]) }).then(() => ({ ok: true })),
+  // この端末のデータをすべて消す（匿名 ID も作り直す）
+  resetAll: async () => {
+    const { settings } = await store.get('settings');
+    await chrome.storage.local.clear();
+    await store.set({ settings: Object.assign({ level: C.DEFAULT_LEVEL, sendMetrics: false }, settings) });
+    await getUid();
+    sync();
+    return { ok: true };
+  },
   getStatus: () => getStatus(),
+  badge: (m, sender) => {
+    const tabId = sender && sender.tab && sender.tab.id;
+    if (tabId === undefined) return { ok: false };
+    const n = m.count | 0;
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#1d9bf0' });
+    chrome.action.setBadgeText({ tabId, text: n > 0 ? (n > 999 ? '999+' : String(n)) : '' });
+    chrome.action.setTitle({ tabId, title: n > 0 ? `${C.APP_NAME}: このページで ${n} 件を隠しています` : C.APP_NAME });
+    return { ok: true };
+  },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

@@ -2,40 +2,27 @@
 (function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
-  document.getElementById('title').textContent = SF.CONFIG.APP_NAME;
+  $('title').textContent = SF.CONFIG.APP_NAME;
 
   const send = (msg) => chrome.runtime.sendMessage(msg);
 
-  async function getSettings() {
-    const { settings } = await chrome.storage.local.get('settings');
-    return Object.assign({ level: SF.CONFIG.DEFAULT_LEVEL, sendMetrics: false }, settings);
-  }
-
+  const getSettings = SF.getSettings;
   async function saveSettings(patch) {
-    const s = Object.assign(await getSettings(), patch);
-    await chrome.storage.local.set({ settings: s });
+    render(await SF.saveSettings(patch));
   }
 
   function renderLevels(level) {
-    const box = $('levels');
-    box.textContent = '';
-    for (const l of SF.LEVELS) {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'radio';
-      input.name = 'level';
-      input.value = String(l.value);
-      input.checked = l.value === level;
-      input.addEventListener('change', () => saveSettings({ level: l.value }));
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = l.label;
-      const desc = document.createElement('span');
-      desc.className = 'desc';
-      desc.textContent = l.desc;
-      label.append(input, name, desc);
-      box.appendChild(label);
-    }
+    SF.renderLevelPicker($('levels'), level, (v) => saveSettings({ level: v }));
+  }
+
+  function render(s) {
+    renderLevels(s.level);
+    const on = s.level > 0;
+    $('status').textContent = on ? 'オン' : 'オフ';
+    $('status').classList.toggle('off', !on);
+    $('cleared-box').classList.toggle('hidden', !on);
+    $('thanks-box').classList.toggle('hidden', on);
+    $('send-metrics').checked = !!s.sendMetrics;
   }
 
   function row(table, label, value) {
@@ -49,14 +36,15 @@
   }
 
   function renderStatus(st) {
-    const shared = (st.shared && st.shared.counts) || { spoiler: 0, related: 0, authors: 0 };
-    $('c-spoiler').textContent = `${shared.spoiler} 件（初期 ${st.initial.spoiler}）`;
-    $('c-related').textContent = `${shared.related} 件（初期 ${st.initial.related}）`;
-    $('c-authors').textContent = `${shared.authors} 人（初期 ${st.initial.authors}）`;
-    $('c-mine').textContent = `語 ${st.mine.spoiler + st.mine.related} 件・FF14 勢 ${st.mine.ff14} 人`;
-    const when = st.shared && st.shared.fetchedAt ? new Date(st.shared.fetchedAt).toLocaleString('ja-JP') : '未取得';
+    // 配布リストを取得していない間は同梱の初期リストを使う
+    const counts = (st.shared && st.shared.counts) || st.initial;
+    $('c-spoiler').textContent = counts.spoiler;
+    $('c-related').textContent = counts.related;
+    $('c-authors').textContent = counts.authors;
+    $('c-mine').textContent = st.mine.spoiler + st.mine.related + st.mine.ff14;
+    const when = st.shared && st.shared.fetchedAt ? new Date(st.shared.fetchedAt).toLocaleString('ja-JP') : 'まだ取得していません';
     $('sync-info').textContent =
-      `配布リストの最終取得: ${when}` + (st.pending ? `（未送信 ${st.pending} 件）` : '') + ` ・ 今日の送信 ${st.dailyUsed}/${SF.CONFIG.DAILY_LIMIT}`;
+      `配布リスト: ${when}` + (st.pending ? `・未送信 ${st.pending} 件` : '') + `・今日の送信 ${st.dailyUsed}/${SF.CONFIG.DAILY_LIMIT}`;
 
     // 段階ごとに「そこで決まった数」と「次へ回った数」
     const m = st.metrics;
@@ -83,13 +71,12 @@
   }
 
   async function refresh() {
-    const s = await getSettings();
-    renderLevels(s.level);
-    $('send-metrics').checked = !!s.sendMetrics;
+    render(await getSettings());
     const st = await send({ type: 'getStatus' });
     if (st) renderStatus(st);
   }
 
+  $('cleared').addEventListener('click', () => saveSettings({ level: 0 }));
   $('send-metrics').addEventListener('change', (e) => saveSettings({ sendMetrics: e.target.checked }));
   $('sync').addEventListener('click', async () => {
     $('sync').disabled = true;
@@ -97,12 +84,10 @@
     $('sync').disabled = false;
     if (st) renderStatus(st);
   });
-  $('open-site').addEventListener('click', () => chrome.tabs.create({ url: SF.CONFIG.SITE_URL }));
-  $('clear-mine').addEventListener('click', async () => {
-    if (!confirm('自分が登録した語をすべて取り消します。よろしいですか？')) return;
-    await send({ type: 'clearMyWords' });
-    refresh();
-  });
+  const openSite = () => chrome.tabs.create({ url: SF.CONFIG.SITE_URL });
+  $('open-site').addEventListener('click', openSite);
+  $('open-site2').addEventListener('click', openSite);
+  $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('reset-metrics').addEventListener('click', async () => {
     await send({ type: 'resetMetrics' });
     refresh();

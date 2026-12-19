@@ -54,6 +54,7 @@
     resultCache.clear();
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
+    detectTheme();
     scanAll();
   }
 
@@ -122,8 +123,21 @@
     apply(article, result, info, key);
   }
 
+  // ツールバーのアイコンに「このページで隠した数」を出す
+  const hiddenKeys = new Set();
+  let badgeTimer = null;
+  function updateBadge(key, action) {
+    const before = hiddenKeys.size;
+    if (action === SF.ACTION.SHOW) hiddenKeys.delete(key);
+    else hiddenKeys.add(key);
+    if (hiddenKeys.size === before) return;
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => send({ type: 'badge', count: hiddenKeys.size }), 400);
+  }
+
   function apply(article, result, info, key) {
     article.dataset.sfAction = result.action;
+    updateBadge(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
       article.appendChild(placeholder(article, result, info, key));
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
@@ -147,8 +161,8 @@
     return e;
   }
 
-  function button(label, onClick, primary) {
-    const b = el('button', 'sf-btn' + (primary ? ' sf-primary' : ''), label);
+  function button(label, onClick, variant) {
+    const b = el('button', 'sf-btn' + (variant ? ' sf-' + variant : ''), label);
     b.type = 'button';
     b.addEventListener('click', (ev) => {
       ev.preventDefault();
@@ -166,13 +180,49 @@
     return node;
   }
 
+  // ---------- アイコン（Trusted Types の影響を受けないよう createElementNS で作る） ----------
+
+  const ICONS = {
+    // 目に斜線
+    eyeOff:
+      'M12 6c3.8 0 7.1 2.2 8.9 5.5a1 1 0 0 1 0 1C20.3 13.6 19.5 14.6 18.6 15.4l-1.4-1.4c.7-.6 1.3-1.3 1.7-2-1.5-2.4-4-4-6.9-4-.7 0-1.4.1-2 .3L8.4 6.7C9.5 6.2 10.7 6 12 6zM3.7 2.3l18 18-1.4 1.4-3.3-3.3c-1.5.7-3.2 1.1-5 1.1-3.8 0-7.1-2.2-8.9-5.5a1 1 0 0 1 0-1c.8-1.4 1.9-2.7 3.2-3.7L2.3 3.7l1.4-1.4zm3.9 6.7c-.9.7-1.7 1.6-2.3 2.5 1.5 2.4 4 4 6.9 4 1.2 0 2.3-.3 3.4-.7l-1.7-1.7c-.5.2-1.1.4-1.7.4a3 3 0 0 1-3-3c0-.6.2-1.2.4-1.7L7.6 9z',
+    // 盾
+    shield: 'M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3zm0 2.1L6 6.4V11c0 3.9 2.5 7.4 6 8.9 3.5-1.5 6-5 6-8.9V6.4l-6-2.3z',
+    // 旗
+    flag: 'M5 2h2v1h11.5l-2.7 5 2.7 5H7v9H5V2zm2 3v6h8.1l-1.6-3 1.6-3H7z',
+    // 人＋
+    userPlus: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2 20c0-3.3 3.6-6 8-6s8 2.7 8 6h-2c0-2-2.7-4-6-4s-6 2-6 4H2zm17-11V6h2v3h3v2h-3v3h-2v-3h-3V9h3z',
+    // 人ー
+    userMinus: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2 20c0-3.3 3.6-6 8-6s8 2.7 8 6h-2c0-2-2.7-4-6-4s-6 2-6 4H2zm14-11h8v2h-8V9z',
+    // 戻す
+    undo: 'M7.8 7H14a6 6 0 1 1 0 12H6v-2h8a4 4 0 1 0 0-8H7.8l2.6 2.6L9 13 4 8l5-5 1.4 1.4L7.8 7z',
+    // 画像
+    image: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.6l4-4 4 4 3-3 5 5V6H4zm11 3.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
+  };
+
+  function icon(name) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
   function placeholder(article, result, info, key) {
     const ph = stopClicks(el('div', 'sf-ph'));
-    const label = SF.REASON_LABEL[result.reason] || '';
+    ph.setAttribute('role', 'note');
+    const ic = el('div', 'sf-ph-icon');
+    ic.appendChild(icon('eyeOff'));
+    const body = el('div', 'sf-ph-body');
+    body.appendChild(el('div', 'sf-ph-title', 'ネタバレの可能性があります'));
     // 理由に語そのものは書かない（仕様 2.8）
-    ph.appendChild(el('span', 'sf-msg', `ネタバレの可能性があります（理由: ${label}）`));
-    ph.appendChild(button('表示する', () => reveal(article, key), true));
-    ph.appendChild(
+    body.appendChild(el('div', 'sf-ph-reason', `理由: ${SF.REASON_LABEL[result.reason] || ''}`));
+    const actions = el('div', 'sf-ph-actions');
+    actions.appendChild(button('表示する', () => reveal(article, key), 'primary'));
+    actions.appendChild(
       button('隠す必要なかった', () => {
         send({ type: 'reportOverhide' });
         reveal(article, key);
@@ -180,7 +230,7 @@
       })
     );
     if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
-      ph.appendChild(
+      actions.appendChild(
         button('間違った語', () => {
           if (!confirm('この投稿を隠した語を「間違い」として報告し、この端末では使わないようにします。よろしいですか？')) return;
           send({ type: 'reportWrong', words: result.matched });
@@ -189,68 +239,96 @@
         })
       );
     }
+    ph.append(ic, body, actions);
     return ph;
   }
 
   function mediaBar(article, result, key) {
     const bar = stopClicks(el('div', 'sf-mediabar'));
-    const label = SF.REASON_LABEL[result.reason] || '';
-    bar.appendChild(el('span', 'sf-msg', `画像・動画をぼかしています（理由: ${label}）`));
-    bar.appendChild(button('表示する', () => reveal(article, key), true));
+    bar.appendChild(icon('image'));
+    bar.appendChild(el('span', 'sf-msg', `画像・動画をぼかしています（${SF.REASON_LABEL[result.reason] || ''}）`));
+    bar.appendChild(button('表示する', () => reveal(article, key), 'small'));
     return bar;
   }
 
+  function closeMenus(except) {
+    document.querySelectorAll('.sf-menu').forEach((m) => {
+      if (m !== except) {
+        const b = m.parentElement && m.parentElement.querySelector(':scope > .sf-menu-btn');
+        if (b) b.setAttribute('aria-expanded', 'false');
+        m.remove();
+      }
+    });
+  }
+
   function menuButton(article, info, key, result) {
-    const b = stopClicks(el('button', 'sf-menu-btn', '⚑'));
+    const b = stopClicks(el('button', 'sf-menu-btn'));
     b.type = 'button';
     b.title = 'ネタバレフィルター';
+    b.setAttribute('aria-label', 'ネタバレフィルターのメニュー');
+    b.setAttribute('aria-haspopup', 'menu');
+    b.setAttribute('aria-expanded', 'false');
+    b.appendChild(icon('shield'));
     b.addEventListener('click', (ev) => {
       ev.preventDefault();
       const open = article.querySelector(':scope > .sf-menu');
-      if (open) {
-        open.remove();
-        return;
-      }
-      article.appendChild(menu(article, info, key, result));
+      closeMenus();
+      if (open) return;
+      const m = menu(article, info, key, result);
+      article.appendChild(m);
+      // 上に開くと画面の上端（固定ヘッダー）に隠れるときは下に開く
+      if (m.getBoundingClientRect().top < 70) m.classList.add('sf-menu-down');
+      b.setAttribute('aria-expanded', 'true');
+      const first = m.querySelector('button');
+      if (first) first.focus({ preventScroll: true });
     });
     return b;
   }
 
   function menu(article, info, key, result) {
     const m = stopClicks(el('div', 'sf-menu'));
-    const item = (label, fn) => {
-      const b = el('button', null, label);
+    m.setAttribute('role', 'menu');
+    m.appendChild(el('div', 'sf-menu-head', 'ネタバレフィルター'));
+    const item = (iconName, label, fn, cls) => {
+      const b = el('button', cls || null);
       b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.append(icon(iconName), document.createTextNode(label));
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
-        m.remove();
+        closeMenus();
         fn();
       });
       m.appendChild(b);
     };
     if (result.action !== SF.ACTION.HIDE) {
-      item('ネタバレが見えた（この投稿を隠す）', () => {
-        revealed.delete(key);
-        send({ type: 'hidePost', id: info.id });
-        toast('この投稿を隠しました。ネタバレの語を選択して登録すると、ほかの人も守れます');
-      });
+      item(
+        'flag',
+        'ネタバレが見えた（この投稿を隠す）',
+        () => {
+          revealed.delete(key);
+          send({ type: 'hidePost', id: info.id });
+          toast('この投稿を隠しました。ネタバレの語を選択して登録すると、ほかの人も守れます');
+        },
+        'sf-danger'
+      );
     }
     if (info.handle) {
       const manual = ctx.manualAuthors[info.handle];
       if (manual !== true) {
-        item(`@${info.handle} を FF14 勢に登録`, async () => {
+        item('userPlus', `@${info.handle} を FF14 勢に登録`, async () => {
           const r = await send({ type: 'setAuthor', handle: info.handle, isFF14: true });
           toast(`FF14 勢に登録しました${countText(r)}`);
         });
       }
       if (manual !== false) {
-        item(`@${info.handle} は FF14 勢ではない`, async () => {
+        item('userMinus', `@${info.handle} は FF14 勢ではない`, async () => {
           await send({ type: 'setAuthor', handle: info.handle, isFF14: false });
           toast('FF14 勢ではないと登録しました');
         });
       }
       if (manual === true || manual === false) {
-        item(`@${info.handle} の登録を取り消す`, async () => {
+        item('undo', `@${info.handle} の登録を取り消す`, async () => {
           await send({ type: 'setAuthor', handle: info.handle, isFF14: null });
           toast('登録を取り消しました');
         });
@@ -258,6 +336,28 @@
     }
     return m;
   }
+
+  // メニューの外を押したら・Esc で閉じる
+  document.addEventListener('click', (ev) => {
+    if (!(ev.target instanceof Element) || !ev.target.closest('.sf-menu, .sf-menu-btn')) closeMenus();
+  });
+
+  // ---------- X のテーマ（背景色）に合わせる ----------
+
+  function detectTheme() {
+    const body = document.body;
+    if (!body) return;
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(body).backgroundColor || '');
+    let theme = 'light';
+    if (m) {
+      const [r, g, b] = [+m[1], +m[2], +m[3]];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (lum < 60) theme = b > r + 10 ? 'dim' : 'dark';
+    }
+    if (html.dataset.sfTheme !== theme) html.dataset.sfTheme = theme;
+  }
+  setInterval(detectTheme, 3000);
+  document.addEventListener('DOMContentLoaded', detectTheme);
 
   // ---------- 計測 ----------
 
@@ -346,11 +446,12 @@
       if (!ctx) return;
       const s = selectedText();
       if (!s) return;
-      selIcon = el('button', 'sf-sel-icon', '⚑');
+      selIcon = el('button', 'sf-sel-icon');
       selIcon.type = 'button';
       selIcon.title = 'ネタバレに追加';
-      selIcon.style.left = `${window.scrollX + s.rect.right + 4}px`;
-      selIcon.style.top = `${window.scrollY + s.rect.bottom + 4}px`;
+      selIcon.setAttribute('aria-label', '選択した語をネタバレに追加');
+      selIcon.appendChild(icon('shield'));
+      placeNear(selIcon, s.rect, 4, 30);
       selIcon.addEventListener('mousedown', (e) => e.preventDefault()); // 選択を消さない
       selIcon.addEventListener('click', (e) => {
         e.preventDefault();
@@ -361,13 +462,21 @@
     }, 0);
   });
 
+  // 選択範囲の右下に出す。画面の右端からはみ出さないようにする
+  function placeNear(node, rect, dy, width) {
+    const maxLeft = document.documentElement.clientWidth - width - 8;
+    node.style.left = `${window.scrollX + Math.max(8, Math.min(rect.right + 4, maxLeft))}px`;
+    node.style.top = `${window.scrollY + rect.bottom + dy}px`;
+  }
+
   function openSelectionPop(s) {
     if (selPop) selPop.remove();
     selPop = el('div', 'sf-pop');
-    selPop.style.left = `${window.scrollX + s.rect.right + 4}px`;
-    selPop.style.top = `${window.scrollY + s.rect.bottom + 36}px`;
-    const add = el('button', null, 'ネタバレに追加');
+    placeNear(selPop, s.rect, 38, 220);
+    selPop.appendChild(el('div', 'sf-pop-word', `「${s.text}」`));
+    const add = el('button');
     add.type = 'button';
+    add.append(icon('eyeOff'), document.createTextNode('ネタバレに追加'));
     add.addEventListener('mousedown', (e) => e.preventDefault());
     add.addEventListener('click', async (e) => {
       e.preventDefault();
@@ -383,7 +492,10 @@
 
   document.addEventListener('scroll', closeSelection, { passive: true, capture: true });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSelection();
+    if (e.key === 'Escape') {
+      closeSelection();
+      closeMenus();
+    }
   });
 
   // ---------- 通知 ----------

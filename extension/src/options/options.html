@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>設定 | ネタバレフィルター</title>
+  <link rel="stylesheet" href="../ui/base.css" />
+  <link rel="stylesheet" href="../ui/page.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <img src="../../icons/icon48.png" alt="" width="40" height="40" />
+      <div><h1 id="title">設定</h1></div>
+    </header>
+
+    <section class="card">
+      <h2>フィルターレベル</h2>
+      <div id="levels" class="levels" role="radiogroup" aria-label="フィルターレベル"></div>
+    </section>
+
+    <section class="card">
+      <h2>FF14 勢の登録</h2>
+      <p class="sub">自分で登録した人です。自動判定やみんなの登録より優先します。</p>
+      <ul id="authors" class="list"></ul>
+      <form id="author-form" class="form">
+        <input type="text" id="author-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="アカウント ID" />
+        <select id="author-kind" aria-label="種類">
+          <option value="1">FF14 勢</option>
+          <option value="0">FF14 勢ではない</option>
+        </select>
+        <button type="submit" class="btn primary">追加</button>
+      </form>
+      <p class="msg" id="author-msg" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>自分が登録した語</h2>
+      <p class="sub">この端末で登録した語です。<span id="word-count"></span></p>
+      <div id="word-gate" class="warnbox">
+        <p style="margin:0 0 8px">一覧には、あなたが登録したネタバレ語がそのまま表示されます。</p>
+        <button id="show-words" type="button" class="btn danger">ネタバレ注意: 一覧を表示する</button>
+      </div>
+      <div id="word-area" class="hidden">
+        <ul id="words" class="list"></ul>
+      </div>
+      <h3>語を追加する</h3>
+      <form id="word-form" class="form">
+        <input type="text" id="word-input" placeholder="3 文字以上" autocomplete="off" aria-label="追加する語" />
+        <select id="word-kind" aria-label="種類">
+          <option value="spoiler">ネタバレ確定語</option>
+          <option value="related">FF14 関連語</option>
+        </select>
+        <button type="submit" class="btn primary">追加</button>
+      </form>
+      <p class="msg" id="word-msg" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>この端末のデータ</h2>
+      <ul class="list">
+        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn mini">すべて元に戻す</button></li>
+        <li><span class="grow">「間違った語」にして使わないようにした語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn mini">すべて元に戻す</button></li>
+      </ul>
+      <div class="btns">
+        <button id="reset-all" type="button" class="btn danger">この端末のデータをすべて消す</button>
+      </div>
+      <p class="note">設定（フィルターレベル）は残ります。サーバーに送った登録は、発売から 1 か月後にサーバーごと削除されます。</p>
+    </section>
+
+    <p class="center small"><a id="privacy" href="#">プライバシーポリシー</a></p>
+  </main>
+  <script src="../shared/normalize.js"></script>
+  <script src="../shared/obfuscate.js"></script>
+  <script src="../shared/config.js"></script>
+  <script src="../ui/levels.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

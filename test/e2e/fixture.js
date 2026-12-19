@@ -1,0 +1,70 @@
+// X のタイムラインをまねた検証用ページ（本物の X には接続しない）。
+// theme: light | dim | dark
+const THEMES = {
+  light: { bg: 'rgb(255, 255, 255)', fg: '#0f1419', sub: '#536471', line: '#eff3f4' },
+  dim: { bg: 'rgb(21, 32, 43)', fg: '#f7f9f9', sub: '#8b98a5', line: '#38444d' },
+  dark: { bg: 'rgb(0, 0, 0)', fg: '#e7e9ea', sub: '#71767b', line: '#2f3336' },
+};
+
+const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a', '#90be6d'];
+
+function tweet(t, i) {
+  const media = t.media
+    ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"></div></div>`
+    : '';
+  const quote = t.quote
+    ? `<div role="link" class="quote"><div data-testid="User-Name"><a role="link" href="/${t.quote.handle}"><span class="name">${t.quote.name}</span></a><span class="sub">@${t.quote.handle}</span><a href="/${t.quote.handle}/status/${t.quote.id}"><time>1日</time></a></div><div data-testid="tweetText">${t.quote.text}</div></div>`
+    : '';
+  return `<div data-testid="cellInnerDiv"><article data-testid="tweet" tabindex="0"><div class="row">
+    <div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div>
+    <div class="main">
+      <div data-testid="User-Name" class="user"><a role="link" href="/${t.handle}"><span class="name">${t.name}</span></a>
+        <a href="/${t.handle}" class="sub"><span>@${t.handle}</span></a><span class="sub">·</span>
+        <a href="/${t.handle}/status/${t.id}" class="sub"><time datetime="2027-02-20T10:00:00Z">${t.time || '2時間'}</time></a></div>
+      <div data-testid="tweetText" class="text" lang="ja">${t.text}</div>
+      ${media}${quote}
+      <div role="group" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span><span>📊 ${t.v || '1.2万'}</span></div>
+    </div></div></article></div>`;
+}
+
+const DEFAULT_TWEETS = [
+  { id: '101', handle: 'neko_gohan', name: 'ねこごはん', text: '今日のお昼はオムライスにしました。卵がうまく巻けた🍳' },
+  { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…ラゲルタのところで泣いた', time: '5分' },
+  { id: '103', handle: 'ff_xiv_jp', name: 'ファイナルファンタジーXIV', text: '本日のメンテナンスは終了しました。', media: '#3a6ea5, #c0d6df' },
+  { id: '104', handle: 'kumo_photo', name: 'くも@写真', text: '朝の空がきれいだった', media: '#ffb703, #fb8500' },
+  { id: '105', handle: 'gil_master', name: 'ギル長者', text: '新ジョブ楽しい！ #FF14 #白銀のワンダラー' },
+  { id: '106', handle: 'tanaka_dev', name: '田中', text: 'このツイートおもしろい', quote: { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…' } },
+];
+
+function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null } = {}) {
+  const c = THEMES[theme];
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ホーム / X</title><style>
+  body{margin:0;background-color:${c.bg};color:${c.fg};font:15px/1.4 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+  .wrap{display:flex;justify-content:center;gap:28px}
+  .nav{width:240px;padding:12px;font-size:20px;font-weight:700}
+  .nav div{padding:12px}
+  main{width:600px;border-left:1px solid ${c.line};border-right:1px solid ${c.line};min-height:100vh}
+  .head{position:sticky;top:0;background:${c.bg};padding:16px;font-weight:800;font-size:20px;border-bottom:1px solid ${c.line};z-index:3}
+  article{display:block;padding:12px 16px;border-bottom:1px solid ${c.line};cursor:pointer}
+  .row{display:flex;gap:12px}.avatar{width:40px;height:40px;border-radius:50%;flex:none}
+  .main{flex:1;min-width:0}.user{display:flex;gap:4px;align-items:baseline}
+  .name{font-weight:700;color:${c.fg}}a{text-decoration:none;color:inherit}.sub{color:${c.sub}}
+  .text{margin:2px 0 10px;white-space:pre-wrap}
+  .photo{height:280px;border-radius:16px;border:1px solid ${c.line};margin-bottom:10px}
+  .quote{border:1px solid ${c.line};border-radius:16px;padding:10px 12px;margin-bottom:10px}
+  .actions{display:flex;justify-content:space-between;color:${c.sub};max-width:420px;font-size:13px}
+  aside{width:350px;padding:12px}
+  .box{border:1px solid ${c.line};border-radius:16px;padding:12px 16px;margin-top:12px}
+  .box h2{font-size:20px;margin:0 0 8px}
+  </style></head><body><div class="wrap">
+  <div class="nav"><div>𝕏</div><div>ホーム</div><div>話題を検索</div><div>通知</div><div>プロフィール</div></div>
+  <main><div class="head">おすすめ</div><section id="tl">${tweets.map(tweet).join('')}</section></main>
+  <aside><div class="box"><h2>検索</h2></div>
+    <div class="box" aria-label="タイムライン: トレンド"><h2>いまどうしてる？</h2>
+      <div data-testid="trend">日本のトレンド<br><b>ラゲルタ</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>
+  </div>
+  ${late ? `<script>setTimeout(()=>document.getElementById('tl').insertAdjacentHTML('beforeend', ${JSON.stringify(tweet(late, 9))}), 600)</script>` : ''}
+  </body></html>`;
+}
+
+module.exports = { page, tweet, DEFAULT_TWEETS, THEMES };
