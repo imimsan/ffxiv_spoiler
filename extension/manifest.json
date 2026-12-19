@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "FF14 ネタバレフィルター（仮）",
-  "short_name": "ネタバレフィルター",
+  "name": "__MSG_appName__",
+  "short_name": "__MSG_appShortName__",
   "version": "0.1.0",
-  "description": "X（PC 版）で FF14 8.0 のネタバレを含みそうな投稿を隠します。",
+  "description": "__MSG_appDesc__",
+  "default_locale": "ja",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "contextMenus", "alarms"],
   "background": {
@@ -26,6 +27,7 @@
       "js": [
         "src/shared/normalize.js",
         "src/shared/obfuscate.js",
+        "src/shared/brand.js",
         "src/shared/config.js",
         "src/shared/judge.js",
         "src/data/initial-lists.js",

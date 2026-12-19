@@ -3,6 +3,7 @@
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
   $('title').textContent = SF.CONFIG.APP_NAME;
+  document.title = SF.CONFIG.APP_NAME;
 
   const send = (msg) => chrome.runtime.sendMessage(msg);
 

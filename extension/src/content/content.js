@@ -295,8 +295,8 @@
   function menuButton(article, info, key, result) {
     const b = stopClicks(el('button', 'sf-menu-btn'));
     b.type = 'button';
-    b.title = 'ネタバレフィルター';
-    b.setAttribute('aria-label', 'ネタバレフィルターのメニュー');
+    b.title = SF.CONFIG.APP_NAME;
+    b.setAttribute('aria-label', `${SF.CONFIG.APP_NAME}のメニュー`);
     b.setAttribute('aria-haspopup', 'menu');
     b.setAttribute('aria-expanded', 'false');
     b.appendChild(icon('shield'));
@@ -319,7 +319,7 @@
   function menu(article, info, key, result) {
     const m = stopClicks(el('div', 'sf-menu'));
     m.setAttribute('role', 'menu');
-    m.appendChild(el('div', 'sf-menu-head', 'ネタバレフィルター'));
+    m.appendChild(el('div', 'sf-menu-head', SF.CONFIG.APP_NAME));
     const item = (iconName, label, fn, cls) => {
       const b = el('button', cls || null);
       b.type = 'button';

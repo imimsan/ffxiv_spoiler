@@ -1,6 +1,9 @@
 // 外部登録サイト（仕様 2.4 の 2）。語は拡張機能に渡し、拡張機能が匿名 ID をつけてサーバーに送る。
 (function () {
   const cfg = window.SF_SITE_CONFIG;
+  const brand = window.SF_BRAND || {};
+  document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
+  document.title = `ネタバレ語の登録 | ${brand.name}`;
   const $ = (id) => document.getElementById(id);
   const ERRORS = {
     too_short: '3 文字以上にしてください',

@@ -5,7 +5,7 @@
 // - 外部登録サイトからのメッセージを受ける（externally_connectable。仕様 2.4）
 // - 計測データをまとめる（仕様 2.12 / 5.5）
 // storage.local への書き込みはここに集め、コンテンツスクリプトはメッセージで依頼する。
-importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/config.js', 'data/initial-lists.js');
+importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/brand.js', 'shared/config.js', 'data/initial-lists.js');
 
 const SF = globalThis.SF;
 const C = SF.CONFIG;

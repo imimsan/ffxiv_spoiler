@@ -2,8 +2,8 @@
 (function (root) {
   const SF = root.SF || (root.SF = {});
   SF.CONFIG = Object.freeze({
-    // 拡張機能の名前は未定（仕様 6 章）。決まったら manifest.json と合わせて置き換える。
-    APP_NAME: 'FF14 ネタバレフィルター（仮）',
+    // 名前は branding.json で決める（npm run build:brand で brand.js を作る）
+    APP_NAME: SF.BRAND ? SF.BRAND.name : '',
     // Cloudflare Workers の URL（server/ をデプロイした先）
     API_BASE: 'https://ffxiv-spoiler-api.example.workers.dev',
     // 外部登録サイト（site/ をデプロイした先）。manifest の externally_connectable と合わせる
