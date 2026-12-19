@@ -1,0 +1,33 @@
+# 一時的な比較（どの部品が描画を重くしているか）。比較が終わったらこのブランチごと消す
+name: perf-ab
+on:
+  push:
+    branches: [claude/perf-ab]
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [as-is, no-button, off, no-bars]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: prepare variant
+        run: |
+          cp -r extension /tmp/ext
+          case "${{ matrix.variant }}" in
+            no-button) sed -i "s/    if (ctx.level > 0 \&\& result.stage !== 'off') article.appendChild(menuButton(article, info, key, result));/    \/\/ no button/" /tmp/ext/src/content/content.js ;;
+            no-bars) sed -i "s/      article.appendChild(mediaBar(article, result, info, key));/      \/\/ no bar/; s/      article.appendChild(placeholder(article, result, info, key));/      \/\/ no placeholder/" /tmp/ext/src/content/content.js ;;
+          esac
+          grep -c "no button\|no bar\|no placeholder" /tmp/ext/src/content/content.js || true
+      - run: node test/perf/run.js || true
+        env:
+          PERF_EXTENSION: /tmp/ext
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '0'
+          PERF_ROUNDS: '3'
+          PERF_LEVEL: ${{ matrix.variant == 'off' && '0' || '3' }}

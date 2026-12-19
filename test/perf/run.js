@@ -85,7 +85,7 @@ async function run(withExtension, full) {
       await sw.evaluate(async (myWords, shared, real) => {
         const { settings } = await chrome.storage.local.get('settings');
         await chrome.storage.local.set({
-          settings: Object.assign({}, settings, { level: 3, levelChosen: true, palette: 'pink' }),
+          settings: Object.assign({}, settings, { level: +(process.env.PERF_LEVEL || 3), levelChosen: true, palette: 'pink' }),
           myWords,
           introSeen: Date.now(),
           // 配られたリストも本番に近い大きさにしておく（語 2,000 件ずつ・FF14 勢 1,000 人）。
