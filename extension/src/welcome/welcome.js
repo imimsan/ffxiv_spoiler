@@ -6,6 +6,8 @@
   document.querySelectorAll('.pin-name').forEach((e) => (e.textContent = SF.CONFIG.APP_NAME));
   document.title = `ようこそ | ${SF.CONFIG.APP_NAME}`;
   $('privacy').href = new URL('privacy.html', SF.CONFIG.SITE_URL).toString();
+  $('guide').href = new URL('guide.html', SF.CONFIG.SITE_URL).toString();
+  $('guide2').href = $('guide').href;
 
   // ---- 1. レベル ----
   function drawLevel(level) {

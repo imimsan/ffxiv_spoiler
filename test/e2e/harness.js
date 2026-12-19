@@ -53,10 +53,11 @@ function serveSite(extId) {
   };
 }
 
-async function launch({ api } = {}) {
+async function launch({ api, dpr } = {}) {
   const ctx = await chromium.launchPersistentContext('', {
     headless: false,
     viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: dpr || 1,
     args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   });
   let fixture = { theme: 'light' };

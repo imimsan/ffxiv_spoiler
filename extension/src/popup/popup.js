@@ -103,6 +103,7 @@
   });
   $('open-site2').addEventListener('click', openSite);
   $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+  $('open-guide').addEventListener('click', () => chrome.tabs.create({ url: new URL('guide.html', SF.CONFIG.SITE_URL).toString() }));
   $('review-ok').addEventListener('click', async () => {
     await send({ type: 'reviewSeen', day: reviewDay });
     $('review-box').classList.add('hidden');

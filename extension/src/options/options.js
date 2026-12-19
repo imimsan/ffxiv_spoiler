@@ -6,6 +6,7 @@
   document.title = `設定 | ${SF.CONFIG.APP_NAME}`;
   $('title').textContent = `設定 | ${SF.CONFIG.APP_NAME}`;
   $('privacy').href = new URL('privacy.html', SF.CONFIG.SITE_URL).toString();
+  $('guide').href = new URL('guide.html', SF.CONFIG.SITE_URL).toString();
 
   function li(...children) {
     const e = document.createElement('li');
