@@ -63,7 +63,8 @@ test('X 上の CSS: 色ごと・X のテーマごとの値がある', () => {
 
 test('X 上: 「5 秒だけ見る」などの帯は、横並びの投稿の中でも下の 1 行に置く', () => {
   const css = read('src/content/content.css');
-  assert.match(css, /\[data-sf-done\]:has\(> \.sf-revealbar, > \.sf-mediabar\) \{\s*flex-wrap: wrap;/);
+  assert.match(css, /\[data-sf-done\]\[data-sf-bar\] \{\s*flex-wrap: wrap;/);
+  assert.doesNotMatch(css, /:has\(/, ':has() は重くなるので使わない');
   const i = css.indexOf('.sf-mediabar,\n.sf-revealbar {');
   const block = css.slice(i, css.indexOf('}', i));
   assert.match(block, /flex: 0 0 calc\(100% - 87px\)/);

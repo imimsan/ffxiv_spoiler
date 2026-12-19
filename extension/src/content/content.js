@@ -35,6 +35,9 @@
 
   const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords'];
 
+  // FF14 の話題を投稿した回数（投稿者ごと）。背景が保存するたびに変わるので、読み込み直さずに差し替える
+  let authorStats = {};
+
   async function loadState() {
     const s = await chrome.storage.local.get(STATE_KEYS);
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
@@ -48,13 +51,15 @@
     const init = shared.version ? { spoiler: '', related: '', authors: '' } : SF.INITIAL_LISTS;
     const words = (kind, ...lists) =>
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
-    const authorStats = s.authorStats || {};
+    authorStats = s.authorStats || {};
     // 便利機能（仕様 2.21）。設定ページでそれぞれ切れる。既定はすべてオン
     features = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, (s.settings && s.settings.features) || {});
     stopped = !!stop;
     // 色（ライト・ダーク・パステルブルー・パステルピンク）。設定ページとポップアップで選ぶ
     const palette = s.settings && s.settings.palette;
-    html.dataset.sfPalette = ['light', 'dark', 'blue', 'pink'].includes(palette) ? palette : 'blue';
+    const pal = ['light', 'dark', 'blue', 'pink'].includes(palette) ? palette : 'blue';
+    // 同じ値でも書くとページ全体の見た目の計算がやり直しになるので、変わったときだけ書く
+    if (html.dataset.sfPalette !== pal) html.dataset.sfPalette = pal;
     ctx = {
       // 緊急停止中・終了後は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
@@ -155,7 +160,18 @@
   let reloadTimer = null;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (!STATE_KEYS.some((k) => k in changes)) return;
+    const keys = STATE_KEYS.filter((k) => k in changes);
+    if (!keys.length) return;
+    // FF14 勢の記録は、FF14 の話題の投稿を見るたびに保存される。そのたびに全部の投稿を判定し直すと
+    // タイムラインを流すあいだずっと重くなるので、差し替えるだけにする。
+    // 自動で FF14 勢になる回数に届いた人が出たときだけ、判定し直す
+    if (keys.length === 1 && keys[0] === 'authorStats' && ctx) {
+      const next = changes.authorStats.newValue || {};
+      const need = config.autoRelatedPosts;
+      const crossed = Object.keys(next).some((h) => (next[h] || []).length >= need && (authorStats[h] || []).length < need);
+      authorStats = next;
+      if (!crossed) return;
+    }
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(loadState, 200);
   });
@@ -177,6 +193,7 @@
       n.remove()
     );
     delete article.dataset.sfAction;
+    delete article.dataset.sfBar;
   }
 
   function process(article) {
@@ -199,7 +216,10 @@
     if (peeking.has(key) || revealed.has(key)) {
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
       const bar = peeking.has(key) ? peekBar(article, key) : knownBar(article, key);
-      if (bar) article.appendChild(bar);
+      if (bar) {
+        article.appendChild(bar);
+        article.dataset.sfBar = '1';
+      }
       return;
     }
     const t0 = performance.now();
@@ -240,6 +260,7 @@
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
       // X（React）が管理する要素の内側には差し込まず、article の末尾に足す
       article.appendChild(mediaBar(article, result, info, key));
+      article.dataset.sfBar = '1';
     }
     if (ctx.level > 0 && result.stage !== 'off') article.appendChild(menuButton(article, info, key, result));
     article.dataset.sfDone = '1';
@@ -591,18 +612,24 @@
   }
 
   // MutationObserver はページの描画前に動くので、判定前の投稿が一瞬見えることはない
+  // 自分で足した部品（案内・帯・メニュー・通知など）。ここが変わっても判定し直さない
+  const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, style[data-sf]';
+  const isOwn = (n) => n.nodeType === 1 && n.matches(OWN);
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
     const targets = new Set();
     const suggests = new Set();
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!t || t.closest(OWN)) continue; // 「5 秒だけ見る」の数字が変わったときなど
+      // 自分で足した・外した部品だけの変化は飛ばす
+      if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(isOwn)) continue;
       const a = t && t.closest && t.closest(sel.article);
       if (a) targets.add(a);
       const sg = sel.suggest && t && t.closest && t.closest(sel.suggest);
       if (sg) suggests.add(sg);
       for (const n of r.addedNodes) {
-        if (n.nodeType !== 1) continue;
+        if (n.nodeType !== 1 || isOwn(n)) continue;
         if (n.matches(sel.article)) targets.add(n);
         else if (n.firstElementChild) n.querySelectorAll(sel.article).forEach((x) => targets.add(x));
         if (sel.suggest && n.firstElementChild !== undefined) scanSuggest(n);
