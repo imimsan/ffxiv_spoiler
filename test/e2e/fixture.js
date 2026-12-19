@@ -10,7 +10,7 @@ const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a'
 
 function tweet(t, i) {
   const media = t.media
-    ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"></div></div>`
+    ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div></div></div>`
     : '';
   const quote = t.quote
     ? `<div role="link" class="quote"><div data-testid="User-Name"><a role="link" href="/${t.quote.handle}"><span class="name">${t.quote.name}</span></a><span class="sub">@${t.quote.handle}</span><a href="/${t.quote.handle}/status/${t.quote.id}"><time>1日</time></a></div><div data-testid="tweetText">${t.quote.text}</div></div>`
@@ -29,7 +29,7 @@ function tweet(t, i) {
 
 const DEFAULT_TWEETS = [
   { id: '101', handle: 'neko_gohan', name: 'ねこごはん', text: '今日のお昼はオムライスにしました。卵がうまく巻けた🍳' },
-  { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…ラゲルタのところで泣いた', time: '5分' },
+  { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…ヴァルドのところで泣いた', time: '5分' },
   { id: '103', handle: 'ff_xiv_jp', name: 'ファイナルファンタジーXIV', text: '本日のメンテナンスは終了しました。', media: '#3a6ea5, #c0d6df' },
   { id: '104', handle: 'kumo_photo', name: 'くも@写真', text: '朝の空がきれいだった', media: '#ffb703, #fb8500' },
   { id: '105', handle: 'gil_master', name: 'ギル長者', text: '新ジョブ楽しい！ #FF14 #白銀のワンダラー' },
@@ -50,7 +50,7 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null } = {}) {
   .main{flex:1;min-width:0}.user{display:flex;gap:4px;align-items:baseline}
   .name{font-weight:700;color:${c.fg}}a{text-decoration:none;color:inherit}.sub{color:${c.sub}}
   .text{margin:2px 0 10px;white-space:pre-wrap}
-  .photo{height:280px;border-radius:16px;border:1px solid ${c.line};margin-bottom:10px}
+  .photo-art{font-size:64px;letter-spacing:24px;display:grid;place-items:center;height:100%}.photo{height:220px;border-radius:16px;border:1px solid ${c.line};margin-bottom:10px}
   .quote{border:1px solid ${c.line};border-radius:16px;padding:10px 12px;margin-bottom:10px}
   .actions{display:flex;justify-content:space-between;color:${c.sub};max-width:420px;font-size:13px}
   aside{width:350px;padding:12px}
@@ -61,7 +61,7 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null } = {}) {
   <main><div class="head">おすすめ</div><section id="tl">${tweets.map(tweet).join('')}</section></main>
   <aside><div class="box"><h2>検索</h2></div>
     <div class="box" aria-label="タイムライン: トレンド"><h2>いまどうしてる？</h2>
-      <div data-testid="trend">日本のトレンド<br><b>ラゲルタ</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>
+      <div data-testid="trend">日本のトレンド<br><b>ヴァルド</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>
   </div>
   ${late ? `<script>setTimeout(()=>document.getElementById('tl').insertAdjacentHTML('beforeend', ${JSON.stringify(tweet(late, 9))}), 600)</script>` : ''}
   </body></html>`;
