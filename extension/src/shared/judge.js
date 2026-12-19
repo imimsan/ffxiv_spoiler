@@ -42,18 +42,20 @@
   // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
   const AUTO_RELATED_POSTS = 3;
 
-  // 語の一覧ごとに、先頭の文字で引ける索引を 1 回だけ作る（一覧が変わったら作り直す）。
-  // 本文を 1 回なめるだけで、どの語が入っているかがわかる
+  // 語の一覧ごとに、先頭の 2 文字（1 文字の語は 1 文字）で引ける索引を 1 回だけ作る（一覧が変わったら作り直す）。
+  // 本文を 1 回なめるだけで、どの語が入っているかがわかる。先頭 1 文字だけだと、カタカナの語が多い一覧では
+  // 同じ文字で始まる語が何百もあり、本文のその文字ごとに全部を試すことになるため 2 文字にする
   const matchers = new WeakMap();
   function matcherFor(words) {
     let m = matchers.get(words);
     if (!m) {
-      m = new Map();
+      m = { one: new Map(), two: new Map() };
       for (const w of words) {
         if (!w) continue;
-        const c = w[0];
-        if (!m.has(c)) m.set(c, []);
-        m.get(c).push(w);
+        const map = w.length === 1 ? m.one : m.two;
+        const k = w.length === 1 ? w : w.slice(0, 2);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(w);
       }
       matchers.set(words, m);
     }
@@ -71,11 +73,17 @@
     }
     const m = matcherFor(words);
     const found = new Set();
+    const hasOne = m.one.size > 0;
     for (let i = 0; i < text.length; i++) {
-      const list = m.get(text[i]);
+      if (hasOne) {
+        const one = m.one.get(text[i]);
+        if (one) for (const w of one) found.add(w);
+      }
+      const list = m.two.get(text.slice(i, i + 2));
       if (!list) continue;
       for (const w of list) if (!found.has(w) && text.startsWith(w, i)) found.add(w);
     }
+    if (!found.size) return hits;
     // 一覧の順に返す（これまでと同じ順）
     for (const w of words) if (found.has(w) && !(ignored && ignored.has(w))) hits.push(w);
     return hits;

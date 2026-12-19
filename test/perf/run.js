@@ -103,7 +103,7 @@ async function run(withExtension, full) {
       else q.respond({ status: 503, body: '' });
     });
     const cdp = await p.createCDPSession();
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: +(process.env.PERF_CPU || 4) });
     await cdp.send('HeapProfiler.enable');
     const heap = async () => {
       await cdp.send('HeapProfiler.collectGarbage');
