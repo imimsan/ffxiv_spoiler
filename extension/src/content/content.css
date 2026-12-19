@@ -100,7 +100,7 @@ html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
 }
 /* X の投稿（article）は横並びの flex。案内の帯を足したとき（content.js が data-sf-bar を付ける）は折り返して、
    帯を投稿の下の 1 行に置く（折り返さないと帯が投稿の右に縦長の列として並んでしまう）。
-   :has() は X のように DOM がよく変わるページで見た目の計算が重くなるので使わない */
+   子を見て当てはめる書き方（has 疑似クラス）は、X のように DOM がよく変わるページで重くなるので使わない */
 [data-sf-done][data-sf-bar] {
   flex-wrap: wrap;
 }
