@@ -104,7 +104,8 @@ html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
 }
 
-[data-sf-done] {
+/* 傘のボタンを置くための基準。X が位置の決め方を指定していればそちらを優先する（:where で強さを 0 にする） */
+:where([data-sf-done]) {
   position: relative;
 }
 /* X の投稿（article）は横並びの flex。案内の帯を足したとき（content.js が data-sf-bar を付ける）は折り返して、
@@ -207,7 +208,10 @@ html[data-sf-palette="dark"] {
   --sf-cover-line: #2f4256;
   --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d6dde5' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
 }
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) {
+/* カバーを重ねる基準。X は画像を絶対位置で全面に置いているので、その指定を上書きしない
+   （以前は上書きしていて、画像の高さが 0 になり、空の枠が残ったり、投稿どうしが重なったりしていた）。
+   :where で強さを 0 にし、X が何も指定していないときだけ効かせる */
+:where(article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])) {
   position: relative;
   overflow: hidden;
 }
@@ -244,8 +248,9 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   pointer-events: auto;
   cursor: default;
 }
-/* 複数の画像が並ぶ投稿では、小さいので傘の印だけ */
-article[data-sf-action="blurMedia"][data-sf-media="many"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+/* 複数の画像が並ぶ投稿・引用の中の画像・小さなカードの画像では、小さいので傘の印だけ */
+article[data-sf-action="blurMedia"][data-sf-media="many"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after,
+article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::after {
   content: "";
   padding-top: 0;
   background-position: center;

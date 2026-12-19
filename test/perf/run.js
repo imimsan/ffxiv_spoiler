@@ -134,6 +134,7 @@ async function run(withExtension, full) {
     r.frames = M.frames;
     r.droppedFrames = M.longFrames;
     r.longTasks = M.longTasks;
+    r.loaf = Object.fromEntries(Object.entries(M.loaf || {}).map(([k, v]) => [k, Math.round(v)]));
     const added = M.added - m0.added;
     const newPosts = added - (M.returning - m0.returning);
     if (ext) {
@@ -258,7 +259,7 @@ async function main() {
     if (!pass) ok = false;
     console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${lim}${unit} ${kind === 'min' ? '以上' : 'まで'}）`);
   }
-  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct })) }));
+  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, loaf: e.loaf, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct })) }));
   if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');
   process.exit(ok ? 0 : 1);
 }

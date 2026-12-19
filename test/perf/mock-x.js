@@ -48,6 +48,24 @@ article{display:flex;flex-direction:row;padding:12px 16px;border-bottom:1px soli
   function frame(t) { if (S.running) { S.frames++; if (t - last > 33.4) S.longFrames++; } last = t; requestAnimationFrame(frame); }
   requestAnimationFrame(frame);
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (S.running) { S.longTasks++; S.longTaskMs += e.duration; } } }).observe({ type: 'longtask', buffered: false }); } catch (e) {}
+  // 50ms を超えたフレームの中身（何に時間を使ったか）: 拡張機能の処理・ページの処理・見た目の計算と描画
+  S.loaf = { n: 0, ms: 0, extScriptMs: 0, pageScriptMs: 0, renderMs: 0, styleLayoutMs: 0 };
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) {
+        if (!S.running) continue;
+        const L = S.loaf;
+        L.n++; L.ms += e.duration;
+        let sc = 0;
+        for (const x of e.scripts || []) {
+          sc += x.duration;
+          if (String(x.sourceURL || '').startsWith('chrome-extension://')) L.extScriptMs += x.duration; else L.pageScriptMs += x.duration;
+        }
+        if (e.renderStart) L.renderMs += e.startTime + e.duration - e.renderStart;
+        if (e.styleAndLayoutStart) L.styleLayoutMs += e.startTime + e.duration - e.styleAndLayoutStart;
+      }
+    }).observe({ type: 'long-animation-frame', buffered: false });
+  } catch (e) {}
   let timers = [];
   // スクロール: 下に新しい投稿を足し、上の投稿を外す（X と同じく DOM には一定数だけ残す）。
   // 6 件に 1 件は、少し前に流れていった投稿が戻ってくる（スクロールを少し戻したときのように）
@@ -76,7 +94,7 @@ article{display:flex;flex-direction:row;padding:12px 16px;border-bottom:1px soli
   };
   S.setTheme = (t) => { document.body.className = t; };
   S.stop = () => { timers.forEach(clearInterval); timers = []; S.running = false; };
-  S.reset = () => { Object.assign(S, { frames: 0, longFrames: 0, longTasks: 0, longTaskMs: 0 }); };
+  S.reset = () => { Object.assign(S, { frames: 0, longFrames: 0, longTasks: 0, longTaskMs: 0, loaf: { n: 0, ms: 0, extScriptMs: 0, pageScriptMs: 0, renderMs: 0, styleLayoutMs: 0 } }); };
 })();
 </script></body></html>`;
 }
