@@ -139,3 +139,15 @@ test('自動判定の候補は画像のぼかしまで。丸ごと隠すのは�
   c.manualAuthors.often = true;
   assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'hide');
 });
+
+test('配慮タグ（#ネタバレ注意 など）はレベル 1 から隠し、「#ネタバレなし」は隠さない（仕様 2.21）', () => {
+  for (const text of ['今夜の感想 #ネタバレ注意', '最後泣いた #ネタバレあり', '#ネタバレ含む 考察まとめ', 'ネタバレ注意です！']) {
+    const r = SF.judge(post({ text }), ctx({ level: 1, spoilerWords: [] }));
+    assert.equal(r.action, SF.ACTION.HIDE, text);
+    assert.equal(r.reason, SF.REASON.CARE, text);
+    assert.equal(r.matched, undefined, '「間違った語」の報告に使わない');
+  }
+  assert.equal(SF.judge(post({ text: '感想です #ネタバレなし' }), ctx({ level: 1, spoilerWords: [] })).action, SF.ACTION.SHOW);
+  assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 0 })).action, SF.ACTION.SHOW, 'オフなら隠さない');
+  assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 1, careTags: false, spoilerWords: [] })).action, SF.ACTION.SHOW);
+});

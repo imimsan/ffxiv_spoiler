@@ -403,3 +403,21 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
 .sf-stop .sf-msg {
   flex: 1 1 auto;
 }
+
+/* ---------- 投稿する前のネタバレ警告（仕様 2.21） ---------- */
+.sf-compose {
+  font: 14px/1.5 var(--sf-font);
+  color: var(--sf-fg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sf-accent-soft);
+  border: 1px solid var(--sf-accent);
+}
+.sf-compose .sf-msg {
+  flex: 1 1 240px;
+}

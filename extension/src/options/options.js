@@ -235,5 +235,63 @@
     drawKnown();
     drawData();
   });
+  // ---- 便利機能（仕様 2.21） ----
+  async function drawFeatures() {
+    const s = await SF.getSettings();
+    const f = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, s.features || {});
+    document.querySelectorAll('[data-feature]').forEach((c) => (c.checked = f[c.dataset.feature] !== false));
+  }
+  document.querySelectorAll('[data-feature]').forEach((c) =>
+    c.addEventListener('change', async () => {
+      const s = await SF.getSettings();
+      const f = Object.assign({}, s.features || {}, { [c.dataset.feature]: c.checked });
+      await SF.saveSettings({ features: f });
+    })
+  );
+
+  // ---- クリアしたら読む。クリアするまでは件数だけ出し、投稿は開けないようにする ----
+  const REASON = { spoiler: '確定語', related: 'FF14 関連語', author: 'FF14 勢', quote: '引用元', care: 'ネタバレ注意のタグ' };
+  async function drawLater() {
+    const s = await SF.getSettings();
+    const { items } = await send({ type: 'listReadLater' });
+    const ul = $('later');
+    ul.textContent = '';
+    $('later-count').textContent = `${items.length} 件`;
+    $('later-clear').classList.toggle('hidden', !items.length);
+    const cleared = s.level === 0;
+    if (!items.length) {
+      $('later-note').textContent = '隠した投稿は、ここに控えておきます。ストーリーをクリアしたら、まとめて読めます。';
+      return;
+    }
+    if (!cleared) {
+      $('later-note').textContent = 'ストーリーをクリアして「オフ」にすると、ここから読めます（それまでは開けません）。';
+      return;
+    }
+    $('later-note').textContent = 'クリアおめでとうございます。押すと X でその投稿を開きます。';
+    for (const it of items) {
+      const a = document.createElement('a');
+      a.href = `https://x.com/${encodeURIComponent(it.h)}/status/${encodeURIComponent(it.id)}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'grow';
+      a.textContent = `@${it.h} の投稿`;
+      const when = span(new Date(it.t).toLocaleDateString('ja-JP'), 'sub');
+      ul.appendChild(li(a, span(REASON[it.r] || '', 'tag'), when, btn('消す', async () => {
+        await send({ type: 'removeReadLater', id: it.id });
+        drawLater();
+      })));
+    }
+  }
+  $('later-clear').addEventListener('click', async () => {
+    if (!confirm('「クリアしたら読む」に控えた投稿をすべて消します。よろしいですか？')) return;
+    await send({ type: 'removeReadLater' });
+    drawLater();
+  });
+  chrome.storage.onChanged.addListener((ch) => {
+    if (ch.readLater || ch.settings) drawLater();
+  });
+
+  drawFeatures();
+  drawLater();
   drawData();
 })();

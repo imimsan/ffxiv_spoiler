@@ -62,3 +62,20 @@ test('遠隔設定で判定を変えられる（ワールド名・自動判定�
   assert.equal(SF.judge(p, Object.assign({}, base, { autoRelatedPosts: 2 })).action, 'blurMedia');
   assert.equal(SF.judge(p, Object.assign({}, base, { autoRelatedPosts: 2, autoAuthorAction: 'none' })).action, 'show');
 });
+
+test('発売からの日数と、強さを見直す節目（仕様 2.21）', () => {
+  const c = SF.sanitizeConfig({ releaseDate: '2027-02-23T00:00:00+09:00', endDate: '2027-03-23T00:00:00+09:00', reviewDays: [14, 7] });
+  assert.deepEqual(c.reviewDays, [7, 14]);
+  const at = (s) => Date.parse(s);
+  assert.deepEqual(SF.dayInfo(c, at('2027-02-23T09:00:00+09:00')), { day: 1, left: 28 });
+  assert.deepEqual(SF.dayInfo(c, at('2027-03-02T12:00:00+09:00')), { day: 8, left: 21 });
+  assert.equal(SF.dayInfo(c, at('2027-02-20T12:00:00+09:00')).day <= 0, true, '発売前');
+  assert.equal(SF.dueReview(c, {}, at('2027-02-27T12:00:00+09:00')), null, '7 日目より前は出さない');
+  assert.equal(SF.dueReview(c, {}, at('2027-03-02T12:00:00+09:00')), 7);
+  assert.equal(SF.dueReview(c, { reviewSeen: 7 }, at('2027-03-02T12:00:00+09:00')), null, '閉じた節目は出さない');
+  assert.equal(SF.dueReview(c, { reviewSeen: 7 }, at('2027-03-09T12:00:00+09:00')), 14);
+  assert.equal(SF.dueReview(c, {}, at('2027-03-09T12:00:00+09:00')), 14, '見逃した節目はまとめて最新の 1 つ');
+  const bad = SF.sanitizeConfig({ releaseDate: 'そのうち', reviewDays: [0, 'x'] });
+  assert.equal(bad.releaseDate, SF.DEFAULT_CONFIG.releaseDate);
+  assert.deepEqual(bad.reviewDays, [7, 14, 21]);
+});

@@ -27,7 +27,16 @@
         '[id^="typeaheadDropdown-"] [role="option"], [data-testid="typeaheadResult"], [data-testid="typeaheadRecentSearchesItem"]',
       trends:
         '[aria-label="タイムライン: トレンド"], [aria-label="Timeline: Trending now"], [aria-label="タイムライン: 話題を検索"], [aria-label="Timeline: Explore"], [data-testid="trend"]',
+      // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）
+      homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
+      // 投稿を書く欄（仕様 2.21）
+      compose: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+      // 判定の届かない「おすすめユーザー」などの枠。ホームと話題を検索でだけ隠す（仕様 2.21）
+      recommend:
+        '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',
     }),
+    releaseDate: '2027-02-23T00:00:00+09:00', // 発売日（日数の表示に使う。仕様 2.21）
+    reviewDays: Object.freeze([7, 14, 21]), // 強さを見直す案内を出す節目（発売から何日目か。自動ではゆるめない）
     endDate: '2027-03-23T00:00:00+09:00', // 発売日 2027-02-23 の 1 か月後
     disabled: false, // 緊急停止
     disabledMessage: '',
@@ -56,6 +65,8 @@
     const rs = r.selectors && typeof r.selectors === 'object' ? r.selectors : {};
     for (const k of Object.keys(d.selectors)) sel[k] = validSelector(rs[k]) ? rs[k] : d.selectors[k];
     const endOk = typeof r.endDate === 'string' && !Number.isNaN(Date.parse(r.endDate));
+    const relOk = typeof r.releaseDate === 'string' && !Number.isNaN(Date.parse(r.releaseDate));
+    const daysOk = Array.isArray(r.reviewDays) && r.reviewDays.length <= 10 && r.reviewDays.every((n) => int(n, 1, 365) !== undefined);
     return {
       checkSeconds: pick(int(r.checkSeconds, 30, 3600), d.checkSeconds),
       idleSyncMinutes: pick(int(r.idleSyncMinutes, 1, 1440), d.idleSyncMinutes),
@@ -68,6 +79,8 @@
           : d.worlds.slice(),
       selectors: sel,
       endDate: endOk ? r.endDate : d.endDate,
+      releaseDate: relOk ? r.releaseDate : d.releaseDate,
+      reviewDays: (daysOk ? r.reviewDays : d.reviewDays).slice().sort((a, b) => a - b),
       disabled: r.disabled === true,
       disabledMessage: typeof r.disabledMessage === 'string' ? r.disabledMessage.slice(0, 200) : '',
     };
@@ -90,6 +103,29 @@
     return null;
   }
 
+  /** 発売から何日目か（発売日を 1 日目）と、終了まであと何日か。発売前は day が 0 以下 */
+  function dayInfo(config, now = Date.now()) {
+    const c = config || DEFAULT_CONFIG;
+    const DAY = 86400000;
+    const rel = Date.parse(c.releaseDate);
+    const end = Date.parse(c.endDate);
+    return {
+      day: Number.isNaN(rel) ? null : Math.floor((now - rel) / DAY) + 1,
+      left: Number.isNaN(end) ? null : Math.max(0, Math.ceil((end - now) / DAY)),
+    };
+  }
+
+  /** いま案内すべき節目（まだ閉じていない、いちばん新しい節目）。なければ null */
+  function dueReview(config, settings, now = Date.now()) {
+    const { day } = dayInfo(config, now);
+    if (day === null || day < 1) return null;
+    const seen = (settings && settings.reviewSeen) || 0;
+    const due = (config || DEFAULT_CONFIG).reviewDays.filter((n) => n <= day && n > seen);
+    return due.length ? due[due.length - 1] : null;
+  }
+
+  SF.dayInfo = dayInfo;
+  SF.dueReview = dueReview;
   SF.DEFAULT_CONFIG = DEFAULT_CONFIG;
   SF.sanitizeConfig = sanitizeConfig;
   SF.effectiveLevel = effectiveLevel;

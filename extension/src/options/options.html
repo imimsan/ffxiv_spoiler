@@ -17,6 +17,8 @@
       <a href="#sec-level">レベル</a>
       <a href="#sec-authors">FF14 勢</a>
       <a href="#sec-words">自分の語</a>
+      <a href="#sec-extra">便利機能</a>
+      <a href="#sec-later">あとで読む</a>
       <a href="#sec-data">データ</a>
     </nav>
 
@@ -58,6 +60,25 @@
       <h3>「もう知っている」にした語 <span class="count" id="known-count"></span></h3>
       <p class="sub">この端末でだけ使わないようにしている語です。サーバーには送っていません。</p>
       <ul id="known" class="list"></ul>
+    </section>
+
+    <!-- 便利機能（仕様 2.21）。どれも既定でオン -->
+    <section class="card" id="sec-extra">
+      <h2>便利機能</h2>
+      <ul class="list feature-list">
+        <li><label class="check"><input type="checkbox" data-feature="following" /> <span><b>ホームを「フォロー中」で開く</b><span class="sub">知らない人の投稿が多い「おすすめ」から、ネタバレが流れてくるのを減らします。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" data-feature="recommend" /> <span><b>「おすすめユーザー」などの枠を隠す</b><span class="sub">判定の届かない枠に、FF14 の名前が出るのを防ぎます。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" data-feature="compose" /> <span><b>投稿する前にネタバレを知らせる</b><span class="sub">書いている投稿にネタバレ語が入っていたら、「#ネタバレ注意」を付けるか聞きます。送るのを止めたり、勝手に書き換えたりはしません。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこの端末に控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
+      </ul>
+      <p class="note">「#ネタバレ注意」「#ネタバレあり」などのタグが付いた投稿は、レベル 1 から隠します。</p>
+    </section>
+
+    <section class="card" id="sec-later">
+      <h2>クリアしたら読む <span class="count" id="later-count"></span></h2>
+      <p class="note" id="later-note"></p>
+      <ul id="later" class="list"></ul>
+      <div class="btns"><button id="later-clear" type="button" class="btn mini">すべて消す</button></div>
     </section>
 
     <section class="card" id="sec-data">

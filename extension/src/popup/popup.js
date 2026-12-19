@@ -12,7 +12,15 @@
   }
 
   function render(s) {
-    SF.renderLevelSegment($('levels'), s.level, (v) => saveSettings({ level: v }));
+    SF.renderLevelSegment($('levels'), s.level, async (v) => {
+      // 強さを選び直したら、いまの節目の案内は済んだことにする（設定の書き込みが重ならないよう順に）
+      if (reviewDay) {
+        await send({ type: 'reviewSeen', day: reviewDay });
+        reviewDay = null;
+        $('review-box').classList.add('hidden');
+      }
+      saveSettings({ level: v });
+    });
     // 緊急停止中・終了後はその旨を出す（仕様 2.15）
     $('stop').classList.toggle('hidden', !s.stop);
     if (s.stop) $('stop').textContent = SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '');
@@ -43,7 +51,23 @@
     $('c-authors').textContent = fmt(counts.authors);
     $('c-mine').textContent = fmt(st.mine.spoiler + st.mine.related + st.mine.ff14);
     $('sync-info').textContent = ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : '');
+    // 発売からの日数と、節目の見直しの案内（仕様 2.21。自動ではゆるめない）
+    const d = st.days || {};
+    const on = st.level > 0 && !st.stop;
+    if (d.day !== null && d.day !== undefined && !st.stop) {
+      $('days').textContent = d.day >= 1 ? `発売から ${d.day} 日目・終了まであと ${d.left} 日` : `発売まであと ${1 - d.day} 日`;
+      $('days').classList.remove('hidden');
+    }
+    reviewDay = on ? st.review : null;
+    $('review-box').classList.toggle('hidden', !reviewDay);
+    if (reviewDay) {
+      $('review-text').textContent = `発売から ${reviewDay} 日たちました。進み具合に合わせて、下の強さを見直しますか？（自動ではゆるめません）`;
+    }
+    // クリアしたあと、隠していた投稿を読める
+    $('later-box').classList.toggle('hidden', on || !st.readLater);
+    if (!on && st.readLater) $('later-text').textContent = `隠していた投稿が ${st.readLater} 件あります。クリアした今なら、まとめて読めます。`;
   }
+  let reviewDay = null;
 
   async function renderTabCount() {
     try {
@@ -77,6 +101,11 @@
   });
   $('open-site2').addEventListener('click', openSite);
   $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+  $('review-ok').addEventListener('click', async () => {
+    await send({ type: 'reviewSeen', day: reviewDay });
+    $('review-box').classList.add('hidden');
+  });
+  $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
   refresh();
 })();

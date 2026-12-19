@@ -291,3 +291,22 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   r = await admin({ addThreshold: null });
   assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2 });
 });
+
+test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.21）', async () => {
+  const e = env();
+  const auth = { Authorization: 'Bearer secret' };
+  const bad = await call(e, 'POST', '/v1/admin/config', { config: { releaseDate: 'そのうち', reviewDays: [0] } }, auth);
+  assert.equal(bad.status, 400);
+  const ok = await call(
+    e,
+    'POST',
+    '/v1/admin/config',
+    { config: { releaseDate: '2027-02-23T00:00:00+09:00', reviewDays: [7, 14], selectors: { homeTabs: '[role="tab"]', compose: '[contenteditable]', recommend: 'aside' } } },
+    auth
+  );
+  assert.equal(ok.status, 200);
+  const c = ok.data.config;
+  assert.equal(c.releaseDate, '2027-02-23T00:00:00+09:00');
+  assert.deepEqual(c.reviewDays, [7, 14]);
+  assert.equal(c.selectors.homeTabs, '[role="tab"]');
+});

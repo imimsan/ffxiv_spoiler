@@ -14,6 +14,13 @@
   </header>
 
   <p id="stop" class="stop hidden" role="status"></p>
+  <!-- 発売からの日数（仕様 2.21） -->
+  <p id="days" class="days hidden"></p>
+  <!-- 節目に強さを見直す案内。自動ではゆるめない -->
+  <section id="review-box" class="review hidden" role="status">
+    <p id="review-text"></p>
+    <button id="review-ok" type="button" class="btn">このままでいい</button>
+  </section>
 
   <section class="tabcount" id="tabcount-box">
     <span>このタブで隠した投稿</span>
@@ -37,6 +44,11 @@
     </div>
   </section>
 
+  <!-- クリアしたら読む（仕様 2.21） -->
+  <section id="later-box" class="thanks hidden">
+    <p id="later-text"></p>
+    <div class="row"><button id="open-later" type="button" class="btn primary">一覧を見る</button></div>
+  </section>
   <section>
     <h2>みんなの登録</h2>
     <!-- 語そのものは表示しない（仕様 2.5） -->

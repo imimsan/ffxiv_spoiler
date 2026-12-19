@@ -10,6 +10,8 @@
   let sel = config.selectors; // いま使っている画面の目印
   let usingFallbackSelectors = false;
   let ctx = null; // 判定に使う状態
+  let features = { following: true, compose: true, readLater: true, recommend: true };
+  let stopped = false;
   let gen = 0; // リストや設定が変わるたびに増やす（判定し直しの合図）
   const resultCache = new Map(); // 投稿 ID → 判定結果（手元のみ・ページ内）
   const revealed = new Set(); // 「表示する」を押した投稿（再読み込みまで表示したまま）
@@ -47,6 +49,9 @@
     const words = (kind, ...lists) =>
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
     const authorStats = s.authorStats || {};
+    // 便利機能（仕様 2.21）。設定ページでそれぞれ切れる。既定はすべてオン
+    features = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, (s.settings && s.settings.features) || {});
+    stopped = !!stop;
     ctx = {
       // 緊急停止中・終了後は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
@@ -67,6 +72,8 @@
     resultCache.clear();
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
+    html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
+    updatePage();
     detectTheme();
     showStopBanner(stop);
     scheduleChecks();
@@ -85,6 +92,7 @@
     const css = [
       `html.sf-on :is(${sel.article}):not([data-sf-done]) { filter: blur(16px) !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
+      `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media}) { position: relative; overflow: hidden; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: ""; position: absolute; inset: 0; z-index: 5; backdrop-filter: blur(32px) saturate(0.7); -webkit-backdrop-filter: blur(32px) saturate(0.7); background: rgba(127, 127, 127, 0.25); }`,
     ].join('\n');
@@ -225,6 +233,7 @@
     updateBadge(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
       article.appendChild(placeholder(article, result, info, key));
+      rememberForLater(info, result);
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
       // X（React）が管理する要素の内側には差し込まず、article の末尾に足す
       article.appendChild(mediaBar(article, result, info, key));
@@ -596,6 +605,7 @@
     }
     targets.forEach(process);
     suggests.forEach(judgeSuggest);
+    if (ctx) updatePage();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
@@ -761,6 +771,106 @@
     const result = ctx.level > 0 ? SF.judge(info, ctx) : { action: SF.ACTION.SHOW };
     if (result.action === SF.ACTION.HIDE) node.dataset.sfSuggest = 'hide';
     else delete node.dataset.sfSuggest;
+  }
+
+  // ---------- 便利機能（仕様 2.21） ----------
+
+  // いまのページの種類。X は画面を切り替えても読み込み直さないので、DOM が変わるたびに見る
+  let lastPath = null;
+  let followingDone = false;
+  function updatePage() {
+    const path = location.pathname;
+    if (path !== lastPath) {
+      lastPath = path;
+      followingDone = false;
+      // フォロー・フォロワーの一覧は「おすすめユーザー」と同じ部品なので、そこでは隠さない
+      const list = /^\/[^/]+\/(followers|following|verified_followers|followers_you_follow|creator-subscriptions)/.test(path) || path.startsWith('/i/connect_people');
+      html.classList.toggle('sf-reco-page', !list);
+    }
+    openFollowing();
+  }
+
+  // 1. ホームを「フォロー中」で開く。ホームに来るたびに一度だけ切り替える（そのあと自分で「おすすめ」を押したら従う）
+  function openFollowing() {
+    if (followingDone || !ctx || ctx.level < 1 || !features.following || lastPath !== '/home' || !sel.homeTabs) return;
+    const tabs = document.querySelectorAll(sel.homeTabs);
+    if (!tabs.length) return;
+    const tab = [...tabs].find((t) => /^(フォロー中|Following)$/.test((t.textContent || '').trim()));
+    if (!tab) return;
+    followingDone = true;
+    if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+  }
+
+  // 2. 投稿する前のネタバレ警告。送るのを止めたり、勝手に書き換えたりはしない
+  let composeTimer = null;
+  document.addEventListener(
+    'input',
+    (ev) => {
+      const box = ev.target instanceof Element && sel.compose ? ev.target.closest(sel.compose) : null;
+      if (!box) return;
+      clearTimeout(composeTimer);
+      composeTimer = setTimeout(() => checkCompose(box), 350);
+    },
+    true
+  );
+  function composeNotice(box) {
+    const host = box.closest('[data-testid$="_label"]') || box.parentElement;
+    let n = host.nextElementSibling;
+    if (n && n.classList.contains('sf-compose')) return n;
+    n = stopClicks(el('div', 'sf-compose'));
+    n.setAttribute('role', 'status');
+    host.insertAdjacentElement('afterend', n);
+    return n;
+  }
+  function checkCompose(box) {
+    const old = (() => {
+      const host = box.closest('[data-testid$="_label"]') || box.parentElement;
+      const n = host && host.nextElementSibling;
+      return n && n.classList.contains('sf-compose') ? n : null;
+    })();
+    const text = SF.normalize(box.innerText || '');
+    let hit = null;
+    if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
+      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = '確定語';
+      else if (SF.findWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14 関連語';
+    }
+    if (!hit || box.dataset.sfComposeOk === text) {
+      if (old) old.remove();
+      return;
+    }
+    const n = composeNotice(box);
+    n.textContent = '';
+    n.appendChild(el('span', 'sf-msg', `ネタバレになりそうな語（${hit}）が入っています。後から追う人のために「#ネタバレ注意」を付けますか？`));
+    n.appendChild(button('#ネタバレ注意 を付ける', () => {
+      box.focus();
+      const r = document.createRange();
+      r.selectNodeContents(box);
+      r.collapse(false);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      document.execCommand('insertText', false, ' #ネタバレ注意');
+      n.remove();
+    }, 'primary'));
+    n.appendChild(button('このままでいい', () => {
+      box.dataset.sfComposeOk = text;
+      n.remove();
+    }, 'small'));
+  }
+
+  // 4. クリアしたら読むリスト。隠した投稿の ID と投稿者だけを手元に控える（サーバーには送らない）
+  const laterQueue = new Map();
+  let laterTimer = null;
+  function rememberForLater(info, result) {
+    if (!features.readLater || !info.id || !info.handle || result.reason === SF.REASON.MANUAL) return;
+    if (laterQueue.has(info.id)) return;
+    laterQueue.set(info.id, { id: info.id, h: info.handle, r: result.reason });
+    clearTimeout(laterTimer);
+    laterTimer = setTimeout(() => {
+      const items = [...laterQueue.values()];
+      laterQueue.clear();
+      send({ type: 'readLater', items });
+    }, 1000);
   }
 
   // 初めて X を開いたときに一度だけ「守っています」と伝える（何も隠れないと動いているか分からないため。仕様 2.20）

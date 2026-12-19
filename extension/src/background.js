@@ -497,7 +497,7 @@ async function sendMetrics() {
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords', 'readLater']);
   const config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
   const my = SF.decode(s.myWords, []);
   const initial = {
@@ -511,6 +511,9 @@ async function getStatus() {
     level: SF.effectiveLevel(s.settings, config),
     stop: SF.stopState(config),
     endDate: config.endDate,
+    days: SF.dayInfo(config),
+    review: SF.dueReview(config, s.settings),
+    readLater: (s.readLater || []).length,
     shared: s.shared ? { version: s.shared.version, fetchedAt: s.syncInfo && s.syncInfo.checkedAt, counts: s.shared.counts } : null,
     initial,
     mine: {
@@ -530,7 +533,37 @@ async function getStatus() {
 
 // ---------- メッセージ ----------
 
+// クリアしたら読むリスト（仕様 2.21）。隠した投稿の ID・投稿者・理由だけを手元に控える。新しい順に 300 件まで
+const READ_LATER_MAX = 300;
+async function addReadLater(items) {
+  const { readLater } = await store.get('readLater');
+  const list = readLater || [];
+  const have = new Set(list.map((x) => x.id));
+  const now = Date.now();
+  for (const it of items || []) {
+    if (!it || !/^\d{1,25}$/.test(String(it.id)) || !/^[A-Za-z0-9_]{1,15}$/.test(String(it.h)) || have.has(String(it.id))) continue;
+    have.add(String(it.id));
+    list.unshift({ id: String(it.id), h: String(it.h).toLowerCase(), r: String(it.r || ''), t: now });
+  }
+  await store.set({ readLater: list.slice(0, READ_LATER_MAX) });
+  return { ok: true };
+}
+
 const handlers = {
+  readLater: (m) => addReadLater(m.items),
+  listReadLater: async () => ({ items: (await store.get('readLater')).readLater || [] }),
+  removeReadLater: async (m) => {
+    const { readLater } = await store.get('readLater');
+    const list = (readLater || []).filter((x) => (m.id ? x.id !== m.id : false));
+    await store.set({ readLater: list });
+    return { ok: true, count: list.length };
+  },
+  // 強さを見直す案内を閉じた（その節目までは二度と出さない）
+  reviewSeen: async (m) => {
+    const { settings } = await store.get('settings');
+    await store.set({ settings: Object.assign({}, settings, { reviewSeen: m.day | 0 }) });
+    return { ok: true };
+  },
   // 初回の「守っています」通知の「強さを変える」から（content script は設定ページを直接開けない）
   openOptions: async () => {
     chrome.runtime.openOptionsPage();

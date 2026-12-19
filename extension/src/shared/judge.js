@@ -12,7 +12,11 @@
     MEDIA_ALL: 'mediaAll', // レベル 5: すべての画像
     MANUAL: 'manual', // 「ネタバレが見えた」で手動で隠した
     QUOTE: 'quote', // 引用元・リポスト元が隠し対象
+    CARE: 'care', // 書き手が付けた「#ネタバレ注意」などの配慮タグ（仕様 2.21）
   });
+  // 配慮タグ（正規化済みの形）。配布リストが育つ前の数日を、書き手の善意で補う。
+  // 「#ネタバレなし」は「#ネタバレ」までしか重ならないので当たらない
+  const CARE_TAGS = Object.freeze(['ネタバレ注意', '#ネタバレアリ', '#ネタバレ有', '#ネタバレ含']);
   const REASON_LABEL = {
     spoiler: '確定語',
     related: 'FF14 関連語',
@@ -20,6 +24,7 @@
     mediaAll: 'すべての画像をぼかす設定',
     manual: '手動で隠した投稿',
     quote: '引用元がネタバレの可能性あり',
+    care: 'ネタバレ注意のタグ',
   };
 
   // 「@ワールド名」の形のときだけ当てる（Titan などの一般語で誤爆しないため）。ワールド名は遠隔設定で変えられる
@@ -103,7 +108,10 @@
       }
     }
 
-    // 2. キーワード・ハッシュタグ（部分一致）
+    // 2. キーワード・ハッシュタグ（部分一致）。書き手の配慮タグはレベル 1 から隠す
+    if (ctx.careTags !== false && findWords(info.text, CARE_TAGS, ctx.ignoredWords).length > 0) {
+      return { action: ACTION.HIDE, reason: REASON.CARE, stage: 'keyword' };
+    }
     const matched = findWords(info.text, ctx.spoilerWords, ctx.ignoredWords);
     if (matched.length > 0) {
       return { action: ACTION.HIDE, reason: REASON.SPOILER, stage: 'keyword', matched };
@@ -140,6 +148,7 @@
   SF.ACTION = ACTION;
   SF.REASON = REASON;
   SF.REASON_LABEL = REASON_LABEL;
+  SF.CARE_TAGS = CARE_TAGS;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
   SF.isFF14Author = isFF14Author;
