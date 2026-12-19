@@ -102,6 +102,7 @@
   // ---- 1 行ずつの下見 ----
   let mine = [];
   let valid = [];
+  let sending = false; // 登録を送っている間は、もう一度送らせない
   function lines() {
     return $('words')
       .value.split(/\r?\n/)
@@ -130,6 +131,7 @@
       li.append(el('span', 'pv-word', w), el('span', 'pv-note', ng || 'OK'));
       ul.appendChild(li);
     }
+    if (sending) return;
     $('submit').disabled = !valid.length;
     $('submit').textContent = valid.length ? `${valid.length} 語を登録する` : '登録する';
   }
@@ -145,7 +147,8 @@
   // ---- 登録 ----
   $('submit').addEventListener('click', async () => {
     const words = valid.slice();
-    if (!words.length) return;
+    if (!words.length || sending) return;
+    sending = true;
     const kind = document.querySelector('input[name="kind"]:checked').value;
     $('submit').disabled = true;
     $('submit').textContent = '送っています…';
@@ -154,6 +157,7 @@
     ul.textContent = '';
     if (!res || !res.ok) {
       ul.appendChild(el('li', 'ng', '拡張機能に渡せませんでした。ページを再読み込みしてください。'));
+      sending = false;
       preview();
       return;
     }
@@ -179,6 +183,7 @@
     $('words').value = lines()
       .filter((w) => !sent.has(w))
       .join('\n');
+    sending = false;
     await loadMine();
   });
 

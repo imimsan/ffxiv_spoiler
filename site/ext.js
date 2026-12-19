@@ -45,22 +45,23 @@
   function send(id, msg, timeout = 1500) {
     return new Promise((resolve) => {
       if (!window.chrome || !chrome.runtime || !chrome.runtime.sendMessage) return resolve(null);
-      const timer = setTimeout(() => resolve(null), timeout);
+      // timeout は、つながるかを調べるときだけ使う（登録は語の数だけ時間がかかるので待ち切る）
+      const timer = timeout ? setTimeout(() => resolve(null), timeout) : null;
       try {
         chrome.runtime.sendMessage(id, msg, (res) => {
-          clearTimeout(timer);
+          if (timer) clearTimeout(timer);
           if (chrome.runtime.lastError) return resolve(null);
           resolve(res || null);
         });
       } catch (e) {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         resolve(null);
       }
     });
   }
 
   function call(msg) {
-    return activeId ? send(activeId, msg, 15000) : Promise.resolve(null);
+    return activeId ? send(activeId, msg, 0) : Promise.resolve(null);
   }
 
   /**
