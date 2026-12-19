@@ -1,0 +1,13 @@
+{
+  "_comment": "拡張機能の名前はここだけで決める。変えたら npm run build:brand を実行する（拡張機能・登録サイト・ストア掲載文に反映される）。",
+  "ja": {
+    "name": "ネタバレよけ傘",
+    "shortName": "ネタバレよけ傘",
+    "description": "X（PC 版）で FF14 8.0 のネタバレを含みそうな投稿を隠します。"
+  },
+  "en": {
+    "name": "Spoiler Umbrella",
+    "shortName": "Spoiler Umbrella",
+    "description": "Hides X (Twitter) posts that may contain spoilers for FINAL FANTASY XIV 8.0 (Japanese only)."
+  }
+}

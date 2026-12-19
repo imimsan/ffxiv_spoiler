@@ -1,0 +1,121 @@
+# ネタバレよけ傘（Spoiler Umbrella）
+
+X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを見ずに済むようにする Chrome 拡張機能です。
+仕様はプロジェクトの `spec_v3.md` を参照してください。名前は `branding.json` だけで決めていて、変えたら `npm run build:brand` を実行します。
+
+## 構成
+
+| ディレクトリ | 中身 |
+|---|---|
+| `extension/` | Chrome 拡張機能（Manifest V3、ビルド不要） |
+| `server/` | 共有サーバー（Cloudflare Workers ＋ D1） |
+| `site/` | 外部登録サイトとプライバシーポリシー（Cloudflare Pages に置く静的ファイル） |
+| `lists/initial.json` | 開発者の初期リスト（平文）。`npm run build:lists` で拡張機能用・サーバー用を作る |
+| `test/` | 単体テスト（`npm test`） |
+
+### 拡張機能の中身
+
+- `src/shared/normalize.js` 表記をそろえる（全角/半角・ひらがな/カタカナ・空白・英字の大小）
+- `src/shared/judge.js` 判定（キャッシュ → キーワード → 投稿者、フィルターレベル 0〜5）
+- `src/content/extract.js` X の投稿から ID・本文・投稿者・引用元・画像の有無を取り出す
+- `src/content/content.js` 隠す・ぼかす・トレンド欄・文字選択で登録・投稿ごとのメニュー・計測
+- `src/background.js` 配布リストの取得（15 分おき）・登録の送信・右クリックメニュー・登録サイトとの連携
+- `src/popup/` レベル切替・登録数（件数だけ）・計測
+
+## 開発
+
+```sh
+npm install
+npm test             # 単体テスト（Node 22 以上）
+npm run build:lists  # lists/initial.json を変えたら実行
+```
+
+### 拡張機能を試す
+
+1. `chrome://extensions` で「デベロッパーモード」をオン
+2. 「パッケージ化されていない拡張機能を読み込む」で `extension/` を選ぶ
+3. x.com を開く（レベルの初期値は 3）
+
+サーバーをまだ置いていない間は、配布リストの取得と送信が失敗するだけで、手元の登録と初期リストで動きます（送れなかった登録は次の同期で送り直します）。
+
+### サーバー（Cloudflare Workers ＋ D1）
+
+はじめて公開するときは、アカウント作成から動作確認までを順に書いた [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) を見てください。下はその要約です。
+
+```sh
+cd server
+npm install
+npx wrangler d1 create ffxiv-spoiler        # 出てきた database_id を wrangler.toml に貼る
+npm run migrate:remote
+npx wrangler secret put ADMIN_TOKEN          # 開発者用 API のトークン
+npx wrangler secret put REPORTER_SALT        # 匿名 ID をハッシュにするソルト（適当な長い文字列）
+(cd .. && npm run build:lists) && npm run seed:remote   # 初期リストを開発者登録として入れる
+npm run deploy
+```
+
+デプロイした URL を `extension/src/shared/config.js` の `API_BASE` に入れます。
+
+- しきい値（登録 2 人・削除 5 人・1 日 50 件）の初期値は `wrangler.toml` の `[vars]` です。登録・削除の人数は、下の遠隔設定で公開し直さずに変えられます（こちらが優先）。
+- 開発者による追加・取り消し（即時反映）:
+  ```sh
+  curl -X POST "$API/v1/admin/entries" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d '{"entries":[{"kind":"spoiler","value":"語"},{"kind":"spoiler","value":"語","remove":true}]}'
+  ```
+- 集計の確認: `GET /v1/admin/summary`（同じトークン）
+- 登録サイトの語一覧: `GET /v1/entries`（語そのものは返さず、種類・人数・状態だけ。60 秒キャッシュ）
+- 遠隔設定の変更（拡張機能を更新せずに反映。X を開いている人には 1 分ほどで届く。仕様 2.15）:
+  ```sh
+  # 送った項目だけ変わる。null を送ると同梱の初期値に戻る
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d '{"config":{"checkSeconds":120,"disabled":true,"disabledMessage":"調整中です"}}'
+  ```
+  配布に必要な人数（仕様 2.18）も同じ窓口で変えられます。下げるとすぐ配られ、上げると届かなくなった語は配布リストから外れます。
+  ```sh
+  # テスト: 1 人で配る
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":1}}'
+  # 本運用: 種類ごとに（確定語 5 人・関連語 10 人・FF14 勢 5 人）。「間違い」で外す人数も変えられる
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":{"spoiler":5,"related":10,"author":5},"removeThreshold":5}}'
+  # 初期値（2 人）に戻す
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":null}}'
+  ```
+  項目: `addThreshold`（1〜100、または種類ごと）、`removeThreshold`（1〜1000）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
+
+ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
+
+### 通しの確認（手元のみ）
+
+サーバーを置かなくても、手元の `wrangler dev` と利用者 3 人分の Chromium で「X 上で登録 → 登録サイトで登録 → 2 人そろって配布 → 登録していない人の X で隠れる」までを確かめられます。X には接続せず、X をまねたページ（`test/e2e/fixture.js`）を使います。Playwright が必要です。
+
+```sh
+(cd server && npm run migrate:local && npm run dev) &
+npm run e2e
+node test/e2e/features.js   # 1 クリック登録と 8 秒の取り置き、5 秒だけ見る、もう知っている、検索候補、画像の説明文
+```
+
+### 登録サイト（Cloudflare Pages）
+
+`site/` をそのまま Cloudflare Pages に置きます。置いたら次を合わせます。
+
+- `site/config.js` の `EXTENSION_ID`（ストア公開後の ID。開発中は `chrome://extensions` の ID）
+- `extension/manifest.json` の `externally_connectable.matches`
+- `extension/src/shared/config.js` の `SITE_ORIGINS` / `SITE_URL`
+
+ローカルで試すときは `npx serve site -l 8788` などで `http://localhost:8788` に置けば拡張機能とつながります。
+
+## ストア公開
+
+`extension/` を zip にして Chrome ウェブストアに申請します。審査に数日かかるので、アーリーアクセス開始の 1 週間前には申請します。
+プライバシーポリシーは `site/privacy.html` です。
+
+## 終了時（遠隔設定の終了日 `endDate` のあと。初期値は発売から 1 か月後）
+
+```sh
+cd server
+npx wrangler delete                       # Worker を削除
+npx wrangler d1 delete ffxiv-spoiler      # データベースごとデータを削除
+```

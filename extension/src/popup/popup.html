@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title></title>
+  <link rel="stylesheet" href="../ui/base.css" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="head">
+    <img src="../../icons/icon48.png" alt="" width="28" height="28" />
+    <h1 id="title"></h1>
+    <span id="status" class="pill">守っています</span>
+  </header>
+
+  <p id="stop" class="stop hidden" role="status"></p>
+  <!-- 発売からの日数（仕様 2.21） -->
+  <p id="days" class="days hidden"></p>
+  <!-- 節目に強さを見直す案内。自動ではゆるめない -->
+  <section id="review-box" class="review hidden" role="status">
+    <p id="review-text"></p>
+    <button id="review-ok" type="button" class="btn">このままでいい</button>
+  </section>
+
+  <section class="tabcount" id="tabcount-box">
+    <span>このタブで隠した投稿</span>
+    <b><span id="tabcount">0</span> 件</b>
+  </section>
+
+  <section>
+    <h2>守りの強さ</h2>
+    <div id="levels"></div>
+  </section>
+
+  <section id="cleared-box">
+    <button id="cleared" type="button" class="btn wide">ストーリーをクリアした（オフにする）</button>
+  </section>
+  <!-- クリアした直後に一度だけ出す案内（仕様 2.16） -->
+  <section id="thanks-box" class="thanks hidden">
+    <p><strong>クリアおめでとうございます！</strong><br />ネタバレになる語を登録すると、後から追う人を守れます。投稿の文字を選んで「ネタバレに追加」でも登録できます。</p>
+    <div class="row">
+      <button id="open-site" type="button" class="btn primary">語を登録する</button>
+      <button id="close-thanks" type="button" class="btn">閉じる</button>
+    </div>
+  </section>
+
+  <!-- クリアしたら読む（仕様 2.21） -->
+  <section id="later-box" class="thanks hidden">
+    <p id="later-text"></p>
+    <div class="row"><button id="open-later" type="button" class="btn primary">一覧を見る</button></div>
+  </section>
+  <section>
+    <h2>みんなの登録</h2>
+    <!-- 語そのものは表示しない（仕様 2.5） -->
+    <div class="stats">
+      <div><b id="c-spoiler">-</b><span>確定語</span></div>
+      <div><b id="c-related">-</b><span>関連語</span></div>
+      <div><b id="c-authors">-</b><span>FF14 勢</span></div>
+      <div><b id="c-mine">-</b><span>自分の登録</span></div>
+    </div>
+    <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
+  </section>
+
+  <footer class="foot">
+    <button id="open-options" type="button" class="link">設定</button>
+    <button id="open-site2" type="button" class="link">登録ページ</button>
+  </footer>
+
+  <script src="../shared/normalize.js"></script>
+  <script src="../shared/obfuscate.js"></script>
+  <script src="../shared/brand.js"></script>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/remote-config.js"></script>
+  <script src="../ui/levels.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

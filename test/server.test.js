@@ -1,0 +1,312 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// D1 の最小限の代わり（node:sqlite）
+function fakeD1() {
+  const db = new DatabaseSync(':memory:');
+  const dir = path.join(__dirname, '../server/migrations');
+  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => db.prepare(sql).run(...args),
+  });
+  return {
+    raw: db,
+    prepare: (sql) => stmt(sql),
+    batch: async (stmts) => {
+      db.exec('BEGIN');
+      try {
+        const out = [];
+        for (const s of stmts) out.push(await s.run());
+        db.exec('COMMIT');
+        return out;
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    },
+  };
+}
+
+let worker;
+test.before(async () => {
+  worker = (await import('../server/src/index.js')).default;
+});
+
+const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const env = () => ({ DB: fakeD1(), ADD_THRESHOLD: '2', REMOVE_THRESHOLD: '5', DAILY_LIMIT: '50', ADMIN_TOKEN: 'secret' });
+
+async function call(e, method, p, body, headers = {}) {
+  const res = await worker.fetch(
+    new Request('https://api.example' + p, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+    e,
+    { waitUntil() {} }
+  );
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, data: text ? JSON.parse(text) : null };
+}
+
+const report = (e, n, value, action = 'add', kind = 'spoiler') =>
+  call(e, 'POST', '/v1/report', { uid: uid(n), kind, value, action });
+
+function decode(b64) {
+  return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+}
+
+test('別々の 2 人が登録すると配布リストに入る。同じ人の重複は 1 人', async () => {
+  const e = env();
+  let r = await report(e, 1, 'ヴァルド');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+  r = await report(e, 1, 'ゔぁるど'); // 同じ人・表記ゆれ
+  assert.equal(r.data.reporters, 1);
+  r = await report(e, 2, 'ヴァルド');
+  assert.deepEqual(r.data, { ok: true, reporters: 2, published: true });
+
+  const list = await call(e, 'GET', '/v1/list');
+  assert.equal(list.status, 200);
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+  assert.equal(JSON.stringify(list.data).includes('ヴァルド'), false); // 平文で返さない
+  // 本文や投稿 ID は保存しない
+  const cols = e.DB.raw.prepare('SELECT * FROM reports LIMIT 1').get();
+  assert.deepEqual(Object.keys(cols).sort(), ['created_at', 'kind', 'reporter', 'value', 'vote']);
+  assert.notEqual(cols.reporter, uid(1)); // 匿名 ID はハッシュにして保存
+});
+
+test('「間違い」報告 5 人で配布リストから外れる', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  await report(e, 2, 'ヴァルド');
+  for (let i = 10; i < 14; i++) await report(e, i, 'ヴァルド', 'wrong');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+  const r = await report(e, 14, 'ヴァルド', 'wrong');
+  assert.equal(r.data.published, false);
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+});
+
+test('自分の登録を取り消すと人数が減る', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  await report(e, 2, 'ヴァルド');
+  const r = await report(e, 2, 'ヴァルド', 'retract');
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+});
+
+test('3 文字未満・不正な値・不正な匿名 ID は受け付けない', async () => {
+  const e = env();
+  assert.equal((await report(e, 1, 'ああ')).data.error, 'bad_value');
+  assert.equal((await report(e, 1, 'bad handle!', 'add', 'author')).data.error, 'bad_value');
+  const r = await call(e, 'POST', '/v1/report', { uid: 'x', kind: 'spoiler', value: 'ヴァルド', action: 'add' });
+  assert.equal(r.data.error, 'bad_uid');
+  assert.equal((await report(e, 1, 'ヴァルド', 'delete')).data.error, 'bad_action');
+});
+
+test('FF14 勢も同じ仕組みで配布される', async () => {
+  const e = env();
+  await report(e, 1, '@Hikaru_FF', 'add', 'author');
+  await report(e, 2, 'hikaru_ff', 'add', 'author');
+  const list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.authors), ['hikaru_ff']);
+});
+
+test('1 日の送信上限', async () => {
+  const e = env();
+  e.DAILY_LIMIT = '3';
+  for (let i = 0; i < 3; i++) assert.equal((await report(e, 1, `ことば${i}`)).status, 200);
+  const r = await report(e, 1, 'ことば9');
+  assert.equal(r.status, 429);
+  assert.equal(r.data.error, 'rate_limited');
+});
+
+test('しきい値を変えると配布リストを作り直す', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+  e.ADD_THRESHOLD = '1';
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+});
+
+test('ETag が同じなら 304', async () => {
+  const e = env();
+  const first = await call(e, 'GET', '/v1/list');
+  const etag = first.headers.get('ETag');
+  assert.ok(etag);
+  const second = await call(e, 'GET', '/v1/list', null, { 'If-None-Match': etag });
+  assert.equal(second.status, 304);
+});
+
+test('開発者の登録は即時反映・2 文字以下も可・トークン必須', async () => {
+  const e = env();
+  const ng = await call(e, 'POST', '/v1/admin/entries', { entries: [] }, { Authorization: 'Bearer nope' });
+  assert.equal(ng.status, 401);
+  const ok = await call(
+    e,
+    'POST',
+    '/v1/admin/entries',
+    { entries: [{ kind: 'related', value: '暁' }, { kind: 'spoiler', value: 'ヴァルド' }, { kind: 'bad', value: 'x' }] },
+    { Authorization: 'Bearer secret' }
+  );
+  assert.equal(ok.data.applied, 2);
+  assert.equal(ok.data.rejected, 1);
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.related), ['暁']);
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+  // 開発者が取り消すと配布しない
+  await call(e, 'POST', '/v1/admin/entries', { entries: [{ kind: 'spoiler', value: 'ヴァルド', remove: true }] }, { Authorization: 'Bearer secret' });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+});
+
+test('計測データは 1 人 1 日 1 行で上書き', async () => {
+  const e = env();
+  await call(e, 'POST', '/v1/metrics', { uid: uid(1), metrics: { judged: 1 } });
+  await call(e, 'POST', '/v1/metrics', { uid: uid(1), metrics: { judged: 5 } });
+  const rows = e.DB.raw.prepare('SELECT data FROM metrics').all();
+  assert.equal(rows.length, 1);
+  assert.deepEqual(JSON.parse(rows[0].data), { judged: 5 });
+  const s = await call(e, 'GET', '/v1/admin/summary', null, { Authorization: 'Bearer secret' });
+  assert.equal(s.data.metrics[0].users, 1);
+});
+
+test('CORS と 404', async () => {
+  const e = env();
+  const o = await worker.fetch(new Request('https://api.example/v1/report', { method: 'OPTIONS' }), e, {});
+  assert.equal(o.status, 204);
+  assert.equal(o.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal((await call(e, 'GET', '/nope')).status, 404);
+});
+
+test('人数は reports から数え直す（同時送信で水増しされない）', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  // 同じ人の同時送信で差分が二重に足された状態を作る
+  e.DB.raw.prepare("UPDATE entries SET adds = 2 WHERE value = 'ヴァルド'").run();
+  const r = await report(e, 2, 'ヴァルド', 'wrong');
+  assert.equal(r.data.reporters, 1);
+  assert.equal(r.data.published, false);
+});
+
+test('版番号: 配布リストが変わると list の版が変わる。確認の間隔も返す', async () => {
+  const e = env();
+  const v1 = (await call(e, 'GET', '/v1/version')).data;
+  assert.equal(v1.checkSeconds, 60);
+  assert.equal(v1.config, 0);
+  await report(e, 1, 'ヴァルド');
+  await new Promise((r) => setTimeout(r, 2));
+  await report(e, 2, 'ヴァルド');
+  const v2 = (await call(e, 'GET', '/v1/version')).data;
+  assert.notEqual(v2.list, v1.list);
+  // 版番号つきの URL で取ると、その版のリストが返る
+  const list = await call(e, 'GET', `/v1/list?v=${v2.list}`);
+  assert.equal(list.data.version, v2.list);
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+});
+
+test('遠隔設定: 検証して部分更新し、版を上げる。null で初期値に戻す', async () => {
+  const e = env();
+  const auth = { Authorization: 'Bearer secret' };
+  assert.equal((await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 120 } })).status, 401);
+  const bad = await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 5, worlds: ['Ti(amat'], selectors: { article: '' } } }, auth);
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.data.fields.sort(), ['checkSeconds', 'selectors.article', 'worlds']);
+  const ok = await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 120, defaultLevel: 2, unknown: 1, disabled: false } }, auth);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.data.config, { checkSeconds: 120, defaultLevel: 2, disabled: false });
+  await call(e, 'POST', '/v1/admin/config', { config: { defaultLevel: null } }, auth);
+  const v = (await call(e, 'GET', '/v1/version')).data;
+  assert.equal(v.checkSeconds, 120);
+  const conf = await call(e, 'GET', `/v1/config?v=${v.config}`);
+  assert.deepEqual(conf.data.config, { checkSeconds: 120, disabled: false });
+});
+
+test('語一覧: 語は返さず、種類・人数・状態だけ。間違いで外れた語は出さない', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  await report(e, 2, 'ヴァルド');
+  await report(e, 1, 'ほげほげ'); // 確認待ち
+  await report(e, 3, 'エオルゼア', 'add', 'related');
+  await report(e, 1, 'とりけし');
+  for (let i = 10; i < 15; i++) await report(e, i, 'とりけし', 'wrong');
+  await report(e, 1, 'ff_xiv_jp', 'add', 'author'); // FF14 勢は出さない
+  const r = await call(e, 'GET', '/v1/entries');
+  assert.equal(r.status, 200);
+  const text = JSON.stringify(r.data);
+  for (const w of ['ヴァルド', 'ホゲホゲ', 'エオルゼア', 'ff_xiv_jp']) assert.equal(text.includes(w), false);
+  assert.equal(r.data.addThreshold, 2);
+  assert.deepEqual(r.data.counts, { spoiler: 1, related: 0, pending: 2 });
+  const rows = r.data.entries.map(({ kind, reporters, status }) => [kind, reporters, status]).sort();
+  assert.deepEqual(rows, [
+    ['related', 1, 'pending'],
+    ['spoiler', 1, 'pending'],
+    ['spoiler', 2, 'published'],
+  ]);
+});
+
+test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げると届かない語は外れる。種類ごとに変えられる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  await report(e, 1, 'ひとりめの語');
+  await report(e, 1, 'かんれんの語', 'add', 'related');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+
+  // テスト用に 1 人で配る
+  let r = await admin({ addThreshold: 1 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), ['ヒトリメノ語']);
+  assert.deepEqual(decode(list.data.related), ['カンレンノ語']);
+  r = await report(e, 2, 'ふたりめの語');
+  assert.equal(r.data.published, true);
+
+  // 本番用に上げる: 届かなくなった語は外れる
+  r = await admin({ addThreshold: { spoiler: 2, related: 5 } });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+  assert.deepEqual(decode(list.data.related), []);
+  r = await report(e, 3, 'ふたりめの語');
+  assert.equal(r.data.published, true);
+
+  const ent = await call(e, 'GET', '/v1/entries');
+  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2 });
+
+  // 不正な値は受け付けない。null で初期値（2 人）に戻る
+  assert.equal((await admin({ addThreshold: 0 })).status, 400);
+  assert.equal((await admin({ addThreshold: { foo: 1 } })).status, 400);
+  r = await admin({ addThreshold: null });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2 });
+});
+
+test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.21）', async () => {
+  const e = env();
+  const auth = { Authorization: 'Bearer secret' };
+  const bad = await call(e, 'POST', '/v1/admin/config', { config: { releaseDate: 'そのうち', reviewDays: [0] } }, auth);
+  assert.equal(bad.status, 400);
+  const ok = await call(
+    e,
+    'POST',
+    '/v1/admin/config',
+    { config: { releaseDate: '2027-02-23T00:00:00+09:00', reviewDays: [7, 14], selectors: { homeTabs: '[role="tab"]', compose: '[contenteditable]', recommend: 'aside' } } },
+    auth
+  );
+  assert.equal(ok.status, 200);
+  const c = ok.data.config;
+  assert.equal(c.releaseDate, '2027-02-23T00:00:00+09:00');
+  assert.deepEqual(c.reviewDays, [7, 14]);
+  assert.equal(c.selectors.homeTabs, '[role="tab"]');
+});

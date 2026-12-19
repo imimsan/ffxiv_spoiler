@@ -1,0 +1,423 @@
+/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8）
+   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
+html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
+  filter: blur(16px) !important;
+  pointer-events: none !important;
+}
+
+/* トレンド欄（レベル 1 以上） */
+html.sf-hide-trends [aria-label="タイムライン: トレンド"],
+html.sf-hide-trends [aria-label="Timeline: Trending now"],
+html.sf-hide-trends [aria-label="タイムライン: 話題を検索"],
+html.sf-hide-trends [aria-label="Timeline: Explore"],
+html.sf-hide-trends [data-testid="trend"] {
+  display: none !important;
+}
+
+/* ---------- 色（X のテーマに合わせる: ライト / ダークブルー / ブラック） ---------- */
+html {
+  --sf-fg: #0f1419;
+  --sf-sub: #536471;
+  --sf-line: #eff3f4;
+  --sf-card: #f7f9f9;
+  --sf-pop-bg: #ffffff;
+  --sf-hover: rgba(15, 20, 25, 0.06);
+  --sf-accent: #1d9bf0;
+  --sf-accent-soft: rgba(29, 155, 240, 0.12);
+  --sf-warn: #f4212e;
+  --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.2), 0 0 3px 1px rgba(101, 119, 134, 0.15);
+  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+}
+html[data-sf-theme="dim"] {
+  --sf-fg: #f7f9f9;
+  --sf-sub: #8b98a5;
+  --sf-line: #38444d;
+  --sf-card: #1e2732;
+  --sf-pop-bg: #15202b;
+  --sf-hover: rgba(247, 249, 249, 0.08);
+  --sf-shadow: 0 0 15px rgba(136, 153, 166, 0.2), 0 0 3px 1px rgba(136, 153, 166, 0.15);
+}
+html[data-sf-theme="dark"] {
+  --sf-fg: #e7e9ea;
+  --sf-sub: #71767b;
+  --sf-line: #2f3336;
+  --sf-card: #16181c;
+  --sf-pop-bg: #000000;
+  --sf-hover: rgba(231, 233, 234, 0.08);
+  --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
+}
+
+[data-sf-done] {
+  position: relative;
+}
+
+/* ---------- 隠した投稿: 中身を消して案内だけ出す ---------- */
+[data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+  display: none !important;
+}
+
+.sf-ph {
+  font: 15px/1.45 var(--sf-font);
+  color: var(--sf-fg);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--sf-card);
+  border: 1px solid var(--sf-line);
+  cursor: default;
+  flex-wrap: wrap;
+}
+.sf-ph-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--sf-accent-soft);
+  color: var(--sf-accent);
+  display: grid;
+  place-items: center;
+}
+.sf-ph-icon svg,
+.sf-mediabar svg,
+.sf-sel-icon svg,
+.sf-menu-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.sf-ph-body {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.sf-ph-title {
+  font-weight: 700;
+}
+.sf-ph-reason {
+  color: var(--sf-sub);
+  font-size: 13px;
+}
+.sf-ph-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- 画像・動画だけぼかす ---------- */
+/* 要素そのものに filter をかけると枠の外までにじむので、上にすりガラスを重ねる */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) {
+  position: relative;
+  overflow: hidden;
+}
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  backdrop-filter: blur(32px) saturate(0.7);
+  -webkit-backdrop-filter: blur(32px) saturate(0.7);
+  background: rgba(127, 127, 127, 0.25);
+  pointer-events: auto;
+}
+
+.sf-mediabar,
+.sf-revealbar {
+  font: 13px/1.45 var(--sf-font);
+  color: var(--sf-sub);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 12px 72px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 16px;
+  flex-wrap: wrap;
+  background: var(--sf-card);
+  border: 1px solid var(--sf-line);
+  cursor: default;
+}
+.sf-mediabar svg,
+.sf-revealbar svg {
+  width: 16px;
+  height: 16px;
+  color: var(--sf-accent);
+  flex: 0 0 auto;
+}
+.sf-mediabar .sf-msg,
+.sf-revealbar .sf-msg {
+  flex: 1 1 180px;
+}
+.sf-revealbar svg {
+  fill: currentColor;
+}
+
+/* 検索欄の候補（仕様 2.16） */
+[data-sf-suggest="hide"] {
+  display: none !important;
+}
+
+/* ---------- ボタン ---------- */
+.sf-btn {
+  font: 700 14px/1 var(--sf-font);
+  border: 1px solid var(--sf-line);
+  border-radius: 999px;
+  padding: 8px 16px;
+  min-height: 32px;
+  background: transparent;
+  color: var(--sf-fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sf-btn:hover {
+  background: var(--sf-hover);
+}
+.sf-btn.sf-primary {
+  background: var(--sf-fg);
+  border-color: var(--sf-fg);
+  color: var(--sf-pop-bg);
+}
+.sf-btn.sf-primary:hover {
+  opacity: 0.88;
+}
+.sf-btn.sf-small {
+  font-size: 13px;
+  padding: 5px 12px;
+  min-height: 0;
+}
+.sf-btn:focus-visible,
+.sf-menu button:focus-visible,
+.sf-pop button:focus-visible,
+.sf-menu-btn:focus-visible,
+.sf-sel-icon:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 投稿ごとの小さなメニュー（アイコンの下の空きに置く） ---------- */
+.sf-menu-btn {
+  position: absolute;
+  left: 20px;
+  bottom: 10px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--sf-sub);
+  cursor: pointer;
+  opacity: 0.75; /* 初めての人にも見つけられるよう、常にはっきりめに出す（仕様 2.20） */
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+.sf-menu-btn svg {
+  width: 17px;
+  height: 17px;
+}
+[data-sf-done]:hover > .sf-menu-btn {
+  opacity: 0.8;
+}
+.sf-menu-btn:hover,
+.sf-menu-btn[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--sf-accent);
+  background: var(--sf-accent-soft);
+}
+[data-sf-action="hide"] > .sf-menu-btn {
+  display: none;
+}
+
+.sf-menu,
+.sf-pop {
+  position: absolute;
+  z-index: 2147483646;
+  font: 15px/1.4 var(--sf-font);
+  background: var(--sf-pop-bg);
+  color: var(--sf-fg);
+  border-radius: 12px;
+  box-shadow: var(--sf-shadow);
+  padding: 4px 0;
+  min-width: 240px;
+  overflow: hidden;
+}
+.sf-menu {
+  left: 16px;
+  bottom: 44px;
+}
+.sf-menu.sf-menu-down {
+  bottom: auto;
+  top: calc(100% - 8px);
+}
+.sf-menu-head {
+  font-size: 12px;
+  color: var(--sf-sub);
+  padding: 8px 16px 4px;
+}
+.sf-menu button,
+.sf-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  font: 700 15px/1.3 var(--sf-font);
+  color: inherit;
+  padding: 11px 16px;
+  cursor: pointer;
+}
+.sf-menu button.sf-danger {
+  color: var(--sf-warn);
+}
+.sf-menu button:hover,
+.sf-pop button:hover {
+  background: var(--sf-hover);
+}
+.sf-menu button svg,
+.sf-pop button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  flex: 0 0 auto;
+}
+
+/* ---------- 文字を選択したときに出るアイコン ---------- */
+.sf-sel-icon {
+  position: absolute;
+  z-index: 2147483646;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--sf-accent);
+  color: #fff;
+  font: 700 14px/1 var(--sf-font);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  animation: sf-pop-in 0.12s ease-out;
+}
+.sf-sel-icon:hover {
+  filter: brightness(1.08);
+}
+.sf-sel-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.sf-pop {
+  min-width: 0;
+  animation: sf-pop-in 0.12s ease-out;
+}
+.sf-pop-word {
+  font-size: 12px;
+  color: var(--sf-sub);
+  padding: 8px 16px 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes sf-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+/* ---------- 通知 ---------- */
+.sf-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  font: 15px/1.45 var(--sf-font);
+  background: var(--sf-accent);
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  max-width: min(640px, 92vw);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  animation: sf-toast-in 0.18s ease-out;
+}
+.sf-toast .sf-msg {
+  flex: 1 1 auto;
+}
+.sf-toast .sf-btn {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.sf-toast .sf-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+@keyframes sf-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-sel-icon,
+  .sf-pop,
+  .sf-toast {
+    animation: none;
+  }
+}
+
+/* ---------- 停止中・終了後の表示（仕様 2.15） ---------- */
+.sf-stop {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(640px, 92vw);
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  font: 14px/1.45 var(--sf-font);
+  color: var(--sf-fg);
+  background: var(--sf-pop-bg);
+  box-shadow: var(--sf-shadow);
+  border: 1px solid var(--sf-line);
+}
+.sf-stop svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--sf-accent);
+  flex: 0 0 auto;
+}
+.sf-stop .sf-msg {
+  flex: 1 1 auto;
+}
+
+/* ---------- 投稿する前のネタバレ警告（仕様 2.21） ---------- */
+.sf-compose {
+  font: 14px/1.5 var(--sf-font);
+  color: var(--sf-fg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sf-accent-soft);
+  border: 1px solid var(--sf-accent);
+}
+.sf-compose .sf-msg {
+  flex: 1 1 240px;
+}

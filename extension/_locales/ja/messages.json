@@ -1,0 +1,12 @@
+{
+  "appName": {
+    "message": "ネタバレよけ傘",
+    "description": "拡張機能の名前（branding.json から自動生成）"
+  },
+  "appShortName": {
+    "message": "ネタバレよけ傘"
+  },
+  "appDesc": {
+    "message": "X（PC 版）で FF14 8.0 のネタバレを含みそうな投稿を隠します。"
+  }
+}
