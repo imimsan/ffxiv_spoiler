@@ -158,8 +158,12 @@
       `html.sf-on :is(${sel.article}):not([data-sf-done]) { filter: blur(16px) !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
+      // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `[data-sf-action="blurMedia"] :is(${sel.media}) { position: relative; overflow: hidden; }`,
-      `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: ""; position: absolute; inset: 0; z-index: 5; backdrop-filter: blur(32px) saturate(0.7); -webkit-backdrop-filter: blur(32px) saturate(0.7); background: rgba(127, 127, 127, 0.25); }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media}) > * { visibility: hidden !important; }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media})::before { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; background: var(--sf-cover-pattern), var(--sf-cover-bg); box-shadow: inset 0 0 0 1px var(--sf-cover-line); visibility: visible; }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: "ネタバレの可能性"; position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding-top: 44px; box-sizing: border-box; font: 700 13px/1.3 var(--sf-font); color: var(--sf-cover-fg); background: var(--sf-cover-mark) no-repeat center calc(50% - 12px) / 30px 30px; visibility: visible; pointer-events: auto; cursor: default; }`,
+      `[data-sf-action="blurMedia"][data-sf-media="many"] :is(${sel.media})::after { content: ""; padding-top: 0; background-position: center; background-size: 24px 24px; }`,
     ].join('\n');
     if (dynStyle.textContent !== css) dynStyle.textContent = css;
   }
@@ -269,7 +273,21 @@
     );
     delete article.dataset.sfAction;
     delete article.dataset.sfBar;
+    delete article.dataset.sfMedia;
   }
+
+  // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
+  const covered = (n) => !!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(sel.media);
+  // カバーの下の動画は再生させない（X が自動で再生しようとしても止める）
+  document.addEventListener(
+    'play',
+    (ev) => {
+      const v = ev.target;
+      if (v instanceof HTMLMediaElement && covered(v)) v.pause();
+    },
+    true
+  );
+
 
   // 1 件の投稿を判定して当てる。relaxLater: 判定し直しで隠していたものを出すことになったときは、
   // すぐには出さずに手が空いたときに回す（新しく隠すものは先に当てるので、ネタバレが一瞬見えることはない）
@@ -378,6 +396,10 @@
       // X（React）が管理する要素の内側には差し込まず、article の末尾に足す
       article.appendChild(mediaBar(article, result, info, key));
       article.dataset.sfBar = '1';
+      // 画像が並ぶ投稿は、カバーに傘の印だけ出す（content.css）。動画は止めておく
+      const media = article.querySelectorAll(sel.media);
+      if (media.length > 1) article.dataset.sfMedia = 'many';
+      article.querySelectorAll('video').forEach((v) => v.pause());
     }
     if (ctx.level > 0 && result.stage !== 'off') article.appendChild(menuButton(article, info, key, result));
     article.dataset.sfDone = '1';

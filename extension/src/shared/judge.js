@@ -21,7 +21,7 @@
     spoiler: '確定語',
     related: 'FF14 関連語',
     author: 'FF14 勢',
-    mediaAll: 'すべての画像をぼかす設定',
+    mediaAll: 'すべての画像を隠す設定',
     manual: '手動で隠した投稿',
     quote: '引用元がネタバレの可能性あり',
     care: 'ネタバレ注意のタグ',

@@ -168,21 +168,86 @@ html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"
   flex-wrap: wrap;
 }
 
-/* ---------- 画像・動画だけぼかす ---------- */
-/* 要素そのものに filter をかけると枠の外までにじむので、上にすりガラスを重ねる */
+/* ---------- 画像・動画の「傘のカバー」 ----------
+   元の画像は描かず（visibility: hidden）、色の付いたカバーで覆って、傘の印と「ネタバレの可能性」を真ん中に出す。
+   カバーの色は X のテーマではなく、設定の「色」で決まる（ライト=淡い灰色・ダーク=濃い紺・パステル=帯と同じ淡い色）。
+   重くならないように、ぼかし（filter / backdrop-filter）・画像ファイル・動きは使わない。模様は CSS のグラデーションだけ。
+   模様は水玉（既定）と細い斜線の 2 種類。html[data-sf-cover="lines"] で斜線になる */
+html {
+  --sf-cover-bg: #d6ecfa;
+  --sf-cover-fg: #1b3a5c;
+  --sf-cover-dot: rgba(27, 58, 92, 0.10);
+  --sf-cover-line: #b9d9ef;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231b3a5c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+  --sf-cover-pattern: radial-gradient(circle, var(--sf-cover-dot) 1.6px, transparent 2.2px) 0 0 / 14px 14px;
+}
+html[data-sf-cover="lines"] {
+  --sf-cover-pattern: repeating-linear-gradient(45deg, var(--sf-cover-dot) 0 1px, transparent 1px 9px);
+}
+html[data-sf-palette="pink"] {
+  --sf-cover-bg: #fbdde7;
+  --sf-cover-fg: #5a2a3c;
+  --sf-cover-dot: rgba(90, 42, 60, 0.10);
+  --sf-cover-line: #efc3d3;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235a2a3c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
+html[data-sf-palette="light"] {
+  --sf-cover-bg: #eef1f4;
+  --sf-cover-fg: #4b5560;
+  --sf-cover-dot: rgba(75, 85, 96, 0.10);
+  --sf-cover-line: #d5dbe1;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234b5560' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
+html[data-sf-palette="dark"] {
+  --sf-cover-bg: #1b2838;
+  --sf-cover-fg: #d6dde5;
+  --sf-cover-dot: rgba(214, 221, 229, 0.10);
+  --sf-cover-line: #2f4256;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d6dde5' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
 article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) {
   position: relative;
   overflow: hidden;
 }
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+/* 元の画像・動画は描かない（大きさはそのまま残るので、縦横の比率は変わらない） */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > * {
+  visibility: hidden !important;
+}
+/* カバー（塗り・模様・細い枠） */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 5;
-  backdrop-filter: blur(32px) saturate(0.7);
-  -webkit-backdrop-filter: blur(32px) saturate(0.7);
-  background: rgba(127, 127, 127, 0.25);
+  border-radius: inherit;
+  background: var(--sf-cover-pattern), var(--sf-cover-bg);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+  visibility: visible;
+}
+/* 傘の印と「ネタバレの可能性」 */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+  content: "ネタバレの可能性";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 44px;
+  box-sizing: border-box;
+  font: 700 13px/1.3 var(--sf-font);
+  color: var(--sf-cover-fg);
+  background: var(--sf-cover-mark) no-repeat center calc(50% - 12px) / 30px 30px;
+  visibility: visible;
   pointer-events: auto;
+  cursor: default;
+}
+/* 複数の画像が並ぶ投稿では、小さいので傘の印だけ */
+article[data-sf-action="blurMedia"][data-sf-media="many"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+  content: "";
+  padding-top: 0;
+  background-position: center;
+  background-size: 24px 24px;
 }
 
 .sf-mediabar,
