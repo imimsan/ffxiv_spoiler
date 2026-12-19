@@ -182,8 +182,9 @@ async function main() {
     ['何もしないときの処理', cur.idleMsPerSec, BUDGET.idleMsPerSec, 'ms/秒'],
     ['タブが隠れているときの処理', cur.hiddenMsPerSec, BUDGET.hiddenMsPerSec, 'ms/秒'],
     ['監視の中での見た目の読み取り', cur.layoutReadsInObserver, BUDGET.layoutReadsInObserver, '回'],
-    ['50ms を超える処理（拡張機能なしとの比）', cur.longTasks / Math.max(1, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
-    ['落ちたフレーム（拡張機能なしとの比）', cur.droppedFrames / Math.max(1, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
+    // 拡張機能なしとの比べ。どちらもほとんどないとき（速い PC）は、差が 10 回までなら同じとみなす
+    ['50ms を超える処理（拡張機能なしとの比）', cur.longTasks / Math.max(10, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
+    ['落ちたフレーム（拡張機能なしとの比）', cur.droppedFrames / Math.max(10, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
   ];
   if (MEM_S > 0) checks.push(['長くスクロールしたときのメモリの増え方', cur.heapGrowthMB, BUDGET.heapGrowthMB, 'MB']);
   let ok = true;
