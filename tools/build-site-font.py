@@ -2,7 +2,8 @@
 """登録サイト用の丸ゴシック（M PLUS Rounded 1c、SIL OFL 1.1）を、サイトで使う文字だけに絞って woff2 にする。
 
 使い方（fonttools と brotli が要る: pip install fonttools brotli）:
-  python3 tools/build-site-font.py <MPLUSRounded1c-Regular.ttf> <MPLUSRounded1c-ExtraBold.ttf>
+  python3 tools/build-site-font.py <MPLUSRounded1c-Regular.ttf> <MPLUSRounded1c-ExtraBold.ttf> [対象フォルダ]
+対象フォルダを省くと site/。試作（prototypes/top など）にも使える。
 フォントは https://github.com/google/fonts/tree/main/ofl/mplusrounded1c から取得する。
 サイトの文言を変えたら作り直す（入っていない漢字は端末のフォントで表示される）。
 """
@@ -12,7 +13,7 @@ import sys
 from fontTools import subset
 
 root = pathlib.Path(__file__).resolve().parent.parent
-site = root / 'site'
+site = pathlib.Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else root / 'site'
 
 chars = set()
 for p in list(site.glob('*.html')) + list(site.glob('*.js')):
