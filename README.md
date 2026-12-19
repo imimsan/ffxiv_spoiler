@@ -40,6 +40,8 @@ npm run build:lists  # lists/initial.json を変えたら実行
 
 ### サーバー（Cloudflare Workers ＋ D1）
 
+はじめて公開するときは、アカウント作成から動作確認までを順に書いた [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) を見てください。下はその要約です。
+
 ```sh
 cd server
 npm install
