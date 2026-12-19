@@ -51,6 +51,17 @@ function prepare() {
   return dir;
 }
 
+// 配られたリストの見本（本物の語は使わない。投稿の本文には出てこない作りの語）
+function sharedList() {
+  const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
+  const word = (i, k) => `${k}${i.toString(36)}ぱむ${(i * 7919).toString(36)}`;
+  const n = +(process.env.PERF_SHARED_WORDS || 2000);
+  const spoiler = Array.from({ length: n }, (_, i) => word(i, 'ねた'));
+  const related = Array.from({ length: n }, (_, i) => word(i, 'かん'));
+  const authors = Array.from({ length: Math.floor(n / 2) }, (_, i) => `perf_author_${i}`);
+  return { version: 'perf', spoiler: enc(spoiler), related: enc(related), authors: enc(authors), counts: { spoiler: n, related: n, authors: authors.length } };
+}
+
 async function readPerf(p) {
   return p.evaluate(() => {
     document.dispatchEvent(new CustomEvent('sf-perf-read'));
@@ -70,14 +81,18 @@ async function run(withExtension, full) {
       const sw = await (await b.waitForTarget((t) => t.type() === 'service_worker', { timeout: 20000 })).worker();
       await sleep(1000);
       const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
-      await sw.evaluate(async (myWords) => {
+      await sw.evaluate(async (myWords, shared, real) => {
         const { settings } = await chrome.storage.local.get('settings');
         await chrome.storage.local.set({
           settings: Object.assign({}, settings, { level: 3, levelChosen: true, palette: 'pink' }),
           myWords,
           introSeen: Date.now(),
+          // 配られたリストも本番に近い大きさにしておく（語 2,000 件ずつ・FF14 勢 1,000 人）。
+          // PERF_REAL_LIST=1 のときは、本番で配っているリストと遠隔設定そのもの（読むだけ）
+          shared: real ? real.shared : shared,
+          ...(real && real.remoteConfig ? { remoteConfig: real.remoteConfig } : {}),
         });
-      }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))));
+      }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))), sharedList(), REAL);
       for (const t of b.targets()) if (t.type() === 'page' && t.url().includes('welcome')) await (await t.page()).close();
     }
     const p = await b.newPage();
@@ -180,7 +195,23 @@ const median = (a) => {
   return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
 };
 
+// 本番で配っているリストと遠隔設定を読む（GET だけ。拡張機能そのものは本番につながない）
+let REAL = null;
+async function loadRealList() {
+  const api = /API_BASE:\s*'([^']+)'/.exec(fs.readFileSync(path.join(EXT, 'src/shared/config.js'), 'utf8'))[1];
+  const get = async (p) => (await fetch(api + p)).json();
+  const v = await get('/v1/version');
+  const list = await get(`/v1/list?v=${encodeURIComponent(v.list)}`);
+  const conf = v.config ? await get(`/v1/config?v=${encodeURIComponent(v.config)}`) : null;
+  REAL = {
+    shared: { version: list.version, spoiler: list.spoiler, related: list.related, authors: list.authors, counts: list.counts },
+    remoteConfig: conf ? { version: conf.version, body: conf.config } : null,
+  };
+  console.log('本番のリスト:', JSON.stringify(list.counts), '遠隔設定:', conf ? JSON.stringify(conf.config) : 'なし');
+}
+
 async function main() {
+  if (process.env.PERF_REAL_LIST) await loadRealList();
   const bases = [];
   const exts = [];
   let cur = null;

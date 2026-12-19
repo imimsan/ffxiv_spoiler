@@ -33,3 +33,11 @@ jobs:
           PERF_MEMORY_SECONDS: '90'
       # 設定の流れの試験（test/perf/settings-flow.js）
       - run: npm run flow
+      # 本番で配っているリスト・遠隔設定を当てたときの重さ（リストは読むだけ。拡張機能は本番につながない）。
+      # 本番の中身で変わるので、結果を見るだけで失敗にはしない
+      - run: npm run perf
+        continue-on-error: true
+        env:
+          PERF_REAL_LIST: '1'
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '0'
