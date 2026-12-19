@@ -187,3 +187,13 @@ test('CORS と 404', async () => {
   assert.equal(o.headers.get('Access-Control-Allow-Origin'), '*');
   assert.equal((await call(e, 'GET', '/nope')).status, 404);
 });
+
+test('人数は reports から数え直す（同時送信で水増しされない）', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  // 同じ人の同時送信で差分が二重に足された状態を作る
+  e.DB.raw.prepare("UPDATE entries SET adds = 2 WHERE value = 'ヴァルド'").run();
+  const r = await report(e, 2, 'ヴァルド', 'wrong');
+  assert.equal(r.data.reporters, 1);
+  assert.equal(r.data.published, false);
+});

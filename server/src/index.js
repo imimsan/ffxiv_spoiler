@@ -198,8 +198,6 @@ async function postReport(request, env) {
   const newVote = ACTIONS[action];
 
   if (oldVote !== newVote) {
-    const dAdds = (newVote === 1 ? 1 : 0) - (oldVote === 1 ? 1 : 0);
-    const dWrongs = (newVote === -1 ? 1 : 0) - (oldVote === -1 ? 1 : 0);
     const stmts = [];
     if (newVote === 0) {
       stmts.push(
@@ -215,13 +213,18 @@ async function postReport(request, env) {
           .bind(kind, value, reporter, newVote, Date.now())
       );
     }
+    // 人数は差分で足し引きせず、同じトランザクション内で reports から数え直す
+    // （同じ人の同時送信で人数が水増しされないようにする）
     stmts.push(
+      db.prepare('INSERT INTO entries (kind, value) VALUES (?1, ?2) ON CONFLICT(kind, value) DO NOTHING').bind(kind, value),
       db
         .prepare(
-          `INSERT INTO entries (kind, value, adds, wrongs) VALUES (?1, ?2, MAX(?3, 0), MAX(?4, 0))
-           ON CONFLICT(kind, value) DO UPDATE SET adds = MAX(adds + ?3, 0), wrongs = MAX(wrongs + ?4, 0)`
+          `UPDATE entries SET
+             adds   = (SELECT COUNT(*) FROM reports WHERE kind = ?1 AND value = ?2 AND vote = 1),
+             wrongs = (SELECT COUNT(*) FROM reports WHERE kind = ?1 AND value = ?2 AND vote = -1)
+           WHERE kind = ?1 AND value = ?2`
         )
-        .bind(kind, value, dAdds, dWrongs)
+        .bind(kind, value)
     );
     await db.batch(stmts);
   }

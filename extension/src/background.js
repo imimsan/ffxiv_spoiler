@@ -127,6 +127,13 @@ async function sync() {
 // 送れなかった報告は取っておき、次の同期で送り直す
 async function report(kind, value, action) {
   const uid = await getUid();
+  // 同じ語の未送信の報告は、新しい報告で置き換える（古い「登録」が後から届いて取り消しを上書きしないように）
+  await serial(async () => {
+    const { pending } = await store.get('pending');
+    const list = SF.decode(pending, []);
+    const rest = list.filter((p) => !(p.kind === kind && p.value === value));
+    if (rest.length !== list.length) await store.set({ pending: SF.encode(rest) });
+  });
   try {
     return await api('/v1/report', { uid, kind, value, action });
   } catch (e) {

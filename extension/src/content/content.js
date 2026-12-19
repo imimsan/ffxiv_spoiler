@@ -33,7 +33,9 @@
     const settings = s.settings || { level: SF.CONFIG.DEFAULT_LEVEL };
     const shared = s.shared || {};
     const my = SF.decode(s.myWords, []);
-    const init = SF.INITIAL_LISTS;
+    // 同梱の初期リストは、配布リストをまだ取得していないときだけ使う
+    // （サーバーは同じ初期リストを開発者登録として持つので、開発者の取り消しが効くようにする）
+    const init = shared.version ? { spoiler: '', related: '', authors: '' } : SF.INITIAL_LISTS;
     const words = (kind, ...lists) =>
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
     const authorStats = s.authorStats || {};
@@ -86,10 +88,17 @@
     if (!ctx) return;
     const info = SF.extract(article);
     const key = info.id || textKey(info.text);
-    if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen)) return;
+    // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
+    const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId].join('|'));
+    if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) return;
+    if (info.id) {
+      const cached = resultCache.get(info.id);
+      if (cached && cached.sig !== sig) resultCache.delete(info.id);
+    }
     // X は表示の部品を使い回すので、別の投稿になっていたら作り直す
     cleanup(article);
     article.dataset.sfKey = key;
+    article.dataset.sfSig = sig;
     article.dataset.sfGen = String(gen);
 
     if (revealed.has(key)) {
@@ -100,7 +109,7 @@
     const result = SF.judge(info, ctx);
     const ms = performance.now() - t0;
     if (info.id && result.stage !== 'cache' && result.stage !== 'off') {
-      resultCache.set(info.id, { action: result.action, reason: result.reason, matched: result.matched });
+      resultCache.set(info.id, { action: result.action, reason: result.reason, matched: result.matched, sig });
     }
     if (result.stage !== 'off' && !counted.has(key)) {
       counted.add(key);
