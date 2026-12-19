@@ -10,6 +10,7 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 const { page: fixturePage } = require('./fixture.js');
 const { API_GLOB } = require('./harness.js');
+const { OFFLINE_ARGS } = require('../perf/offline.js');
 
 const EXT = path.join(__dirname, '../../extension');
 const PORT = 9300 + Math.floor(Math.random() * 500);
@@ -18,7 +19,7 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-onb-'));
   const proc = spawn(chromium.executablePath(), [
     '--headless=new', `--remote-debugging-port=${PORT}`, '--enable-unsafe-extension-debugging',
-    `--user-data-dir=${dir}`, '--no-first-run', '--no-sandbox', 'about:blank',
+    `--user-data-dir=${dir}`, '--no-first-run', '--no-sandbox', ...OFFLINE_ARGS, 'about:blank',
   ], { stdio: 'ignore' });
   let b;
   for (let i = 0; i < 40 && !b; i++) {

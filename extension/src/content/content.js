@@ -1231,16 +1231,25 @@
   // タブを探すのはページ全体を見る重い処理なので、1 秒に 1 回まで、ホームに来てから 20 回まで
   let followingTries = 0;
   let followingAt = 0;
+  let followingTimer = 0;
+  function retryFollowing(ms) {
+    if (followingTimer) return;
+    followingTimer = setTimeout(() => {
+      followingTimer = 0;
+      openFollowing();
+    }, ms);
+  }
   function openFollowing() {
     if (followingDone || !ctx || ctx.level < 1 || !features.following || lastPath !== '/home' || !sel.homeTabs) return;
     const now = performance.now();
-    if (followingTries >= 20 || now - followingAt < 1000) return;
+    if (followingTries >= 20) return;
+    if (now - followingAt < 1000) return retryFollowing(1000 - (now - followingAt));
     followingTries++;
     followingAt = now;
     const tabs = document.querySelectorAll(sel.homeTabs);
-    if (!tabs.length) return;
     const tab = [...tabs].find((t) => /^(フォロー中|Following)$/.test((t.textContent || '').trim()));
-    if (!tab) return;
+    // タブがまだ描かれていないときは、ページが静かになっても 1 秒後にもう一度見る
+    if (!tab) return retryFollowing(1000);
     followingDone = true;
     if (tab.getAttribute('aria-selected') !== 'true') tab.click();
   }

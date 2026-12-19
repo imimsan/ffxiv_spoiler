@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { page: fixturePage } = require('./fixture.js');
+const { OFFLINE_ARGS } = require('../perf/offline.js');
 
 const EXT = path.join(__dirname, '../../extension');
 // 拡張機能が使う API の URL（extension/src/shared/config.js から読む）
@@ -58,7 +59,8 @@ async function launch({ api, dpr } = {}) {
     headless: false,
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: dpr || 1,
-    args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+    // OFFLINE_ARGS: ブラウザの通信はすべて行き止まりの代理を通す。差し替え（route）を漏れた通信も本番には届かない
+    args: ['--headless=new', ...OFFLINE_ARGS, `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   });
   let fixture = { theme: 'light' };
   await ctx.route('https://x.com/**', (r) =>
