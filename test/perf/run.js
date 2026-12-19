@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const puppeteer = require('puppeteer');
 const { page: mockPage } = require('./mock-x.js');
+const { offlineCopy, OFFLINE_ARGS } = require('./offline.js');
 
 // PERF_EXTENSION で、比べたい別の版のフォルダを指定できる
 const EXT = process.env.PERF_EXTENSION || path.join(__dirname, '../../extension');
@@ -37,8 +38,8 @@ const BUDGET = {
 
 // 計測用の 2 ファイルを content_scripts に差し込んだ写しを作る
 function prepare() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfperf-'));
-  fs.cpSync(EXT, dir, { recursive: true });
+  // 本番のサーバーにはつながない写し
+  const dir = offlineCopy(EXT);
   fs.mkdirSync(path.join(dir, 'perf'));
   fs.copyFileSync(path.join(__dirname, 'inst-pre.js'), path.join(dir, 'perf/pre.js'));
   fs.copyFileSync(path.join(__dirname, 'inst-post.js'), path.join(dir, 'perf/post.js'));
@@ -60,7 +61,7 @@ async function readPerf(p) {
 
 async function run(withExtension, full) {
   const ext = withExtension ? prepare() : null;
-  const args = ['--no-sandbox', '--no-proxy-server', '--window-size=1280,900'];
+  const args = ['--no-sandbox', ...OFFLINE_ARGS, '--window-size=1280,900'];
   if (ext) args.push(`--disable-extensions-except=${ext}`, `--load-extension=${ext}`);
   const b = await puppeteer.launch({ headless: true, args, defaultViewport: { width: 1280, height: 900 } });
   const r = {};

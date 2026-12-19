@@ -6,9 +6,12 @@
 //
 // 本物の X やサーバーには接続しない（x.com はこの見本に差し替え、ほかは 503 を返す）。
 const path = require('node:path');
+const fs = require('node:fs');
 const puppeteer = require('puppeteer');
+const { offlineCopy, OFFLINE_ARGS, DEAD } = require('./offline.js');
 
-const EXT = process.env.PERF_EXTENSION || path.join(__dirname, '../../extension');
+// 本番のサーバーにはつながない写しを使う（試験の語や FF14 勢を本番に送らない）
+const EXT = offlineCopy(process.env.PERF_EXTENSION || path.join(__dirname, '../../extension'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const POSTS = [
@@ -33,12 +36,15 @@ const B = 'blurMedia';
 (async () => {
   const b = await puppeteer.launch({
     headless: true,
-    args: ['--no-sandbox', '--no-proxy-server', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+    args: ['--no-sandbox', ...OFFLINE_ARGS, `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   });
   let failed = 0;
   try {
     const sw = await (await b.waitForTarget((t) => t.type() === 'service_worker', { timeout: 20000 })).worker();
     await sleep(1000);
+    // 本番のサーバーにつながっていないことを先に確かめる
+    const api = await sw.evaluate(() => self.SF && SF.CONFIG.API_BASE);
+    if (api !== DEAD) throw new Error(`送り先が本番のままです: ${api}`);
     await sw.evaluate(async () => {
       const { settings } = await chrome.storage.local.get('settings');
       await chrome.storage.local.set({ settings: Object.assign({}, settings, { level: 3, levelChosen: true }), introSeen: Date.now() });
@@ -168,6 +174,7 @@ const B = 'blurMedia';
     }
   } finally {
     await b.close();
+    fs.rmSync(EXT, { recursive: true, force: true });
   }
   console.log(failed ? `\n${failed} 件失敗` : '\nすべて通りました');
   process.exit(failed ? 1 : 0);
