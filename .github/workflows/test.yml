@@ -55,3 +55,4 @@ jobs:
       # Playwright は手元の開発環境に入っているものを使うので、package.json には入れず、ここでだけ入れる
       - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: npm run nonfunc
+      - run: npm run ui

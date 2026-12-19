@@ -8,50 +8,86 @@
   <script src="../ui/palette.js"></script>
 </head>
 <body>
+  <!-- 新しいデザイン（仕様 2.23）: いちばん上に大きな傘のスイッチ、強さは 3 つから選ぶ -->
   <header class="head">
-    <img src="../../icons/icon48.png" alt="" width="28" height="28" />
+    <img src="../../icons/icon48.png" alt="" width="24" height="24" />
     <h1 id="title"></h1>
-    <span id="status" class="pill">守っています</span>
+    <button id="open-guide" type="button" class="icon-btn" aria-label="使い方" title="使い方">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 11h2v2h-2v-2zm1-9a3.5 3.5 0 0 1 1.7 6.6c-.5.3-.7.6-.7 1V14h-2v-.4c0-1.2.6-2.2 1.7-2.8A1.5 1.5 0 1 0 10.5 9.5h-2A3.5 3.5 0 0 1 12 6z"/></svg>
+    </button>
+    <button id="open-options" type="button" class="icon-btn" aria-label="設定" title="設定">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>
+    </button>
   </header>
 
-  <p id="stop" class="stop hidden" role="status"></p>
+  <!-- 大きな傘のスイッチ。開く＝守る、閉じる＝オフ -->
+  <section class="hero" id="hero">
+    <button id="power" type="button" class="power" aria-pressed="true" aria-describedby="status-sub">
+      <svg class="u-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z"/></svg>
+      <svg class="u-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1.5h2v2.2l2.6 10.8H13V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-4.5H8.4L11 3.7V1.5z"/></svg>
+      <span class="power-label" id="power-label">守っています</span>
+    </button>
+    <div class="hero-text">
+      <p id="status" class="status">守っています</p>
+      <p id="status-sub" class="status-sub"></p>
+      <p class="tabcount" id="tabcount-box">このタブで <b id="tabcount">0</b> 件隠しました</p>
+    </div>
+  </section>
+
+  <p id="stop" class="notice hidden" role="status"></p>
   <!-- 発売からの日数（仕様 2.21） -->
   <p id="days" class="days hidden"></p>
   <!-- 節目に強さを見直す案内。自動ではゆるめない -->
-  <section id="review-box" class="review hidden" role="status">
+  <section id="review-box" class="notice hidden" role="status">
     <p id="review-text"></p>
-    <button id="review-ok" type="button" class="btn">このままでいい</button>
+    <button id="review-ok" type="button" class="btn small">このままでいい</button>
   </section>
 
-  <section class="tabcount" id="tabcount-box">
-    <span>このタブで隠した投稿</span>
-    <b><span id="tabcount">0</span> 件</b>
-  </section>
-
-  <section>
-    <h2>守りの強さ</h2>
-    <div id="levels"></div>
+  <!-- 強さ: 3 つから選ぶ。1〜5 は「細かく」の中 -->
+  <section id="strength">
+    <h2 id="strength-h">守りの強さ</h2>
+    <div id="presets" class="presets" role="radiogroup" aria-labelledby="strength-h"></div>
+    <details id="fine" class="fold">
+      <summary>細かく選ぶ（1〜5）</summary>
+      <div id="levels"></div>
+    </details>
   </section>
 
   <section id="cleared-box">
-    <button id="cleared" type="button" class="btn wide">ストーリーをクリアした（オフにする）</button>
+    <button id="cleared" type="button" class="btn wide ghost">ストーリーをクリアした（オフにする）</button>
   </section>
   <!-- クリアした直後に一度だけ出す案内（仕様 2.16） -->
-  <section id="thanks-box" class="thanks hidden">
-    <p><strong>クリアおめでとうございます！</strong><br />ネタバレになる語を登録すると、後から追う人を守れます。投稿の文字を選んで「ネタバレに追加」でも登録できます。</p>
+  <section id="thanks-box" class="notice hidden">
+    <p><strong>クリアおめでとうございます！</strong>ネタバレになる語を登録すると、後から追う人を守れます。</p>
     <div class="row">
-      <button id="open-site" type="button" class="btn primary">語を登録する</button>
-      <button id="close-thanks" type="button" class="btn">閉じる</button>
+      <button id="open-site" type="button" class="btn primary small">登録ページを開く</button>
+      <button id="close-thanks" type="button" class="btn small">閉じる</button>
     </div>
   </section>
 
   <!-- クリアしたら読む（仕様 2.21） -->
-  <section id="later-box" class="thanks hidden">
+  <section id="later-box" class="notice hidden">
     <p id="later-text"></p>
-    <div class="row"><button id="open-later" type="button" class="btn primary">一覧を見る</button></div>
+    <div class="row"><button id="open-later" type="button" class="btn primary small">一覧を見る</button></div>
   </section>
-  <section>
-    <h2>みんなの登録</h2>
+
+  <!-- その場で語を登録する。8 秒は取り消せる（仕様 2.16） -->
+  <details id="add-box" class="fold card">
+    <summary>ネタバレ語を登録する</summary>
+    <form id="add-form" class="add" autocomplete="off">
+      <label for="add-word" class="sr">登録する語</label>
+      <input id="add-word" type="text" maxlength="100" placeholder="例: 黒幕の名前" />
+      <button id="add-go" type="submit" class="btn primary small">登録</button>
+    </form>
+    <p class="note">3 文字以上。みんなの報告が集まると、全員に配られます。</p>
+  </details>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <p id="toast-text"></p>
+    <div id="toast-actions" class="row"></div>
+  </div>
+
+  <details id="stats-box" class="fold card">
+    <summary>みんなの登録 <span id="stats-sum" class="sum"></span></summary>
     <!-- 語そのものは表示しない（仕様 2.5） -->
     <div class="stats">
       <div><b id="c-spoiler">-</b><span>確定語</span></div>
@@ -60,11 +96,9 @@
       <div><b id="c-mine">-</b><span>自分の登録</span></div>
     </div>
     <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
-  </section>
+  </details>
 
   <footer class="foot">
-    <button id="open-guide" type="button" class="link">使い方</button>
-    <button id="open-options" type="button" class="link">設定</button>
     <button id="open-site2" type="button" class="link">登録ページ</button>
     <div id="palette"></div>
   </footer>
