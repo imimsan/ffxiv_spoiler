@@ -25,6 +25,9 @@ const { launch } = require('./harness.js');
     await pop.goto(url);
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
 
+    // X 以外のタブ（ここではポップアップ自身）では、数の代わりに案内を出す
+    await pop.waitForFunction(() => /X を開くと/.test(document.getElementById('tabcount-box').textContent));
+
     // 傘のスイッチ
     assert.equal(await pop.getAttribute('#power', 'aria-pressed'), 'true');
     assert.equal(await pop.textContent('#status'), '守っています');

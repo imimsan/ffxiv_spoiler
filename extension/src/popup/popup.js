@@ -152,13 +152,23 @@
   }
 
   async function renderTabCount() {
+    // 開いているタブの X に聞く（ツールバーのアイコンには件数を出さない）。X 以外のタブなら、そう伝える
+    let r = null;
     try {
-      // 開いているタブの X に聞く（ツールバーのアイコンには件数を出さない）
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const r = tab ? await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }) : null;
-      $('tabcount').textContent = String((r && r.count) || 0);
+      r = tab ? await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }) : null;
     } catch (e) {
-      $('tabcount').textContent = '0';
+      r = null;
+    }
+    const box = $('tabcount-box');
+    if (r && typeof r.count === 'number') {
+      box.textContent = 'このタブで ';
+      const b = document.createElement('b');
+      b.id = 'tabcount';
+      b.textContent = String(r.count);
+      box.append(b, ' 件隠しました');
+    } else {
+      box.textContent = 'X を開くと、隠した数がここに出ます';
     }
   }
 
