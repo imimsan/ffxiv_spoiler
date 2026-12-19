@@ -52,6 +52,8 @@
     // 便利機能（仕様 2.21）。設定ページでそれぞれ切れる。既定はすべてオン
     features = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, (s.settings && s.settings.features) || {});
     stopped = !!stop;
+    // 色（パステルのブルー / ピンク）。設定ページとポップアップで選ぶ
+    html.dataset.sfPalette = s.settings && s.settings.palette === 'pink' ? 'pink' : 'blue';
     ctx = {
       // 緊急停止中・終了後は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
@@ -489,7 +491,9 @@
   function menu(article, info, key, result) {
     const m = stopClicks(el('div', 'sf-menu'));
     m.setAttribute('role', 'menu');
-    m.appendChild(el('div', 'sf-menu-head', SF.CONFIG.APP_NAME));
+    const head = el('div', 'sf-menu-head');
+    head.append(icon('umbrella'), document.createTextNode(SF.CONFIG.APP_NAME));
+    m.appendChild(head);
     const item = (iconName, label, fn, cls) => {
       const b = el('button', cls || null);
       b.type = 'button';

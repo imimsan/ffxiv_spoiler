@@ -1,17 +1,34 @@
 /* 拡張機能の画面（ポップアップ・ようこそ・設定）で共通の見た目 */
+/* 色はパステルの 2 案（ブルー・ピンク）。設定の「色」で切り替える（palette.js が html に data-palette を付ける）
+   既定はブルー。明るさはパソコン本体のライト / ダークに合わせる */
 :root {
   color-scheme: light dark;
   --fg: #0f1419;
   --sub: #536471;
-  --line: #eff3f4;
-  --card: #f7f9f9;
+  --line: #e7e2e8;
+  --card: #fbf9fb;
   --bg: #ffffff;
   --hover: rgba(15, 20, 25, 0.05);
-  --accent: #1d9bf0;
-  --accent-soft: rgba(29, 155, 240, 0.1);
-  --ok: #00ba7c;
-  --warn: #f4212e;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --ok: #00875a;
+  --warn: #c9182b;
+  --font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  /* ブルー */
+  --accent: #3d8fd6;      /* 印・枠・アイコン */
+  --accent-text: #1a5f9e; /* 文字に使う濃い色 */
+  --accent-soft: #e1f0ff;
+  --pri-bg: #a9d4ff;      /* 主なボタン */
+  --pri-fg: #0b2f52;
+  --tint: #f3f9ff;
+  --dot: rgba(61, 143, 214, 0.18);
+}
+html[data-palette="pink"] {
+  --accent: #e8679b;
+  --accent-text: #b0245e;
+  --accent-soft: #ffe3ee;
+  --pri-bg: #ffb8d2;
+  --pri-fg: #4a0d26;
+  --tint: #fff4f8;
+  --dot: rgba(232, 103, 155, 0.18);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -21,7 +38,20 @@
     --card: #16181c;
     --bg: #000000;
     --hover: rgba(231, 233, 234, 0.07);
-    --accent-soft: rgba(29, 155, 240, 0.16);
+    --ok: #00ba7c;
+    --warn: #f4636e;
+    --accent: #8cc4ff;
+    --accent-text: #a6d2ff;
+    --accent-soft: rgba(140, 196, 255, 0.16);
+    --tint: rgba(140, 196, 255, 0.08);
+    --dot: rgba(140, 196, 255, 0.12);
+  }
+  html[data-palette="pink"] {
+    --accent: #ff8fbd;
+    --accent-text: #ffa8cb;
+    --accent-soft: rgba(255, 143, 189, 0.16);
+    --tint: rgba(255, 143, 189, 0.08);
+    --dot: rgba(255, 143, 189, 0.12);
   }
 }
 * { box-sizing: border-box; }
@@ -36,7 +66,7 @@ h1, h2, h3 { margin: 0; }
 .note { color: var(--sub); font-size: 12px; margin: 6px 0 0; }
 .btn {
   font: 700 14px/1 var(--font);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line);
   border-radius: 999px;
   padding: 9px 16px;
   background: transparent;
@@ -44,10 +74,11 @@ h1, h2, h3 { margin: 0; }
   cursor: pointer;
 }
 .btn:hover { background: var(--hover); }
-.btn.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-.btn.primary:hover { opacity: 0.88; }
-.btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.danger { color: var(--warn); border-color: rgba(244, 33, 46, 0.4); }
+.btn.primary,
+.btn.accent { background: var(--pri-bg); border-color: var(--pri-bg); color: var(--pri-fg); box-shadow: 0 3px 0 var(--accent); margin-bottom: 3px; }
+.btn.primary:hover,
+.btn.accent:hover { filter: brightness(1.04); background: var(--pri-bg); }
+.btn.danger { color: var(--warn); border-color: currentColor; }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn:focus-visible, .link:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -55,7 +86,7 @@ h1, h2, h3 { margin: 0; }
   font: inherit;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   padding: 4px 2px;
 }
@@ -69,8 +100,8 @@ h1, h2, h3 { margin: 0; }
   gap: 2px 10px;
   align-items: start;
   padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
   cursor: pointer;
 }
 .level:hover { background: var(--hover); }
@@ -81,20 +112,47 @@ h1, h2, h3 { margin: 0; }
 .level .tag {
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
   margin-left: 6px;
 }
 
 /* オフ・1〜5 のボタン（デザイン案 A） */
-.seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--hover); }
+.seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 3px; border-radius: 999px; border: 1.5px solid var(--line); }
 .seg-btn {
   font: 700 14px/1 var(--font); color: var(--sub); background: transparent; border: none;
-  border-radius: 9px; padding: 9px 0; cursor: pointer;
+  border-radius: 999px; padding: 9px 0; cursor: pointer;
 }
 .seg-btn:hover { color: var(--fg); }
-.seg-btn.on { background: var(--accent); color: #fff; }
+.seg-btn.on { background: var(--pri-bg); color: var(--pri-fg); }
 .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .seg-scale { display: flex; justify-content: space-between; color: var(--sub); font-size: 11px; margin: 4px 6px 8px; }
 .seg-title { font-weight: 700; }
-.seg-title .tag { font-size: 11px; font-weight: 700; color: var(--accent); margin-left: 6px; }
+.seg-title .tag { font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
 .seg-desc { color: var(--sub); font-size: 12px; margin: 2px 0 0; }
+
+/* 水玉の背景 */
+.dots { background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px; }
+
+/* 色を選ぶ（設定ページ・ポップアップ） */
+.palette { display: flex; gap: 10px; flex-wrap: wrap; }
+.palette-opt {
+  display: flex; align-items: center; gap: 10px; min-height: 44px;
+  font: 700 14px/1 var(--font); color: var(--fg); background: var(--bg);
+  border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 18px 6px 8px; cursor: pointer;
+}
+.palette-opt:hover { background: var(--hover); }
+.palette-opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.palette-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 1.5px solid rgba(0, 0, 0, 0.12); }
+.swatch.blue { background: #a9d4ff; color: #0b2f52; }
+.swatch.pink { background: #ffb8d2; color: #4a0d26; }
+.swatch svg { width: 16px; height: 16px; fill: currentColor; visibility: hidden; }
+[aria-checked="true"] > .swatch svg { visibility: visible; }
+.palette.mini { gap: 4px; }
+.palette.mini .palette-opt { min-height: 0; padding: 2px; border: none; background: none; box-shadow: none; border-radius: 50%; }
+.palette.mini .swatch { width: 22px; height: 22px; }
+.palette.mini [aria-checked="true"] > .swatch { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.palette.mini .swatch svg { width: 13px; height: 13px; }

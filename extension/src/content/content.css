@@ -22,11 +22,9 @@ html {
   --sf-card: #f7f9f9;
   --sf-pop-bg: #ffffff;
   --sf-hover: rgba(15, 20, 25, 0.06);
-  --sf-accent: #1d9bf0;
-  --sf-accent-soft: rgba(29, 155, 240, 0.12);
-  --sf-warn: #f4212e;
+  --sf-warn: #c9182b;
   --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.2), 0 0 3px 1px rgba(101, 119, 134, 0.15);
-  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
 }
 html[data-sf-theme="dim"] {
   --sf-fg: #f7f9f9;
@@ -35,6 +33,7 @@ html[data-sf-theme="dim"] {
   --sf-card: #1e2732;
   --sf-pop-bg: #15202b;
   --sf-hover: rgba(247, 249, 249, 0.08);
+  --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(136, 153, 166, 0.2), 0 0 3px 1px rgba(136, 153, 166, 0.15);
 }
 html[data-sf-theme="dark"] {
@@ -44,7 +43,39 @@ html[data-sf-theme="dark"] {
   --sf-card: #16181c;
   --sf-pop-bg: #000000;
   --sf-hover: rgba(231, 233, 234, 0.08);
+  --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
+}
+
+/* ---------- 色（パステルのブルー / ピンク。設定の「色」で切り替え、data-sf-palette で受け取る） ----------
+   投稿の背景は X のまま。傘の印・ボタン・通知だけ色を付ける */
+html {
+  --sf-accent: #3d8fd6;
+  --sf-accent-text: #1a5f9e;
+  --sf-accent-soft: #e1f0ff;
+  --sf-pri-bg: #a9d4ff;
+  --sf-pri-fg: #0b2f52;
+  --sf-tint: #f3f9ff;
+}
+html[data-sf-palette="pink"] {
+  --sf-accent: #e8679b;
+  --sf-accent-text: #b0245e;
+  --sf-accent-soft: #ffe3ee;
+  --sf-pri-bg: #ffb8d2;
+  --sf-pri-fg: #4a0d26;
+  --sf-tint: #fff4f8;
+}
+html:is([data-sf-theme="dim"], [data-sf-theme="dark"]) {
+  --sf-accent: #8cc4ff;
+  --sf-accent-text: #a6d2ff;
+  --sf-accent-soft: rgba(140, 196, 255, 0.16);
+  --sf-tint: rgba(140, 196, 255, 0.08);
+}
+html[data-sf-palette="pink"]:is([data-sf-theme="dim"], [data-sf-theme="dark"]) {
+  --sf-accent: #ff8fbd;
+  --sf-accent-text: #ffa8cb;
+  --sf-accent-soft: rgba(255, 143, 189, 0.16);
+  --sf-tint: rgba(255, 143, 189, 0.08);
 }
 
 [data-sf-done] {
@@ -64,9 +95,9 @@ html[data-sf-theme="dark"] {
   gap: 12px;
   margin: 10px 16px;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--sf-card);
-  border: 1px solid var(--sf-line);
+  border-radius: 20px;
+  background: var(--sf-tint);
+  border: 1.5px dashed var(--sf-accent);
   cursor: default;
   flex-wrap: wrap;
 }
@@ -131,10 +162,10 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 8px;
   margin: 0 16px 12px 72px;
   padding: 6px 8px 6px 12px;
-  border-radius: 16px;
+  border-radius: 20px;
   flex-wrap: wrap;
-  background: var(--sf-card);
-  border: 1px solid var(--sf-line);
+  background: var(--sf-tint);
+  border: 1.5px solid var(--sf-line);
   cursor: default;
 }
 .sf-mediabar svg,
@@ -160,7 +191,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
 /* ---------- ボタン ---------- */
 .sf-btn {
   font: 700 14px/1 var(--sf-font);
-  border: 1px solid var(--sf-line);
+  border: 1.5px solid var(--sf-line);
   border-radius: 999px;
   padding: 8px 16px;
   min-height: 32px;
@@ -173,12 +204,14 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   background: var(--sf-hover);
 }
 .sf-btn.sf-primary {
-  background: var(--sf-fg);
-  border-color: var(--sf-fg);
-  color: var(--sf-pop-bg);
+  background: var(--sf-pri-bg);
+  border-color: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
+  box-shadow: 0 3px 0 var(--sf-accent);
 }
 .sf-btn.sf-primary:hover {
-  opacity: 0.88;
+  background: var(--sf-pri-bg);
+  filter: brightness(1.04);
 }
 .sf-btn.sf-small {
   font-size: 13px;
@@ -236,9 +269,9 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   font: 15px/1.4 var(--sf-font);
   background: var(--sf-pop-bg);
   color: var(--sf-fg);
-  border-radius: 12px;
+  border-radius: 20px;
   box-shadow: var(--sf-shadow);
-  padding: 4px 0;
+  padding: 6px;
   min-width: 240px;
   overflow: hidden;
 }
@@ -253,7 +286,16 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
 .sf-menu-head {
   font-size: 12px;
   color: var(--sf-sub);
-  padding: 8px 16px 4px;
+  padding: 6px 10px 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sf-menu-head svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--sf-accent);
+  flex: 0 0 auto;
 }
 .sf-menu button,
 .sf-pop button {
@@ -267,6 +309,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   font: 700 15px/1.3 var(--sf-font);
   color: inherit;
   padding: 11px 16px;
+  border-radius: 12px;
   cursor: pointer;
 }
 .sf-menu button.sf-danger {
@@ -292,8 +335,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   padding: 0 14px 0 10px;
   border-radius: 999px;
   border: none;
-  background: var(--sf-accent);
-  color: #fff;
+  background: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
   font: 700 14px/1 var(--sf-font);
   white-space: nowrap;
   cursor: pointer;
@@ -337,11 +380,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   bottom: 32px;
   transform: translateX(-50%);
   z-index: 2147483647;
-  font: 15px/1.45 var(--sf-font);
-  background: var(--sf-accent);
-  color: #fff;
-  padding: 12px 18px;
-  border-radius: 6px;
+  font: 700 15px/1.45 var(--sf-font);
+  background: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
+  padding: 12px 20px;
+  border-radius: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   max-width: min(640px, 92vw);
   display: flex;
@@ -354,11 +397,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   flex: 1 1 auto;
 }
 .sf-toast .sf-btn {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.6);
+  color: var(--sf-pri-fg);
+  border-color: currentColor;
 }
 .sf-toast .sf-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.35);
 }
 @keyframes sf-toast-in {
   from {
@@ -387,7 +430,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 10px;
   max-width: min(640px, 92vw);
   padding: 10px 12px 10px 14px;
-  border-radius: 12px;
+  border-radius: 20px;
   font: 14px/1.45 var(--sf-font);
   color: var(--sf-fg);
   background: var(--sf-pop-bg);
@@ -414,9 +457,9 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 8px 10px;
   margin: 8px 0 4px;
   padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--sf-accent-soft);
-  border: 1px solid var(--sf-accent);
+  border-radius: 20px;
+  background: var(--sf-tint);
+  border: 1.5px dashed var(--sf-accent);
 }
 .sf-compose .sf-msg {
   flex: 1 1 240px;

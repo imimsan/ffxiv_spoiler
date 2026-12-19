@@ -107,5 +107,6 @@
   });
   $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
+  SF.renderPalettePicker($('palette'), { mini: true });
   refresh();
 })();

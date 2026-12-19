@@ -624,11 +624,13 @@ const handlers = {
     return { ok: true };
   },
   getStatus: () => getStatus(),
-  badge: (m, sender) => {
+  badge: async (m, sender) => {
     const tabId = sender && sender.tab && sender.tab.id;
     if (tabId === undefined) return { ok: false };
     const n = m.count | 0;
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#1d9bf0' });
+    // 色の設定に合わせる（白い数字が読める濃さ）
+    const { settings } = await store.get('settings');
+    chrome.action.setBadgeBackgroundColor({ tabId, color: settings && settings.palette === 'pink' ? '#b0245e' : '#1a5f9e' });
     chrome.action.setBadgeText({ tabId, text: n > 0 ? (n > 999 ? '999+' : String(n)) : '' });
     chrome.action.setTitle({ tabId, title: n > 0 ? `${C.APP_NAME}: このページで ${n} 件を隠しています` : C.APP_NAME });
     return { ok: true };
