@@ -254,3 +254,40 @@ test('語一覧: 語は返さず、種類・人数・状態だけ。間違いで
     ['spoiler', 2, 'published'],
   ]);
 });
+
+test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げると届かない語は外れる。種類ごとに変えられる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  await report(e, 1, 'ひとりめの語');
+  await report(e, 1, 'かんれんの語', 'add', 'related');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+
+  // テスト用に 1 人で配る
+  let r = await admin({ addThreshold: 1 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), ['ヒトリメノ語']);
+  assert.deepEqual(decode(list.data.related), ['カンレンノ語']);
+  r = await report(e, 2, 'ふたりめの語');
+  assert.equal(r.data.published, true);
+
+  // 本番用に上げる: 届かなくなった語は外れる
+  r = await admin({ addThreshold: { spoiler: 2, related: 5 } });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.spoiler), []);
+  assert.deepEqual(decode(list.data.related), []);
+  r = await report(e, 3, 'ふたりめの語');
+  assert.equal(r.data.published, true);
+
+  const ent = await call(e, 'GET', '/v1/entries');
+  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2 });
+
+  // 不正な値は受け付けない。null で初期値（2 人）に戻る
+  assert.equal((await admin({ addThreshold: 0 })).status, 400);
+  assert.equal((await admin({ addThreshold: { foo: 1 } })).status, 400);
+  r = await admin({ addThreshold: null });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2 });
+});

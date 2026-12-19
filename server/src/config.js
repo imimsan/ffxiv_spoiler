@@ -45,6 +45,21 @@ export function validateConfig(input) {
       out.selectors = sel;
     }
   }
+  // 全員に配る人数（仕様 2.18）。数 1 つなら全種類に同じ値、種類ごとなら { spoiler, related, author }
+  if ('addThreshold' in input) {
+    const a = input.addThreshold;
+    if (int(a, 1, 100) !== undefined) out.addThreshold = a;
+    else if (a && typeof a === 'object' && !Array.isArray(a)) {
+      const t = {};
+      for (const [k, v] of Object.entries(a)) {
+        if (!['spoiler', 'related', 'author'].includes(k) || int(v, 1, 100) === undefined) errors.push('addThreshold.' + k);
+        else t[k] = v;
+      }
+      if (!Object.keys(t).length) errors.push('addThreshold');
+      out.addThreshold = t;
+    } else errors.push('addThreshold');
+  }
+  take('removeThreshold', int(input.removeThreshold, 1, 1000));
   take('endDate', str(input.endDate, 40) && !Number.isNaN(Date.parse(input.endDate)) ? input.endDate : undefined);
   take('disabled', typeof input.disabled === 'boolean' ? input.disabled : undefined);
   take('disabledMessage', typeof input.disabledMessage === 'string' && input.disabledMessage.length <= 200 ? input.disabledMessage : undefined);

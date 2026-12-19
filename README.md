@@ -55,7 +55,7 @@ npm run deploy
 
 デプロイした URL を `extension/src/shared/config.js` の `API_BASE` に入れます。
 
-- しきい値（登録 2 人・削除 5 人・1 日 50 件）は `wrangler.toml` の `[vars]` で変えられます。拡張機能の更新は不要です。
+- しきい値（登録 2 人・削除 5 人・1 日 50 件）の初期値は `wrangler.toml` の `[vars]` です。登録・削除の人数は、下の遠隔設定で公開し直さずに変えられます（こちらが優先）。
 - 開発者による追加・取り消し（即時反映）:
   ```sh
   curl -X POST "$API/v1/admin/entries" -H "Authorization: Bearer $ADMIN_TOKEN" \
@@ -71,7 +71,19 @@ npm run deploy
     -H 'Content-Type: application/json' \
     -d '{"config":{"checkSeconds":120,"disabled":true,"disabledMessage":"調整中です"}}'
   ```
-  項目: `checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
+  配布に必要な人数（仕様 2.18）も同じ窓口で変えられます。下げるとすぐ配られ、上げると届かなくなった語は配布リストから外れます。
+  ```sh
+  # テスト: 1 人で配る
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":1}}'
+  # 本運用: 種類ごとに（確定語 5 人・関連語 10 人・FF14 勢 5 人）。「間違い」で外す人数も変えられる
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":{"spoiler":5,"related":10,"author":5},"removeThreshold":5}}'
+  # 初期値（2 人）に戻す
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"config":{"addThreshold":null}}'
+  ```
+  項目: `addThreshold`（1〜100、または種類ごと）、`removeThreshold`（1〜1000）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
 
 ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
 

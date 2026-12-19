@@ -27,16 +27,34 @@ const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
-export function thresholds(env) {
+// しきい値（仕様 2.10 / 2.18）。遠隔設定 > wrangler.toml の [vars] > 初期値（登録 2 人・削除 5 人）の順に使う。
+// 登録のしきい値は種類ごと（確定語・関連語・FF14 勢）に持つ
+export function thresholds(env, conf = {}) {
   const int = (v, d) => {
     const n = parseInt(v, 10);
     return Number.isFinite(n) && n > 0 ? n : d;
   };
+  const base = int(env.ADD_THRESHOLD, 2);
+  const add = { spoiler: base, related: base, author: base };
+  const a = conf && conf.addThreshold;
+  if (Number.isInteger(a)) for (const k of Object.keys(add)) add[k] = a;
+  else if (a && typeof a === 'object') for (const k of Object.keys(add)) if (Number.isInteger(a[k])) add[k] = a[k];
   return {
-    add: int(env.ADD_THRESHOLD, 2),
-    remove: int(env.REMOVE_THRESHOLD, 5),
+    add,
+    remove: Number.isInteger(conf && conf.removeThreshold) ? conf.removeThreshold : int(env.REMOVE_THRESHOLD, 5),
     dailyLimit: int(env.DAILY_LIMIT, 50),
   };
+}
+
+async function loadThresholds(env) {
+  const conf = await currentConfig(env);
+  let body = {};
+  try {
+    body = JSON.parse(conf.body || '{}');
+  } catch {
+    body = {};
+  }
+  return thresholds(env, body);
 }
 
 function json(data, status = 200, headers = {}) {
@@ -81,11 +99,12 @@ export function normalizeValue(kind, raw, { dev = false } = {}) {
   return v;
 }
 
-function isPublished(row, t) {
+function isPublished(row, t, kind) {
   if (!row) return false;
   if (row.dev_removed) return false;
   if (row.dev) return true;
-  return row.adds >= t.add && row.wrongs < t.remove;
+  const need = t.add[kind || row.kind] ?? t.add.spoiler;
+  return row.adds >= need && row.wrongs < t.remove;
 }
 
 async function readBody(request) {
@@ -105,13 +124,14 @@ function authorized(request, env) {
 // ---- 配布リスト ----
 
 export async function rebuildSnapshot(env, origin) {
-  const t = thresholds(env);
+  const t = await loadThresholds(env);
   const { results } = await env.DB.prepare(
     `SELECT kind, value FROM entries
-      WHERE dev_removed = 0 AND (dev = 1 OR (adds >= ?1 AND wrongs < ?2))
+      WHERE dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND (
+        (kind = 'spoiler' AND adds >= ?2) OR (kind = 'related' AND adds >= ?3) OR (kind = 'author' AND adds >= ?4))))
       ORDER BY kind, value`
   )
-    .bind(t.add, t.remove)
+    .bind(t.remove, t.add.spoiler, t.add.related, t.add.author)
     .all();
   const lists = { spoiler: [], related: [], author: [] };
   for (const r of results) lists[r.kind]?.push(r.value);
@@ -175,7 +195,7 @@ async function cached(request, ctx, key, seconds, build) {
 
 async function currentSnapshot(env, origin) {
   let snap = await env.DB.prepare('SELECT version, body, thresholds FROM snapshot WHERE id = 1').first();
-  if (!snap || snap.thresholds !== JSON.stringify(thresholds(env))) snap = await rebuildSnapshot(env, origin);
+  if (!snap || snap.thresholds !== JSON.stringify(await loadThresholds(env))) snap = await rebuildSnapshot(env, origin);
   return snap;
 }
 
@@ -226,7 +246,12 @@ async function postAdminConfig(request, env) {
     .bind(version, JSON.stringify(next))
     .run();
   await purge(request.url, '/v1/version');
-  return json({ ok: true, version, config: next });
+  // しきい値が変わったら、配布リストをすぐ作り直す（下げた分はすぐ配り、上げて届かなくなった語は外す。仕様 2.18）
+  if (JSON.stringify(thresholds(env, cur)) !== JSON.stringify(thresholds(env, next))) {
+    await rebuildSnapshot(env, request.url);
+    await purge(request.url, '/v1/entries');
+  }
+  return json({ ok: true, version, config: next, thresholds: thresholds(env, next) });
 }
 
 async function getList(request, env, ctx) {
@@ -244,7 +269,7 @@ const ENTRIES_LIMIT = 3000;
 
 async function getEntries(request, env, ctx) {
   return cached(request, ctx, cacheKey(request.url, '/v1/entries'), ENTRIES_CACHE_SECONDS, async () => {
-    const t = thresholds(env);
+    const t = await loadThresholds(env);
     const { results } = await env.DB.prepare(
       `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed FROM entries
        WHERE kind IN ('spoiler', 'related') AND dev_removed = 0 AND (adds > 0 OR dev = 1)
@@ -262,7 +287,8 @@ async function getEntries(request, env, ctx) {
       else counts.pending += 1;
       entries.push({ id: r.id, kind: r.kind, reporters: r.adds, status: published ? 'published' : 'pending', dev: !!r.dev });
     }
-    return { body: JSON.stringify({ ok: true, addThreshold: t.add, counts, entries }) };
+    // addThreshold は確定語のしきい値（古い登録サイト向け）。種類ごとの値は addThresholds
+    return { body: JSON.stringify({ ok: true, addThreshold: t.add.spoiler, addThresholds: t.add, counts, entries }) };
   });
 }
 
@@ -278,7 +304,7 @@ async function postReport(request, env) {
   const value = normalizeValue(kind, body.value);
   if (!value) return json({ ok: false, error: 'bad_value' }, 400);
 
-  const t = thresholds(env);
+  const t = await loadThresholds(env);
   const reporter = await reporterKey(uid, env);
   const db = env.DB;
 
@@ -342,8 +368,8 @@ async function postReport(request, env) {
     .prepare('SELECT adds, wrongs, dev, dev_removed FROM entries WHERE kind = ?1 AND value = ?2')
     .bind(kind, value)
     .first();
-  const published = isPublished(after, t);
-  if (published !== isPublished(before, t)) await rebuildSnapshot(env, request.url);
+  const published = isPublished(after, t, kind);
+  if (published !== isPublished(before, t, kind)) await rebuildSnapshot(env, request.url);
 
   // 返すのは件数だけ（語の一覧は返さない。仕様 2.5）
   return json({ ok: true, reporters: after ? after.adds : 0, published });
@@ -401,7 +427,7 @@ async function postAdminEntries(request, env) {
 
 async function getAdminSummary(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
-  const t = thresholds(env);
+  const t = await loadThresholds(env);
   const { results: entries } = await env.DB.prepare(
     'SELECT kind, value, adds, wrongs, dev, dev_removed FROM entries ORDER BY adds DESC LIMIT 1000'
   ).all();

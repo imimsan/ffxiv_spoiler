@@ -584,18 +584,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // 外部登録サイトから（仕様 2.4 の 2）。許可したサイトからだけ受け付ける
 const externalHandlers = {
-  ping: () => ({ ok: true, name: C.APP_NAME, version: chrome.runtime.getManifest().version }),
+  // つながっていることと、いまの守りの強さ（サイトの上の帯に出す）
+  ping: async () => {
+    const { settings, remoteConfig } = await store.get(['settings', 'remoteConfig']);
+    const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+    const stop = SF.stopState(config);
+    return {
+      ok: true,
+      name: C.APP_NAME,
+      version: chrome.runtime.getManifest().version,
+      level: stop ? 0 : SF.effectiveLevel(settings, config),
+      stopped: !!stop,
+    };
+  },
   addWords: async (m) => {
     const words = Array.isArray(m.words) ? m.words.slice(0, 100) : [];
     const results = [];
     for (const w of words) results.push(await addWord(w, m.kind === 'related' ? 'related' : 'spoiler'));
     return { ok: true, results };
   },
-  // 自分が登録した語の一覧（本人が入力したものだけ。共有リストは返さない）
-  listMyWords: async () => {
-    const { myWords } = await store.get('myWords');
-    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, label: w.raw || w.v, kind: w.kind, t: w.t })) };
-  },
+  // 自分が登録した語の一覧（本人が入力したものだけ。共有リストは返さない）。状態は配布中か確認待ちだけ
+  listMyWords: () => handlers.listMyWords(),
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
 };
 

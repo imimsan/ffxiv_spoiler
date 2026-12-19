@@ -30,14 +30,21 @@ function forwardTo(base) {
 function serveSite(extId) {
   const fs = require('node:fs');
   const dir = path.join(__dirname, '../../site');
-  const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
+  const types = {
+    html: 'text/html; charset=utf-8',
+    js: 'text/javascript; charset=utf-8',
+    css: 'text/css; charset=utf-8',
+    svg: 'image/svg+xml',
+    woff2: 'font/woff2',
+    txt: 'text/plain; charset=utf-8',
+  };
   return (route) => {
-    let p = new URL(route.request().url()).pathname.replace(/^\/+/, '') || 'index.html';
-    const file = path.join(dir, path.basename(p));
-    if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
-    let body = fs.readFileSync(file, 'utf8');
-    if (p === 'config.js') body = body.replace('REPLACE_WITH_EXTENSION_ID', extId);
-    route.fulfill({ contentType: types[p.split('.').pop()] || 'text/plain', body });
+    const p = decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/+/, '') || 'index.html';
+    const file = path.join(dir, path.normalize(p));
+    if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    let body = fs.readFileSync(file);
+    if (p === 'config.js') body = body.toString('utf8').replace('REPLACE_WITH_EXTENSION_ID', extId);
+    route.fulfill({ contentType: types[p.split('.').pop()] || 'application/octet-stream', body });
   };
 }
 
@@ -80,4 +87,4 @@ async function launch({ api } = {}) {
   };
 }
 
-module.exports = { launch };
+module.exports = { launch, serveSite, forwardTo };

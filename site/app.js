@@ -1,9 +1,11 @@
-// 外部登録サイト（仕様 2.4 の 2）。語は拡張機能に渡し、拡張機能が匿名 ID をつけてサーバーに送る。
+// 外部登録サイト（仕様 2.4 の 2・2.16・2.17）。語は拡張機能に渡し、拡張機能が匿名 ID をつけてサーバーに送る。
 (function () {
   const cfg = window.SF_SITE_CONFIG;
   const brand = window.SF_BRAND || {};
   document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
-  document.title = `ネタバレ語の登録 | ${brand.name}`;
+  document.querySelectorAll('[data-brand-en]').forEach((e) => (e.textContent = brand.nameEn || ''));
+  document.querySelectorAll('[data-store]').forEach((e) => (e.href = cfg.STORE_URL));
+  document.title = `X のネタバレから、あなたを守る傘。 | ${brand.name}`;
   const $ = (id) => document.getElementById(id);
   const ERRORS = {
     too_short: '3 文字以上にしてください',
@@ -11,7 +13,43 @@
     rate_limited: '今日の送信上限のため、この端末だけに登録しました',
     offline: 'サーバーにはあとで送ります',
   };
+  const NS = 'http://www.w3.org/2000/svg';
 
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function umbrellaIcon() {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'ic');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', '#umbrella');
+    svg.appendChild(use);
+    return svg;
+  }
+  function kindTag(kind) {
+    return el('span', 'tag' + (kind === 'related' ? ' related' : ''), kind === 'related' ? '関連語' : '確定語');
+  }
+  function stateLabel(published, text) {
+    return el('span', 'state' + (published ? '' : ' wait'), text || (published ? '全員に配布中' : '確認待ち'));
+  }
+
+  // ---- スマホのメニュー ----
+  $('menu-btn').addEventListener('click', () => {
+    const open = $('nav').classList.toggle('open');
+    $('menu-btn').setAttribute('aria-expanded', String(open));
+  });
+  $('nav').addEventListener('click', (e) => {
+    if (e.target.closest('a')) {
+      $('nav').classList.remove('open');
+      $('menu-btn').setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // ---- 拡張機能とのやりとり ----
   function call(msg) {
     return new Promise((resolve) => {
       if (!window.chrome || !chrome.runtime || !chrome.runtime.sendMessage) return resolve(null);
@@ -31,12 +69,14 @@
   }
 
   async function init() {
-    $('store-link').href = cfg.STORE_URL;
     const pong = await call({ type: 'ping' });
-    if (!pong || !pong.ok) {
-      show('need-extension', true);
-      return;
-    }
+    if (!pong || !pong.ok) return; // つながっていない: 「拡張機能を入れる」のまま
+    // つながっているとき: 上に帯を出し、登録はクリアの確認から
+    show('connected', true);
+    $('band-level').textContent = pong.stopped ? '停止中' : `守りの強さ: ${pong.level ? `レベル ${pong.level}` : 'オフ（傘をとじています）'}`;
+    document.querySelectorAll('.install-only').forEach((e) => e.classList.add('hidden'));
+    document.querySelectorAll('.connected-only').forEach((e) => e.classList.remove('hidden'));
+    show('need-extension', false);
     show('confirm', true);
   }
 
@@ -47,6 +87,7 @@
     show('confirm', false);
     show('form', true);
     loadMine();
+    $('words').focus();
   });
 
   $('submit').addEventListener('click', async () => {
@@ -62,34 +103,29 @@
     const ul = $('results');
     ul.textContent = '';
     if (!res || !res.ok) {
-      const li = document.createElement('li');
-      li.className = 'ng';
-      li.textContent = '拡張機能に渡せませんでした。ページを再読み込みしてください。';
-      ul.appendChild(li);
+      ul.appendChild(el('li', 'ng', '拡張機能に渡せませんでした。ページを再読み込みしてください。'));
       return;
     }
     const failed = [];
     res.results.forEach((r, i) => {
-      const li = document.createElement('li');
-      const w = document.createElement('span');
-      w.textContent = words[i];
-      const s = document.createElement('span');
+      let text;
       if (r.ok) {
-        s.className = 'ok';
-        s.textContent =
+        text =
           typeof r.reporters === 'number'
-            ? `登録しました（報告 ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`
-            : '登録しました' + (r.error ? `（${ERRORS[r.error] || r.error}）` : '');
+            ? `「${words[i]}」を登録しました（報告 ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`
+            : `「${words[i]}」を登録しました` + (r.error ? `（${ERRORS[r.error] || r.error}）` : '');
       } else {
-        s.className = 'ng';
-        s.textContent = ERRORS[r.error] || '登録できませんでした';
+        text = `「${words[i]}」: ${ERRORS[r.error] || '登録できませんでした'}`;
         failed.push(words[i]);
       }
-      li.append(w, s);
+      const li = el('li', r.ok ? '' : 'ng');
+      if (r.ok) li.appendChild(umbrellaIcon());
+      li.appendChild(el('span', null, text));
       ul.appendChild(li);
     });
     $('words').value = failed.join('\n');
     loadMine();
+    loadList();
   });
 
   async function loadMine() {
@@ -98,75 +134,99 @@
     ul.textContent = '';
     const list = (res && res.words) || [];
     if (!list.length) {
-      const li = document.createElement('li');
-      li.className = 'small';
-      li.textContent = 'まだありません';
-      ul.appendChild(li);
+      ul.appendChild(el('li', 'empty', 'まだありません'));
       return;
     }
     for (const w of list.sort((a, b) => b.t - a.t)) {
-      const li = document.createElement('li');
-      const label = document.createElement('span');
-      label.textContent = `${w.label || w.value}（${w.kind === 'related' ? '関連語' : '確定語'}）`;
-      const btn = document.createElement('button');
-      btn.className = 'secondary';
+      const li = el('li');
+      const btn = el('button', 'btn mini', '取り消す');
       btn.type = 'button';
-      btn.textContent = '取り消す';
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         await call({ type: 'removeMyWord', value: w.value, kind: w.kind });
         loadMine();
       });
-      li.append(label, btn);
+      li.append(el('b', null, w.label || w.value), kindTag(w.kind), stateLabel(!!w.published), btn);
       ul.appendChild(li);
     }
   }
 
   // ---- みんなが登録した語の一覧（語は返ってこない。件数と状態だけ） ----
   const MASK = '●●●●●●';
-  const PAGE = 100;
+  const PAGE = 30;
   let entries = [];
   let addThreshold = 2;
+  let addThresholds = {};
   let kindFilter = '';
   let shown = PAGE;
 
-  function td(text, cls) {
-    const e = document.createElement('td');
-    if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
-    return e;
+  function masked() {
+    const m = el('span', 'mask', MASK);
+    m.setAttribute('aria-label', '伏せた語');
+    return m;
+  }
+  function stateOf(e) {
+    return e.status === 'published'
+      ? stateLabel(true)
+      : stateLabel(false, `確認待ち（あと ${Math.max(1, (addThresholds[e.kind] || addThreshold) - e.reporters)} 人）`);
+  }
+  function countText(e) {
+    return e.dev && !e.reporters ? '運営' : String(e.reporters);
+  }
+  function message(text) {
+    $('rows').textContent = '';
+    const tr = el('tr');
+    const td = el('td', 'sub', text);
+    td.colSpan = 4;
+    tr.appendChild(td);
+    $('rows').appendChild(tr);
+    $('cards').textContent = '';
+    $('cards').appendChild(el('li', 'sub', text));
   }
 
   function drawRows() {
-    const tbody = $('rows');
-    tbody.textContent = '';
     let list = entries.filter((e) => !kindFilter || e.kind === kindFilter);
     list = list.slice().sort((a, b) => ($('sort').value === 'new' ? b.id - a.id : b.reporters - a.reporters || b.id - a.id));
     if (!list.length) {
-      const tr = document.createElement('tr');
-      tr.appendChild(td('まだありません', 'small'));
-      tr.firstChild.colSpan = 4;
-      tbody.appendChild(tr);
+      message('まだありません');
+      $('more').classList.add('hidden');
+      return;
     }
+    const max = Math.max(1, ...list.map((e) => e.reporters));
+    const tbody = $('rows');
+    const cards = $('cards');
+    tbody.textContent = '';
+    cards.textContent = '';
     for (const e of list.slice(0, shown)) {
-      const tr = document.createElement('tr');
-      const kind = td();
-      const k = document.createElement('span');
-      k.className = 'kind' + (e.kind === 'related' ? ' related' : '');
-      k.textContent = e.kind === 'related' ? '関連語' : '確定語';
-      kind.appendChild(k);
-      const st = td();
-      const s = document.createElement('span');
-      if (e.status === 'published') {
-        s.className = 'st-ok';
-        s.textContent = '全員に配布中';
-      } else {
-        s.className = 'st-wait';
-        s.textContent = `確認待ち（あと ${Math.max(1, addThreshold - e.reporters)} 人）`;
-      }
-      st.appendChild(s);
-      tr.append(td(MASK, 'mask'), kind, td(e.dev && !e.reporters ? '運営' : String(e.reporters), 'num'), st);
+      // PC: 表（報告数は水色の棒）
+      const tr = el('tr');
+      const word = el('td');
+      word.appendChild(masked());
+      const kind = el('td');
+      kind.appendChild(kindTag(e.kind));
+      const count = el('td');
+      const c = el('span', 'count');
+      const bar = el('span', 'bar');
+      const fill = el('span');
+      fill.style.width = `${Math.round((e.reporters / max) * 100)}%`;
+      bar.appendChild(fill);
+      c.append(el('b', null, countText(e)), bar);
+      count.appendChild(c);
+      const st = el('td');
+      st.appendChild(stateOf(e));
+      tr.append(word, kind, count, st);
       tbody.appendChild(tr);
+
+      // スマホ: 1 語 1 枚
+      const li = el('li');
+      const main = el('span', 'wc-main');
+      const meta = el('span', 'wc-meta');
+      meta.append(kindTag(e.kind), stateOf(e));
+      main.append(masked(), meta);
+      const n = el('span', 'wc-count');
+      n.append(el('b', null, countText(e)), el('span', null, e.dev && !e.reporters ? '初期リスト' : '件の報告'));
+      li.append(main, n);
+      cards.appendChild(li);
     }
     $('more').classList.toggle('hidden', list.length <= shown);
   }
@@ -178,18 +238,20 @@
       if (!data.ok) throw new Error('bad');
       entries = data.entries || [];
       addThreshold = data.addThreshold || 2;
+      addThresholds = data.addThresholds || {};
       const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
       $('n-spoiler').textContent = fmt(data.counts.spoiler);
       $('n-related').textContent = fmt(data.counts.related);
       $('n-pending').textContent = fmt(data.counts.pending);
-      $('pending-label').textContent = `確認待ち（${addThreshold} 人目の登録で配布）`;
+      const label = $('pending-label');
+      label.textContent = '確認待ち';
+      const ns = addThresholds.spoiler || addThreshold;
+      document.querySelectorAll('[data-threshold]').forEach((x) => (x.textContent = String(ns)));
+      const nr = addThresholds.related || addThreshold;
+      label.appendChild(el('span', 'long', ns === nr ? `（${ns} 人目の登録で配布）` : `（確定語 ${ns} 人・関連語 ${nr} 人で配布）`));
       drawRows();
     } catch (e) {
-      $('rows').textContent = '';
-      const tr = document.createElement('tr');
-      tr.appendChild(td('一覧を読み込めませんでした。しばらくしてから再読み込みしてください。', 'small'));
-      tr.firstChild.colSpan = 4;
-      $('rows').appendChild(tr);
+      message('一覧を読み込めませんでした。しばらくしてから再読み込みしてください。');
     }
   }
 
@@ -198,7 +260,7 @@
       kindFilter = t.dataset.kind;
       shown = PAGE;
       document.querySelectorAll('.tab').forEach((x) => {
-        x.classList.toggle('on', x === t);
+        x.classList.toggle('pri', x === t);
         x.setAttribute('aria-selected', String(x === t));
       });
       drawRows();
@@ -211,11 +273,6 @@
   $('more').addEventListener('click', () => {
     shown += PAGE;
     drawRows();
-  });
-  $('to-form').addEventListener('click', (e) => {
-    e.preventDefault();
-    const target = ['form', 'confirm', 'need-extension'].map($).find((x) => !x.classList.contains('hidden'));
-    (target || document.body).scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   init();
