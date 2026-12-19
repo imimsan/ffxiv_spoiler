@@ -82,10 +82,10 @@ async function run(withExtension, full) {
       const sw = await (await b.waitForTarget((t) => t.type() === 'service_worker', { timeout: 20000 })).worker();
       await sleep(1000);
       const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
-      await sw.evaluate(async (myWords, shared, real) => {
+      await sw.evaluate(async (myWords, shared, real, lv) => {
         const { settings } = await chrome.storage.local.get('settings');
         await chrome.storage.local.set({
-          settings: Object.assign({}, settings, { level: +(process.env.PERF_LEVEL || 3), levelChosen: true, palette: 'pink' }),
+          settings: Object.assign({}, settings, { level: lv, levelChosen: true, palette: 'pink' }),
           myWords,
           introSeen: Date.now(),
           // 配られたリストも本番に近い大きさにしておく（語 2,000 件ずつ・FF14 勢 1,000 人）。
@@ -93,7 +93,7 @@ async function run(withExtension, full) {
           shared: real ? real.shared : shared,
           ...(real && real.remoteConfig ? { remoteConfig: real.remoteConfig } : {}),
         });
-      }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))), sharedList(), REAL);
+      }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))), sharedList(), REAL, +(process.env.PERF_LEVEL || 3));
       for (const t of b.targets()) if (t.type() === 'page' && t.url().includes('welcome')) await (await t.page()).close();
     }
     const p = await b.newPage();
