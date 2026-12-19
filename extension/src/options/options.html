@@ -8,21 +8,26 @@
   <script src="../ui/palette.js"></script>
 </head>
 <body>
+  <!-- 新しいデザイン（仕様 2.23）: 左にメニュー、右に 1 項目ずつのカード。狭い画面ではメニューを上に横並び -->
+  <div class="settings">
+    <aside class="side">
+      <div class="brand">
+        <img src="../../icons/icon48.png" alt="" width="32" height="32" />
+        <div><b id="brand-name"></b><span>設定</span></div>
+      </div>
+      <nav class="toc" aria-label="設定の項目">
+        <a href="#sec-level">守りの強さ</a>
+        <a href="#sec-authors">FF14 勢</a>
+        <a href="#sec-words">自分の語</a>
+        <a href="#sec-extra">便利機能</a>
+        <a href="#sec-look">色</a>
+        <a href="#sec-later">クリアしたら読む</a>
+        <a href="#sec-data">データ</a>
+      </nav>
+      <p class="side-links small"><a id="guide" href="#">使い方ガイド</a><a id="privacy" href="#">プライバシーポリシー</a></p>
+    </aside>
   <main class="page">
-    <header class="hero">
-      <img src="../../icons/icon48.png" alt="" width="40" height="40" />
-      <div><h1 id="title">設定</h1></div>
-    </header>
-
-    <nav class="toc" aria-label="この設定ページの見出し">
-      <a href="#sec-level">レベル</a>
-      <a href="#sec-authors">FF14 勢</a>
-      <a href="#sec-words">自分の語</a>
-      <a href="#sec-extra">便利機能</a>
-      <a href="#sec-look">色</a>
-      <a href="#sec-later">あとで読む</a>
-      <a href="#sec-data">データ</a>
-    </nav>
+    <h1 id="title" class="page-title">設定</h1>
 
     <section class="card" id="sec-level">
       <h2>守りの強さ</h2>
@@ -68,10 +73,10 @@
     <section class="card" id="sec-extra">
       <h2>便利機能</h2>
       <ul class="list feature-list">
-        <li><label class="check"><input type="checkbox" data-feature="following" /> <span><b>ホームを「フォロー中」で開く</b><span class="sub">知らない人の投稿が多い「おすすめ」から、ネタバレが流れてくるのを減らします。</span></span></label></li>
-        <li><label class="check"><input type="checkbox" data-feature="recommend" /> <span><b>「おすすめユーザー」などの枠を隠す</b><span class="sub">判定の届かない枠に、FF14 の名前が出るのを防ぎます。</span></span></label></li>
-        <li><label class="check"><input type="checkbox" data-feature="compose" /> <span><b>投稿する前にネタバレを知らせる</b><span class="sub">書いている投稿にネタバレ語が入っていたら、「#ネタバレ注意」を付けるか聞きます。送るのを止めたり、勝手に書き換えたりはしません。</span></span></label></li>
-        <li><label class="check"><input type="checkbox" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこの端末に控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="following" /> <span><b>ホームを「フォロー中」で開く</b><span class="sub">知らない人の投稿が多い「おすすめ」から、ネタバレが流れてくるのを減らします。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="recommend" /> <span><b>「おすすめユーザー」などの枠を隠す</b><span class="sub">判定の届かない枠に、FF14 の名前が出るのを防ぎます。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="compose" /> <span><b>投稿する前にネタバレを知らせる</b><span class="sub">書いている投稿にネタバレ語が入っていたら、「#ネタバレ注意」を付けるか聞きます。送るのを止めたり、勝手に書き換えたりはしません。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこの端末に控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
       </ul>
       <p class="note">「#ネタバレ注意」「#ネタバレあり」などのタグが付いた投稿は、レベル 1 から隠します。</p>
     </section>
@@ -98,17 +103,18 @@
       <details class="metrics">
         <summary>計測（この端末のみ）</summary>
         <table class="kv" id="metrics"></table>
-        <label class="check"><input type="checkbox" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
+        <label class="check"><input type="checkbox" role="switch" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
         <div class="btns"><button id="reset-metrics" type="button" class="btn mini">計測をリセット</button></div>
       </details>
-      <div class="btns">
-        <button id="reset-all" type="button" class="btn danger">この端末のデータをすべて消す</button>
+      <div class="danger-zone">
+        <div class="grow"><b>この端末のデータをすべて消す</b>
+          <p class="note">設定（守りの強さ）は残ります。サーバーに送った登録は、一定期間後にサーバーごと削除されます。</p></div>
+        <button id="reset-all" type="button" class="btn danger">すべて消す</button>
       </div>
-      <p class="note">設定（フィルターレベル）は残ります。サーバーに送った登録は、一定期間後にサーバーごと削除されます。</p>
     </section>
 
-    <p class="center small"><a id="guide" href="#">使い方ガイド</a>　<a id="privacy" href="#">プライバシーポリシー</a></p>
   </main>
+  </div>
   <script src="../shared/normalize.js"></script>
   <script src="../shared/obfuscate.js"></script>
   <script src="../shared/brand.js"></script>

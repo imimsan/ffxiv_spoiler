@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const send = (msg) => chrome.runtime.sendMessage(msg);
   document.title = `設定 | ${SF.CONFIG.APP_NAME}`;
-  $('title').textContent = `設定 | ${SF.CONFIG.APP_NAME}`;
+  $('brand-name').textContent = SF.CONFIG.APP_NAME;
   $('privacy').href = new URL('privacy.html', SF.CONFIG.SITE_URL).toString();
   $('guide').href = new URL('guide.html', SF.CONFIG.SITE_URL).toString();
 
@@ -293,6 +293,22 @@
   });
 
   SF.renderPalettePicker($('palette'));
+
+  // 左のメニュー: いま見ている項目に印を付ける（仕様 2.23）
+  const links = [...document.querySelectorAll('.toc a')];
+  const mark = (id) => links.forEach((a) => (a.getAttribute('href') === `#${id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const seen = new Map();
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+      const first = links.map((a) => a.getAttribute('href').slice(1)).find((id) => seen.get(id));
+      if (first) mark(first);
+    },
+    { rootMargin: '-10% 0px -55% 0px' }
+  );
+  document.querySelectorAll('main .card[id]').forEach((c) => io.observe(c));
+  mark((location.hash || '#sec-level').slice(1));
+
   // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
   Promise.all([drawFeatures(), drawLater(), drawData()]).then(() => performance.mark('sf-ready'));
 })();

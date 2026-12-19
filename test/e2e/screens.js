@@ -61,8 +61,8 @@ async function main() {
   await pop.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
   await pop.waitForTimeout(500);
   await render('2-levels.png', frame({
-    title: '守りの強さは 5 段階から選べる',
-    sub: 'クリアしたらワンクリックでオフ。進み具合に合わせて調整できます。',
+    title: '傘を押すだけでオン・オフ',
+    sub: '強さはゆるめ・ふつう・がっちりの 3 つから。細かく 5 段階にもできます。',
     img: await shot(pop, { fullPage: true }),
     imgWidth: 340,
   }));

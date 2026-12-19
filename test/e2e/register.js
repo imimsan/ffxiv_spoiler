@@ -57,7 +57,7 @@ const visibleState = (p) =>
     await p.setViewportSize({ width: 1280, height: 900 });
     await p.goto(`${SITE}/register.html`);
     await p.waitForSelector('#st-blocked:not(.hidden)');
-    assert.match(await p.textContent('#st-blocked'), /語を追加する/);
+    assert.match(await p.textContent('#st-blocked'), /ネタバレ語を登録する/);
     await snap(p, 'register-blocked.png');
 
     // ポップアップの「登録ページ」が開くリンク（タブは開かず、開こうとした URL だけを見る）
