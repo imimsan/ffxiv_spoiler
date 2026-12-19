@@ -14,8 +14,53 @@ html.sf-hide-trends [data-testid="trend"] {
   display: none !important;
 }
 
-/* ---------- 色（X のテーマに合わせる: ライト / ダークブルー / ブラック） ---------- */
+/* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、content.js が data-sf-palette を付ける） ----------
+   投稿の背景は X のまま。傘の印・案内・帯・ボタン・通知だけ色を付ける。
+   パステルの 2 つは X が暗いテーマでもいつも淡い色で、背景と文字の色を自分で持つ（X の白い文字を受け継がない）。
+   ライト・ダークはパステルでない元の見た目で、X のテーマ（ライト / ダークブルー / ブラック）に合わせる */
+
+/* パステルブルー（既定。背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
 html {
+  --sf-font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-fg: #1b3a5c;
+  --sf-sub: #4a6580;
+  --sf-line: #c9dff0;
+  --sf-card: #eaf6ff;
+  --sf-pop-bg: #ffffff;
+  --sf-hover: rgba(27, 58, 92, 0.07);
+  --sf-warn: #c9182b;
+  --sf-shadow: 0 6px 24px rgba(27, 58, 92, 0.22), 0 0 2px rgba(27, 58, 92, 0.2);
+  --sf-accent: #3d8fd6;
+  --sf-accent-text: #1b3a5c;
+  --sf-accent-soft: #d6ecfa;
+  --sf-pri-bg: #9ad4f5;
+  --sf-pri-fg: #1b3a5c;
+  --sf-tint: #d6ecfa; /* X 上の帯・隠した投稿の案内 */
+  --sf-btn-bg: #ffffff;
+  --sf-pri-shadow: 0 3px 0 var(--sf-accent);
+  --sf-mark: var(--sf-accent); /* 投稿の左下の傘の印 */
+  /* 選択時のアイコンと通知の色 */
+  --sf-chip-bg: var(--sf-pri-bg);
+  --sf-chip-fg: var(--sf-pri-fg);
+}
+/* パステルピンク（背景 #FFF0F5・パネル #FFFFFF・ボタン #F7B6CC・文字 #5A2A3C・帯 #FBDDE7） */
+html[data-sf-palette="pink"] {
+  --sf-fg: #5a2a3c;
+  --sf-sub: #7a5262;
+  --sf-line: #f0cfdb;
+  --sf-card: #fff0f5;
+  --sf-hover: rgba(90, 42, 60, 0.07);
+  --sf-shadow: 0 6px 24px rgba(90, 42, 60, 0.22), 0 0 2px rgba(90, 42, 60, 0.2);
+  --sf-accent: #e8679b;
+  --sf-accent-text: #5a2a3c;
+  --sf-accent-soft: #fbdde7;
+  --sf-pri-bg: #f7b6cc;
+  --sf-pri-fg: #5a2a3c;
+  --sf-tint: #fbdde7;
+}
+/* ライト・ダーク: 元の見た目（X の青）。明るさは X のテーマに合わせる */
+html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
+  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
   --sf-fg: #0f1419;
   --sf-sub: #536471;
   --sf-line: #eff3f4;
@@ -24,9 +69,19 @@ html {
   --sf-hover: rgba(15, 20, 25, 0.06);
   --sf-warn: #c9182b;
   --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.2), 0 0 3px 1px rgba(101, 119, 134, 0.15);
-  --sf-font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-accent: #1d9bf0;
+  --sf-accent-text: #1d9bf0;
+  --sf-accent-soft: rgba(29, 155, 240, 0.12);
+  --sf-pri-bg: var(--sf-fg);
+  --sf-pri-fg: var(--sf-pop-bg);
+  --sf-pri-shadow: none;
+  --sf-tint: var(--sf-card);
+  --sf-btn-bg: transparent;
+  --sf-chip-bg: #1d9bf0;
+  --sf-chip-fg: #ffffff;
+  --sf-mark: var(--sf-sub);
 }
-html[data-sf-theme="dim"] {
+html[data-sf-theme="dim"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-fg: #f7f9f9;
   --sf-sub: #8b98a5;
   --sf-line: #38444d;
@@ -36,7 +91,7 @@ html[data-sf-theme="dim"] {
   --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(136, 153, 166, 0.2), 0 0 3px 1px rgba(136, 153, 166, 0.15);
 }
-html[data-sf-theme="dark"] {
+html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-fg: #e7e9ea;
   --sf-sub: #71767b;
   --sf-line: #2f3336;
@@ -45,54 +100,6 @@ html[data-sf-theme="dark"] {
   --sf-hover: rgba(231, 233, 234, 0.08);
   --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
-}
-
-/* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、data-sf-palette で受け取る） ----------
-   投稿の背景は X のまま。傘の印・ボタン・通知だけ色を付ける。
-   ライト・ダークはパステルでない元の見た目で、X 上では X の背景（ライト / ダークブルー / ブラック）に合わせる */
-html {
-  --sf-pri-shadow: 0 3px 0 var(--sf-accent);
-  /* 選択時のアイコンと通知の色 */
-  --sf-chip-bg: var(--sf-pri-bg);
-  --sf-chip-fg: var(--sf-pri-fg);
-  --sf-accent: #3d8fd6;
-  --sf-accent-text: #1a5f9e;
-  --sf-accent-soft: #e1f0ff;
-  --sf-pri-bg: #a9d4ff;
-  --sf-pri-fg: #0b2f52;
-  --sf-tint: #f3f9ff;
-}
-html[data-sf-palette="pink"] {
-  --sf-accent: #e8679b;
-  --sf-accent-text: #b0245e;
-  --sf-accent-soft: #ffe3ee;
-  --sf-pri-bg: #ffb8d2;
-  --sf-pri-fg: #4a0d26;
-  --sf-tint: #fff4f8;
-}
-html:is([data-sf-theme="dim"], [data-sf-theme="dark"]) {
-  --sf-accent: #8cc4ff;
-  --sf-accent-text: #a6d2ff;
-  --sf-accent-soft: rgba(140, 196, 255, 0.16);
-  --sf-tint: rgba(140, 196, 255, 0.08);
-}
-html[data-sf-palette="pink"]:is([data-sf-theme="dim"], [data-sf-theme="dark"]) {
-  --sf-accent: #ff8fbd;
-  --sf-accent-text: #ffa8cb;
-  --sf-accent-soft: rgba(255, 143, 189, 0.16);
-  --sf-tint: rgba(255, 143, 189, 0.08);
-}
-html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
-  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  --sf-accent: #1d9bf0;
-  --sf-accent-text: #1d9bf0;
-  --sf-accent-soft: rgba(29, 155, 240, 0.12);
-  --sf-pri-bg: var(--sf-fg);
-  --sf-pri-fg: var(--sf-pop-bg);
-  --sf-pri-shadow: none;
-  --sf-tint: var(--sf-card);
-  --sf-chip-bg: #1d9bf0;
-  --sf-chip-fg: #ffffff;
 }
 
 [data-sf-done] {
@@ -224,7 +231,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   border-radius: 999px;
   padding: 8px 16px;
   min-height: 32px;
-  background: transparent;
+  background: var(--sf-btn-bg);
   color: var(--sf-fg);
   cursor: pointer;
   white-space: nowrap;
@@ -267,7 +274,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: var(--sf-sub);
+  color: var(--sf-mark);
   cursor: pointer;
   opacity: 0.75; /* 初めての人にも見つけられるよう、常にはっきりめに出す（仕様 2.20） */
   z-index: 2;

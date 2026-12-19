@@ -1,60 +1,42 @@
 /* 拡張機能の画面（ポップアップ・ようこそ・設定）で共通の見た目 */
 /* 色は 4 つ: ライト・ダーク（パステルでない元の見た目）・パステルブルー・パステルピンク。
    設定の「色」で切り替える（palette.js が html に data-palette を付ける）。既定はパステルブルー。
-   パステルの 2 つは、明るさをパソコン本体のライト / ダークに合わせる */
+   どれもパソコンのダークモードには合わせない（パステルの 2 つはいつも淡い色、暗くなるのはダークだけ） */
 :root {
-  color-scheme: light dark;
-  --fg: #0f1419;
-  --sub: #536471;
-  --line: #e7e2e8;
-  --card: #fbf9fb;
-  --bg: #ffffff;
+  color-scheme: light;
+  --bg: #ffffff;          /* パネル */
   --hover: rgba(15, 20, 25, 0.05);
   --ok: #00875a;
   --warn: #c9182b;
   --font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  /* ブルー */
+  /* パステルブルー（背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
+  --card: #eaf6ff;        /* ページとポップアップの地の色（淡い色＋水玉） */
+  --page-bg: var(--card);
+  --fg: #1b3a5c;
+  --sub: #4a6580;
+  --line: #c9dff0;
   --accent: #3d8fd6;      /* 印・枠・アイコン */
-  --accent-text: #1a5f9e; /* 文字に使う濃い色 */
-  --accent-soft: #e1f0ff;
-  --pri-bg: #a9d4ff;      /* 主なボタン */
-  --pri-fg: #0b2f52;
-  --tint: #f3f9ff;
+  --accent-text: #1b3a5c; /* 文字に使う濃い色 */
+  --accent-soft: #d6ecfa;
+  --pri-bg: #9ad4f5;      /* 主なボタン */
+  --pri-fg: #1b3a5c;
+  --tint: #f4faff;
   --dot: rgba(61, 143, 214, 0.18);
   --pri-shadow: 0 3px 0 var(--accent);
 }
+/* パステルピンク（背景 #FFF0F5・パネル #FFFFFF・ボタン #F7B6CC・文字 #5A2A3C・帯 #FBDDE7） */
 html[data-palette="pink"] {
+  --card: #fff0f5;
+  --fg: #5a2a3c;
+  --sub: #7a5262;
+  --line: #f0cfdb;
   --accent: #e8679b;
-  --accent-text: #b0245e;
-  --accent-soft: #ffe3ee;
-  --pri-bg: #ffb8d2;
-  --pri-fg: #4a0d26;
-  --tint: #fff4f8;
+  --accent-text: #5a2a3c;
+  --accent-soft: #fbdde7;
+  --pri-bg: #f7b6cc;
+  --pri-fg: #5a2a3c;
+  --tint: #fff7fa;
   --dot: rgba(232, 103, 155, 0.18);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: #e7e9ea;
-    --sub: #8b98a5;
-    --line: #2f3336;
-    --card: #16181c;
-    --bg: #000000;
-    --hover: rgba(231, 233, 234, 0.07);
-    --ok: #00ba7c;
-    --warn: #f4636e;
-    --accent: #8cc4ff;
-    --accent-text: #a6d2ff;
-    --accent-soft: rgba(140, 196, 255, 0.16);
-    --tint: rgba(140, 196, 255, 0.08);
-    --dot: rgba(140, 196, 255, 0.12);
-  }
-  html[data-palette="pink"] {
-    --accent: #ff8fbd;
-    --accent-text: #ffa8cb;
-    --accent-soft: rgba(255, 143, 189, 0.16);
-    --tint: rgba(255, 143, 189, 0.08);
-    --dot: rgba(255, 143, 189, 0.12);
-  }
 }
 /* ライト・ダーク: パステルでない元の見た目。パソコンの設定に関係なく固定 */
 html[data-palette="light"],
@@ -65,6 +47,7 @@ html[data-palette="dark"] {
   --pri-shadow: none;
   --tint: var(--card);
   --dot: transparent;
+  --page-bg: var(--bg);
 }
 html[data-palette="light"] {
   color-scheme: light;
@@ -187,8 +170,8 @@ h1, h2, h3 { margin: 0; }
 .palette-opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .palette-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 1.5px solid rgba(0, 0, 0, 0.12); }
-.swatch.blue { background: #a9d4ff; color: #0b2f52; }
-.swatch.pink { background: #ffb8d2; color: #4a0d26; }
+.swatch.blue { background: #9ad4f5; color: #1b3a5c; }
+.swatch.pink { background: #f7b6cc; color: #5a2a3c; }
 .swatch.light { background: #ffffff; color: #0f1419; }
 .swatch.dark { background: #15202b; color: #ffffff; border-color: rgba(255, 255, 255, 0.25); }
 .swatch svg { width: 16px; height: 16px; fill: currentColor; visibility: hidden; }

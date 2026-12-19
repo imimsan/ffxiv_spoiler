@@ -1,5 +1,9 @@
 /* ポップアップは高さ 600px まで。スクロールなしで収める（デザイン案 A） */
-body { width: 360px; padding: 14px 16px 10px; }
+body {
+  width: 360px; padding: 14px 16px 10px;
+  background-color: var(--page-bg);
+  background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px;
+}
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .head h1 { font-size: 16px; flex: 1; }
 .pill {

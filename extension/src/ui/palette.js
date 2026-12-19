@@ -4,7 +4,7 @@
   const SF = root.SF || (root.SF = {});
   const CACHE = 'sf-palette';
 
-  // ライト・ダークはパステルでない元の見た目。パステルの 2 つはパソコンのライト / ダークに合わせる
+  // ライト・ダークはパステルでない元の見た目。パステルの 2 つはいつも淡い色（パソコンのダークモードには合わせない）
   SF.PALETTES = Object.freeze([
     { value: 'light', label: 'ライト' },
     { value: 'dark', label: 'ダーク' },

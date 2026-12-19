@@ -30,25 +30,32 @@ test('ポップアップ・設定・ようこそが palette.js を <head> で読
   assert.match(read('src/popup/popup.html'), /id="palette"/);
 });
 
-test('拡張機能の画面の CSS: ピンクの色をライトとダークの両方で持つ', () => {
+test('拡張機能の画面の CSS: パステルはいつも淡い色で、暗くなるのはダークだけ', () => {
   const css = read('src/ui/base.css');
-  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--pri-bg: #ffb8d2/);
-  const dark = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
-  assert.match(dark, /html\[data-palette="pink"\] \{[^}]*--accent: #ff8fbd/);
-  assert.match(css, /:root \{[^}]*--pri-bg: #a9d4ff/);
+  // 決めた色（パステルブルー: 背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C）
+  assert.match(css, /:root \{\s*color-scheme: light;[^}]*--bg: #ffffff[^}]*--card: #eaf6ff[^}]*--fg: #1b3a5c[^}]*--pri-bg: #9ad4f5/);
+  // パステルピンク: 背景 #FFF0F5・ボタン #F7B6CC・文字 #5A2A3C
+  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--card: #fff0f5[^}]*--fg: #5a2a3c[^}]*--pri-bg: #f7b6cc/);
+  // パソコンのダークモードには合わせない
+  for (const f of ['src/ui/base.css', 'src/ui/page.css', 'src/popup/popup.css', 'src/welcome/welcome.css']) {
+    assert.doesNotMatch(read(f), /prefers-color-scheme/, f);
+  }
   // ライト・ダークはパソコンの設定に関係なく固定する（ダークの指定より後ろに置く）
   const light = css.lastIndexOf('html[data-palette="light"] {');
   const darkFixed = css.lastIndexOf('html[data-palette="dark"] {');
-  assert.ok(light > css.indexOf('@media (prefers-color-scheme: dark)'));
   assert.match(css.slice(light, css.indexOf('}', light)), /color-scheme: light;[^}]*--bg: #ffffff/);
   assert.match(css.slice(darkFixed, css.indexOf('}', darkFixed)), /color-scheme: dark;[^}]*--bg: #000000/);
 });
 
 test('X 上の CSS: 色ごと・X のテーマごとの値がある', () => {
   const css = read('src/content/content.css');
-  assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-pri-bg: #ffb8d2/);
-  assert.match(css, /html\[data-sf-palette="pink"\]:is\(\[data-sf-theme="dim"\], \[data-sf-theme="dark"\]\) \{[^}]*--sf-accent: #ff8fbd/);
-  assert.match(css, /html:is\(\[data-sf-theme="dim"\], \[data-sf-theme="dark"\]\) \{[^}]*--sf-accent: #8cc4ff/);
+  // パステル: X が暗くても自分の背景と文字の色を持つ（帯 #D6ECFA / #FBDDE7）
+  assert.match(css, /html \{[^}]*--sf-fg: #1b3a5c[^}]*--sf-pri-bg: #9ad4f5[^}]*--sf-tint: #d6ecfa/);
+  assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-fg: #5a2a3c[^}]*--sf-pri-bg: #f7b6cc[^}]*--sf-tint: #fbdde7/);
+  // X が暗いテーマのとき地の色を暗くするのはライト・ダークだけ（パステルは淡いまま）
+  assert.match(css, /html\[data-sf-theme="dim"\]:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #15202b/);
+  assert.match(css, /html\[data-sf-theme="dark"\]:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #000000/);
+  assert.doesNotMatch(css, /html\[data-sf-theme="(dim|dark)"\] \{/);
   // 主なボタン・選択時のアイコン・通知はパステルの色を使う
   for (const sel of ['.sf-btn.sf-primary', '.sf-sel-icon', '.sf-toast']) {
     const want = sel === '.sf-btn.sf-primary' ? /var\(--sf-pri-bg\)/ : /var\(--sf-chip-bg\)/;

@@ -16,6 +16,10 @@
   const resultCache = new Map(); // 投稿 ID → 判定結果（手元のみ・ページ内）
   const revealed = new Set(); // 「表示する」を押した投稿（再読み込みまで表示したまま）
   const revealedWhy = new Map(); // 開いた投稿 → 隠していた理由（「もう知っている」用）
+  // 一度見た（「表示する」か「5 秒だけ見る」を押した）隠した投稿 → 隠した理由。
+  // 「隠す必要なかった」「間違った語」は、中身を見てから出す（見る前には判断できないため）
+  const viewed = new Map();
+  const feedbackDone = new Set();
   const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
   const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
@@ -277,14 +281,16 @@
     });
   }
 
-  function reveal(article, key, result) {
+  function reveal(article, key, result, info) {
+    if (result) viewed.set(key, { result, info });
     revealed.add(key);
     if (result && result.matched && result.matched.length) revealedWhy.set(key, result);
     rejudge(article);
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
-  function peek(article, key) {
+  function peek(article, key, result, info) {
+    if (result) viewed.set(key, { result, info });
     peeking.set(key, Date.now() + PEEK_MS);
     rejudge(article);
     setTimeout(() => {
@@ -319,22 +325,29 @@
         rejudgeKey(key);
       }, 'small')
     );
+    bar.append(...feedbackButtons(article, key, 'small'));
     return bar;
   }
 
   // 開いた投稿に「隠した語はもう知っている」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
   function knownBar(article, key) {
     const why = revealedWhy.get(key);
-    if (!why) return null;
+    const fb = feedbackButtons(article, key, 'small');
+    if (!why && !fb.length) return null;
+    const v = viewed.get(key);
+    const reason = (why || (v && v.result) || {}).reason;
     const bar = stopClicks(el('div', 'sf-revealbar'));
-    bar.appendChild(el('span', 'sf-msg', `${SF.REASON_LABEL[why.reason] || ''}で隠していました`));
-    bar.appendChild(
-      button('隠した語はもう知っている', async () => {
-        revealedWhy.delete(key);
-        await send({ type: 'markKnown', words: why.matched });
-        toast('この語はこの端末で使わないようにしました（設定ページで戻せます）');
-      }, 'small')
-    );
+    bar.appendChild(el('span', 'sf-msg', `${SF.REASON_LABEL[reason] || ''}で隠していました`));
+    if (why) {
+      bar.appendChild(
+        button('隠した語はもう知っている', async () => {
+          revealedWhy.delete(key);
+          await send({ type: 'markKnown', words: why.matched });
+          toast('この語はこの端末で使わないようにしました（設定ページで戻せます）');
+        }, 'small')
+      );
+    }
+    bar.append(...fb);
     bar.appendChild(
       button('隠す', () => {
         revealed.delete(key);
@@ -411,14 +424,15 @@
   }
 
   // 「隠す必要なかった」で FF14 勢が理由だったとき: その人を自分の対象からすぐ外し、共有には「間違い」を送る
-  function notFF14Button(article, info, key, variant) {
+  function notFF14Button(article, info, key, variant, onDone) {
     const handle = blamedAuthor(info);
     if (!handle) return null;
     return button(
       `@${handle} は FF14 勢ではない`,
       async () => {
         send({ type: 'reportOverhide' });
-        revealed.add(key);
+        if (onDone) onDone();
+        else revealed.add(key);
         await send({ type: 'setAuthor', handle, isFF14: false });
         toast(`@${handle} を FF14 勢から外しました。報告ありがとうございます`);
       },
@@ -436,31 +450,47 @@
     // 理由に語そのものは書かない（仕様 2.8）
     body.appendChild(el('div', 'sf-ph-reason', `理由: ${SF.REASON_LABEL[result.reason] || ''}`));
     const actions = el('div', 'sf-ph-actions');
-    actions.appendChild(button('表示する', () => reveal(article, key, result), 'primary'));
-    actions.appendChild(button('5 秒だけ見る', () => peek(article, key)));
-    actions.appendChild(
+    // 見る前は「表示する」「5 秒だけ見る」だけ。5 秒見て隠し直したあとは、判断の報告も出したままにする
+    actions.appendChild(button('表示する', () => reveal(article, key, result, info), 'primary'));
+    actions.appendChild(button('5 秒だけ見る', () => peek(article, key, result, info)));
+    actions.append(...feedbackButtons(article, key));
+    ph.append(ic, body, actions);
+    return ph;
+  }
+
+  // 見たあとに出す報告のボタン: 「隠す必要なかった」「@… は FF14 勢ではない」「間違った語」
+  function feedbackButtons(article, key, variant) {
+    const v = viewed.get(key);
+    if (!v || feedbackDone.has(key)) return [];
+    const { result, info } = v;
+    const done = () => {
+      feedbackDone.add(key);
+      peeking.delete(key);
+      revealed.add(key);
+      rejudgeKey(key);
+    };
+    const out = [
       button('隠す必要なかった', () => {
         send({ type: 'reportOverhide' });
-        reveal(article, key);
+        done();
         toast('報告しました。ありがとうございます');
-      })
-    );
-    if (result.reason === SF.REASON.AUTHOR) {
-      const b = notFF14Button(article, info, key);
-      if (b) actions.appendChild(b);
+      }, variant),
+    ];
+    if (result.reason === SF.REASON.AUTHOR && info) {
+      const b = notFF14Button(article, info, key, variant, done);
+      if (b) out.push(b);
     }
     if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
-      actions.appendChild(
+      out.push(
         button('間違った語', () => {
           if (!confirm('この投稿を隠した語を「間違い」として報告し、この端末では使わないようにします。よろしいですか？')) return;
           send({ type: 'reportWrong', words: result.matched });
-          revealed.add(key);
+          done();
           toast('「間違った語」として報告しました');
-        })
+        }, variant)
       );
     }
-    ph.append(ic, body, actions);
-    return ph;
+    return out;
   }
 
   function mediaBar(article, result, info, key) {
@@ -471,8 +501,8 @@
       const b = notFF14Button(article, info, key, 'small');
       if (b) bar.appendChild(b);
     }
-    bar.appendChild(button('5 秒だけ見る', () => peek(article, key), 'small'));
-    bar.appendChild(button('表示する', () => reveal(article, key), 'small'));
+    bar.appendChild(button('5 秒だけ見る', () => peek(article, key, result, info), 'small'));
+    bar.appendChild(button('表示する', () => reveal(article, key, result, info), 'small'));
     return bar;
   }
 

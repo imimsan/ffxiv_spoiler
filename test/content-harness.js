@@ -1,0 +1,112 @@
+// X 上の content.js を、検証用のページ（test/e2e/fixture.js）を開いた jsdom で動かすための道具。
+// 本物の X には接続しない。背景（background.js）のうち content.js から呼ばれるものだけまねる。
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const { page } = require('./e2e/fixture.js');
+
+const SRC = path.join(__dirname, '../extension/src');
+const SCRIPTS = [
+  'shared/normalize.js',
+  'shared/obfuscate.js',
+  'shared/brand.js',
+  'shared/config.js',
+  'shared/remote-config.js',
+  'shared/judge.js',
+  'data/initial-lists.js',
+  'content/extract.js',
+  'content/content.js',
+];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const opened = [];
+// 開いた窓をすべて閉じる（content.js の setInterval が残ってテストが終わらなくなるため）。各テストの後で呼ぶ
+function closeAll() {
+  while (opened.length) opened.pop().close();
+}
+
+// 投稿をたくさん並べる（FF14 の話題が多いタイムラインを想定）
+function tweets(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const kind = i % 3;
+    out.push({
+      id: String(1000 + i),
+      handle: `user_${i % 12}`,
+      name: `ユーザー${i}`,
+      text: kind === 0 ? `ヴァルドのところで泣いた ${i}` : kind === 1 ? `新ジョブ楽しい #FF14 ${i}` : `今日のお昼 ${i}`,
+      media: i % 4 === 0 ? '#3a6ea5, #c0d6df' : undefined,
+    });
+  }
+  return out;
+}
+
+async function open({ n = 60, settings = { level: 3, levelChosen: true } } = {}) {
+  const SF = require('./load-shared.js');
+  const dom = new JSDOM(page({ theme: 'dark', tweets: tweets(n) }), { url: 'https://x.com/home', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  const data = {
+    settings,
+    myWords: SF.encode([{ v: 'ヴァルド', kind: 'spoiler' }]),
+    authorStats: {},
+  };
+  const listeners = [];
+  const counts = { messages: {}, storageWrites: 0 };
+  const set = async (o) => {
+    const changes = {};
+    for (const [k, v] of Object.entries(o)) {
+      changes[k] = { oldValue: data[k], newValue: v };
+      data[k] = v;
+    }
+    counts.storageWrites += 1;
+    setTimeout(() => listeners.forEach((f) => f(changes, 'local')), 0);
+  };
+  // 背景（background.js）のうち、content.js から呼ばれて保存が変わるものだけまねる
+  const background = {
+    relatedPost: async (m) => {
+      const s = Object.assign({}, data.authorStats);
+      const ids = s[m.handle] || [];
+      if (ids.includes(m.id) || ids.length >= 3) return { ok: true };
+      s[m.handle] = ids.concat(m.id);
+      await set({ authorStats: s });
+      return { ok: true };
+    },
+  };
+  w.chrome = {
+    storage: {
+      local: {
+        get: async (keys) => {
+          const ks = keys == null ? Object.keys(data) : [].concat(keys);
+          const out = {};
+          for (const k of ks) if (k in data) out[k] = data[k];
+          return out;
+        },
+        set,
+      },
+      onChanged: { addListener: (f) => listeners.push(f) },
+    },
+    runtime: {
+      sendMessage: (msg) => {
+        counts.messages[msg.type] = (counts.messages[msg.type] || 0) + 1;
+        return Promise.resolve(background[msg.type] ? background[msg.type](msg) : { ok: true });
+      },
+      onMessage: { addListener: () => {} },
+    },
+  };
+  // jsdom の窓には TextEncoder / TextDecoder がない（語の一覧を開くのに使う）
+  w.TextEncoder = TextEncoder;
+  w.TextDecoder = TextDecoder;
+  // jsdom の w.eval では location が見えないので渡す
+  for (const f of SCRIPTS) w.eval(`(function (location, document) {\n${fs.readFileSync(path.join(SRC, f), 'utf8')}\n})(window.location, window.document);`);
+  // 判定（extract）を呼んだ回数を数える
+  const calls = { extract: 0 };
+  const orig = w.SF.extract;
+  w.SF.extract = (...a) => {
+    calls.extract += 1;
+    return orig(...a);
+  };
+  const h = { w, data, calls, counts, close: () => w.close() };
+  opened.push(h);
+  return h;
+}
+
+module.exports = { open, sleep, closeAll };
