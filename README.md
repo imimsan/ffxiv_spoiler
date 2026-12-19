@@ -63,6 +63,7 @@ npm run deploy
     -d '{"entries":[{"kind":"spoiler","value":"語"},{"kind":"spoiler","value":"語","remove":true}]}'
   ```
 - 集計の確認: `GET /v1/admin/summary`（同じトークン）
+- 外部の語リストの自動取り込み（15 分ごとの cron）: Google Drive の `spoiler-keywords.txt`（1 行目 `# updated <時刻>`、以降 `語<TAB>件数<TAB>確定|関連`）を読み、件数 5 以上の新しい語だけを開発者登録として足します。すでにある語は変えず、消しもしません。ファイル ID・件数のしきい値・1 回の上限は `wrangler.toml` の `IMPORT_*`。足した語は D1 の `imports` 表、最後の実行結果は `import_state` 表に残ります。取り消すときは上の `admin/entries` に `remove: true` で送ります。今すぐ 1 回動かすときは `curl -X POST "$API/v1/admin/import" -H "Authorization: Bearer $ADMIN_TOKEN"`（`?force=1` で同じファイルも読み直す）。
 - 登録サイトの語一覧: `GET /v1/entries`（語そのものは返さず、種類・人数・状態だけ。60 秒キャッシュ）
 - 遠隔設定の変更（拡張機能を更新せずに反映。X を開いている人には 1 分ほどで届く。仕様 2.15）:
   ```sh

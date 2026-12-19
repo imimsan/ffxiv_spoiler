@@ -8,9 +8,13 @@
 // POST /v1/admin/entries   開発者による登録・取り消し（即時反映。要 ADMIN_TOKEN）
 // POST /v1/admin/config    遠隔設定の変更（要 ADMIN_TOKEN）
 // GET  /v1/admin/summary   集計の確認（要 ADMIN_TOKEN）
+// POST /v1/admin/import    外部の語リストの取り込みを今すぐ 1 回実行（要 ADMIN_TOKEN。?force=1 で同じファイルも読み直す）
+//
+// cron（wrangler.toml の [triggers]）で 15 分ごとに外部の語リストを取り込む（importer.js）
 
 import { normalize, MIN_USER_WORD_LENGTH, MAX_WORD_LENGTH } from './normalize.js';
 import { validateConfig } from './config.js';
+import { runImport } from './importer.js';
 
 export const KINDS = ['spoiler', 'related', 'author'];
 const ACTIONS = { add: 1, wrong: -1, retract: 0 };
@@ -442,7 +446,21 @@ async function getAdminSummary(request, env) {
   });
 }
 
+async function postAdminImport(request, env) {
+  if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
+  const force = new URL(request.url).searchParams.get('force') === '1';
+  const result = await runImport(env, { force, rebuild: (e) => rebuildSnapshot(e, request.url) });
+  if (result.added) await purge(request.url, '/v1/entries');
+  return json({ ok: true, ...result });
+}
+
 export default {
+  // 15 分ごとの取り込み。キャッシュは版番号が最大 30 秒で入れ替わるので、ここでは消さない
+  async scheduled(event, env, ctx) {
+    const result = await runImport(env, { rebuild: (e) => rebuildSnapshot(e, null) });
+    console.log('import', JSON.stringify(result));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -456,6 +474,7 @@ export default {
       if (request.method === 'POST' && url.pathname === '/v1/metrics') return await postMetrics(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/admin/entries') return await postAdminEntries(request, env);
       if (request.method === 'GET' && url.pathname === '/v1/admin/summary') return await getAdminSummary(request, env);
+      if (request.method === 'POST' && url.pathname === '/v1/admin/import') return await postAdminImport(request, env);
       return json({ ok: false, error: 'not_found' }, 404);
     } catch (e) {
       console.error(e);
