@@ -107,6 +107,30 @@ async function churn(p, ms) {
       const ok2 = c2.attrs === 0 && c2.nodes === 0 && c2.relayouts === 0;
       if (!ok2) failed++;
       console.log(`${ok2 ? '✔' : '✖'} レベル ${level}: 増えたあとも付け直さない（印 ${c2.attrs} 回・部品 ${c2.nodes} 回・並べ直し ${c2.relayouts} 回）`);
+      // 傘のボタンは、ふだんは出さず（スクロールが重くなるため）、マウスを乗せたとき・キーボードで選んだときに出す
+      const btn = await x.evaluate(async () => {
+        const a = [...document.querySelectorAll('article[data-sf-action="show"], article[data-sf-action="blurMedia"]')][0];
+        const b = a && a.querySelector(':scope > .sf-menu-btn');
+        if (!b) return { none: true };
+        const shown = () => getComputedStyle(b).display !== 'none';
+        const idle = shown();
+        a.focus();
+        const focused = shown();
+        a.blur();
+        return { idle, focused, id: a.dataset.sfKey };
+      });
+      if (!btn.none) {
+        const art = await x.$(`article[data-sf-key="${btn.id}"]`);
+        await art.hover();
+        const hovered = await x.evaluate((id) => getComputedStyle(document.querySelector(`article[data-sf-key="${id}"] > .sf-menu-btn`)).display !== 'none', btn.id);
+        await x.mouse.move(0, 0);
+        const ok3 = !btn.idle && btn.focused && hovered;
+        if (!ok3) failed++;
+        console.log(`${ok3 ? '✔' : '✖'} レベル ${level}: 傘のボタンはふだん出さず、マウス・キーボードで出る（ふだん ${btn.idle}・キーボード ${btn.focused}・マウス ${hovered}）`);
+      } else {
+        failed++;
+        console.log(`✖ レベル ${level}: 傘のボタンが見つからない`);
+      }
       if (process.env.LAYOUT_SHOT) await x.screenshot({ path: `${process.env.LAYOUT_SHOT}-${level}.png` });
     }
   } finally {

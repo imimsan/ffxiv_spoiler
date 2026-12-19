@@ -348,10 +348,18 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   background: transparent;
   color: var(--sf-mark);
   cursor: pointer;
-  opacity: 0.75; /* 初めての人にも見つけられるよう、常にはっきりめに出す（仕様 2.20） */
+  opacity: 0.75;
   z-index: 2;
-  display: grid;
+  /* 投稿にマウスを乗せたとき・キーボードで投稿を選んだとき・メニューを開いているときだけ出す。
+     どの投稿にも常に出していると、X をスクロールするたびに見た目の計算が 3〜5 倍になり、
+     落ちたフレームが拡張機能なしの 1.4〜1.8 倍になっていた（GitHub 上の比較。出さなければ拡張機能なしと同じ） */
+  display: none;
   place-items: center;
+}
+[data-sf-done]:hover > .sf-menu-btn,
+[data-sf-done]:focus-within > .sf-menu-btn,
+.sf-menu-btn[aria-expanded="true"] {
+  display: grid;
 }
 .sf-menu-btn svg {
   width: 17px;
@@ -367,7 +375,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   background: var(--sf-accent-soft);
 }
 [data-sf-action="hide"] > .sf-menu-btn {
-  display: none;
+  display: none !important;
 }
 
 .sf-menu,
