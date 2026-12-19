@@ -129,7 +129,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 8px;
   margin: 0 16px 12px 72px;
   padding: 6px 8px 6px 12px;
-  border-radius: 999px;
+  border-radius: 16px;
+  flex-wrap: wrap;
   background: var(--sf-card);
   border: 1px solid var(--sf-line);
   cursor: default;
@@ -141,7 +142,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   flex: 0 0 auto;
 }
 .sf-mediabar .sf-msg {
-  flex: 1 1 auto;
+  flex: 1 1 180px;
 }
 
 /* ---------- ボタン ---------- */

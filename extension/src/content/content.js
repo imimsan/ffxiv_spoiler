@@ -186,8 +186,9 @@
     // 目に斜線
     eyeOff:
       'M12 6c3.8 0 7.1 2.2 8.9 5.5a1 1 0 0 1 0 1C20.3 13.6 19.5 14.6 18.6 15.4l-1.4-1.4c.7-.6 1.3-1.3 1.7-2-1.5-2.4-4-4-6.9-4-.7 0-1.4.1-2 .3L8.4 6.7C9.5 6.2 10.7 6 12 6zM3.7 2.3l18 18-1.4 1.4-3.3-3.3c-1.5.7-3.2 1.1-5 1.1-3.8 0-7.1-2.2-8.9-5.5a1 1 0 0 1 0-1c.8-1.4 1.9-2.7 3.2-3.7L2.3 3.7l1.4-1.4zm3.9 6.7c-.9.7-1.7 1.6-2.3 2.5 1.5 2.4 4 4 6.9 4 1.2 0 2.3-.3 3.4-.7l-1.7-1.7c-.5.2-1.1.4-1.7.4a3 3 0 0 1-3-3c0-.6.2-1.2.4-1.7L7.6 9z',
-    // 盾
-    shield: 'M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3zm0 2.1L6 6.4V11c0 3.9 2.5 7.4 6 8.9 3.5-1.5 6-5 6-8.9V6.4l-6-2.3z',
+    // 傘（アイコンと同じ形）
+    umbrella:
+      'M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z',
     // 旗
     flag: 'M5 2h2v1h11.5l-2.7 5 2.7 5H7v9H5V2zm2 3v6h8.1l-1.6-3 1.6-3H7z',
     // 人＋
@@ -299,7 +300,7 @@
     b.setAttribute('aria-label', `${SF.CONFIG.APP_NAME}のメニュー`);
     b.setAttribute('aria-haspopup', 'menu');
     b.setAttribute('aria-expanded', 'false');
-    b.appendChild(icon('shield'));
+    b.appendChild(icon('umbrella'));
     b.addEventListener('click', (ev) => {
       ev.preventDefault();
       const open = article.querySelector(':scope > .sf-menu');
@@ -481,7 +482,7 @@
       selIcon.type = 'button';
       selIcon.title = 'ネタバレに追加';
       selIcon.setAttribute('aria-label', '選択した語をネタバレに追加');
-      selIcon.appendChild(icon('shield'));
+      selIcon.appendChild(icon('umbrella'));
       placeNear(selIcon, s.rect, 4, 30);
       selIcon.addEventListener('mousedown', (e) => e.preventDefault()); // 選択を消さない
       selIcon.addEventListener('click', (e) => {
