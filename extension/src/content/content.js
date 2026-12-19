@@ -549,7 +549,8 @@
     if (html.dataset.sfTheme !== theme) html.dataset.sfTheme = theme;
   }
   setInterval(detectTheme, 3000);
-  document.addEventListener('DOMContentLoaded', detectTheme);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', detectTheme);
+  else detectTheme(); // 入れた直後に開いているタブへ後から差し込まれたとき
 
   // ---------- 計測 ----------
 
@@ -762,6 +763,26 @@
     else delete node.dataset.sfSuggest;
   }
 
-  loadState();
+  // 初めて X を開いたときに一度だけ「守っています」と伝える（何も隠れないと動いているか分からないため。仕様 2.20）
+  const FRIENDLY = { 1: 'ゆるめ', 3: 'ふつう', 5: 'がっちり' };
+  async function introOnce() {
+    try {
+      const { introSeen } = await chrome.storage.local.get('introSeen');
+      if (introSeen || !ctx || ctx.level <= 0) return;
+      await chrome.storage.local.set({ introSeen: Date.now() });
+      const name = FRIENDLY[ctx.level] || `レベル ${ctx.level}`;
+      toast(`${SF.CONFIG.APP_NAME}が守っています（${name}）。ネタバレかもしれない投稿は「ネタバレの可能性があります」とたたんで表示します。`, {
+        ms: 12000,
+        actions: [
+          ['強さを変える', () => send({ type: 'openOptions' })],
+          ['わかった', () => {}],
+        ],
+      });
+    } catch (e) {
+      // 拡張機能を更新した直後などは何もしない
+    }
+  }
+
+  loadState().then(() => setTimeout(introOnce, 1500));
   checkNow();
 })();

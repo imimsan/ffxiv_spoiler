@@ -30,3 +30,23 @@
 .demo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .demo-note { color: var(--sub); font-size: 12px; margin: 8px 0 0; }
 .step h1:focus { outline: none; }
+
+/* 3 画面目: ピン留めの手順（Chrome のツールバーを簡単に描いた絵） */
+.pin-steps { list-style: none; margin: 16px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
+.pin-steps li { display: flex; flex-direction: column; gap: 8px; font-size: 13px; counter-increment: pin; }
+.pin-steps li > span::before { content: counter(pin) ". "; font-weight: 700; color: var(--accent); }
+.pin-shot { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--hover); display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+.pin-shot.list { background: var(--bg); }
+.pin-url { flex: 1; height: 18px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }
+.pin-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); flex: none; }
+.pin-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.pin-ic.small { width: 22px; height: 22px; margin-left: auto; }
+.pin-row { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12px; }
+.hl { box-shadow: 0 0 0 2px var(--accent); border-radius: 50%; color: var(--accent); }
+img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent); }
+.step h2.after { font-size: 16px; margin: 18px 0 4px; }
+@media (max-width: 560px) { .pin-steps { grid-template-columns: 1fr; } }
+/* 見本: 投稿の左下の傘のマーク */
+.demo-menu { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--sub); }
+.demo-menu .demo-umb { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.demo-menu .demo-umb svg { width: 17px; height: 17px; fill: currentColor; }

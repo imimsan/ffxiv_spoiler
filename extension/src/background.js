@@ -49,6 +49,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // 初めて入れたときは、ようこそ画面でレベルを選んでもらう
   if (details && details.reason === 'install') {
     chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
+    // 入れる前から開いていた X のタブにも、再読み込みなしで効かせる（仕様 2.20）
+    injectIntoOpenTabs();
   }
   // レベルは自分で選ぶまで遠隔設定の初期レベルを使う（levelChosen が付くまで）
   const { settings } = await store.get('settings');
@@ -67,6 +69,28 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   setupAlarms();
   sync();
 });
+
+// manifest の content_scripts と同じものを、いま開いている X のタブに差し込む。
+// 入れた直後（install）だけ行う。更新のときは古いスクリプトと二重に動かないよう、何もしない
+async function injectIntoOpenTabs() {
+  if (!chrome.scripting || !chrome.tabs) return;
+  const cs = chrome.runtime.getManifest().content_scripts[0];
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: cs.matches });
+  } catch (e) {
+    return;
+  }
+  for (const tab of tabs) {
+    if (tab.discarded || !tab.id) continue;
+    try {
+      await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: cs.css });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: cs.js });
+    } catch (e) {
+      // 読み込み中やエラーページのタブは、次に開いたときに manifest の方で動く
+    }
+  }
+}
 
 chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
@@ -507,6 +531,11 @@ async function getStatus() {
 // ---------- メッセージ ----------
 
 const handlers = {
+  // 初回の「守っています」通知の「強さを変える」から（content script は設定ページを直接開けない）
+  openOptions: async () => {
+    chrome.runtime.openOptionsPage();
+    return { ok: true };
+  },
   addWord: (m) => addWord(m.value, m.kind || 'spoiler'),
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
   clearMyWords: () => clearMyWords(),

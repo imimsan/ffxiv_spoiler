@@ -6,7 +6,8 @@
   "description": "__MSG_appDesc__",
   "default_locale": "ja",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "contextMenus", "alarms"],
+  "permissions": ["storage", "contextMenus", "alarms", "scripting"],
+  "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
   "background": {
     "service_worker": "src/background.js"
   },

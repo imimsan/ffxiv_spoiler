@@ -3,6 +3,7 @@
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
   $('title').textContent = SF.CONFIG.APP_NAME;
+  document.querySelectorAll('.pin-name').forEach((e) => (e.textContent = SF.CONFIG.APP_NAME));
   document.title = `ようこそ | ${SF.CONFIG.APP_NAME}`;
   $('privacy').href = new URL('privacy.html', SF.CONFIG.SITE_URL).toString();
 
@@ -60,6 +61,13 @@
     const actions = el('div', 'demo-actions');
     actions.appendChild(btn('もう一度隠す', drawHidden));
     post.appendChild(actions);
+    // 実際の X では、投稿の左下（アイコンの下）に傘のマークが出る
+    const menu = el('div', 'demo-menu');
+    const umb = btn('', drawHidden, 'demo-umb');
+    umb.setAttribute('aria-label', '傘のマーク（ネタバレが見えた）');
+    umb.appendChild(umbrellaIcon());
+    menu.append(umb, el('span', null, '← 実際の X では投稿の左下にあります。押して「ネタバレが見えた」を選ぶと隠せます'));
+    post.appendChild(menu);
     if (peek) {
       const note = el('p', 'demo-note');
       post.appendChild(note);
@@ -72,6 +80,16 @@
       tick();
     }
     demo.appendChild(post);
+  }
+  function umbrellaIcon() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', 'M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'); // X 上と同じ傘
+    svg.appendChild(p);
+    return svg;
   }
   function svgIcon() {
     const NS = 'http://www.w3.org/2000/svg';

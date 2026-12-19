@@ -207,7 +207,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   background: transparent;
   color: var(--sf-sub);
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.75; /* 初めての人にも見つけられるよう、常にはっきりめに出す（仕様 2.20） */
   z-index: 2;
   display: grid;
   place-items: center;
