@@ -153,13 +153,22 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
   return { added, existing, overCap };
 }
 
+async function publishPending(db) {
+  const row = await db
+    .prepare(
+      `SELECT (SELECT MAX(imported_at) FROM imports) AS imported, (SELECT version FROM snapshot WHERE id = 1) AS published`
+    )
+    .first();
+  return !!(row && row.imported && (!row.published || row.imported > row.published));
+}
+
 async function saveState(db, state) {
   await db
     .prepare(
       `INSERT INTO import_state (id, file_hash, file_updated, last_run_at, last_status, last_added, last_detail)
        VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
        ON CONFLICT(id) DO UPDATE SET
-         file_hash = COALESCE(excluded.file_hash, import_state.file_hash),
+         file_hash = CASE WHEN ?7 = 1 THEN NULL ELSE COALESCE(excluded.file_hash, import_state.file_hash) END,
          file_updated = COALESCE(excluded.file_updated, import_state.file_updated),
          last_run_at = excluded.last_run_at, last_status = excluded.last_status,
          last_added = excluded.last_added, last_detail = excluded.last_detail`
@@ -170,7 +179,8 @@ async function saveState(db, state) {
       state.now,
       state.status,
       state.added ?? 0,
-      JSON.stringify(state.detail ?? {})
+      JSON.stringify(state.detail ?? {}),
+      state.clearHash ? 1 : 0
     )
     .run();
 }
@@ -214,10 +224,13 @@ export async function runImport(env, { fetchImpl = fetch, rebuild, force = false
   if (!parsed.ok) return await done(parsed.error, { detail: { skipped: parsed.skipped } });
 
   const merged = await mergeEntries(db, parsed.entries, { maxPerRun: s.maxPerRun, updated: parsed.updated, now });
-  if (merged.added.length && rebuild) await rebuild(env);
+  // 足した語があるとき、または前の回で足したのに配布リストを作り直せずに終わっていたとき
+  // （取り込んだ時刻が配布リストの版より新しい）は作り直す
+  if (rebuild && (merged.added.length || (await publishPending(db)))) await rebuild(env);
   return await done('ok', {
-    // 上限で足しきれなかった語があるときは、次の回も同じファイルを読み直す
+    // 上限で足しきれなかった語があるときは、保存した中身の記録を消して次の回も同じファイルを読み直す
     hash: merged.overCap ? null : hash,
+    clearHash: merged.overCap > 0,
     updated: parsed.updated,
     added: merged.added.length,
     detail: {

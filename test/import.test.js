@@ -181,7 +181,11 @@ test('取り込み: 同じファイルなら何もしない。force で読み直
   const e = env();
   const body = file([['白銀のワンダラー', '120', '確定']]);
   let rebuilt = 0;
-  const rebuild = () => rebuilt++;
+  const { rebuildSnapshot } = await import('../server/src/index.js');
+  const rebuild = async (env2) => {
+    rebuilt++;
+    await rebuildSnapshot(env2, null);
+  };
   assert.equal((await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild })).status, 'ok');
   assert.equal(rebuilt, 1);
   const r = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild });
@@ -208,6 +212,49 @@ test('取り込み: 1 回の上限を超えた分は次の回に足す', async (
   assert.equal(r2.added, 1);
   const r3 = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} });
   assert.equal(r3.status, 'unchanged');
+});
+
+test('取り込み: force で読み直して上限を超えたら、次の回も読み直す', async () => {
+  const e = env({ IMPORT_MIN_COUNT: '50' });
+  const body = file([
+    ['アアアア', '50', '確定'],
+    ['イイイイ', '40', '確定'],
+    ['ウウウウ', '30', '関連'],
+  ]);
+  assert.equal((await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} })).added, 1);
+  // しきい値を下げ、上限 1 で同じファイルを読み直す
+  const e2 = { ...e, IMPORT_MIN_COUNT: '5', IMPORT_MAX_PER_RUN: '1' };
+  const r1 = await imp.runImport(e2, { fetchImpl: fakeFetch(body), rebuild: () => {}, force: true });
+  assert.equal(r1.added, 1);
+  assert.equal(r1.detail.overCap, 1);
+  const r2 = await imp.runImport(e2, { fetchImpl: fakeFetch(body), rebuild: () => {} });
+  assert.equal(r2.status, 'ok');
+  assert.equal(r2.added, 1);
+  assert.equal((await imp.runImport(e2, { fetchImpl: fakeFetch(body), rebuild: () => {} })).status, 'unchanged');
+});
+
+test('取り込み: 足したあと配布リストを作り直せずに終わったら、次の回で作り直す', async () => {
+  const e = env();
+  const body = file([['白銀のワンダラー', '120', '確定']]);
+  const fail = () => {
+    throw new Error('rebuild failed');
+  };
+  await assert.rejects(imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: fail }));
+  assert.equal(e.DB.raw.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 1);
+  let rebuilt = 0;
+  const rebuild = async (env2) => {
+    rebuilt++;
+    const { rebuildSnapshot } = await import('../server/src/index.js');
+    await rebuildSnapshot(env2, null);
+  };
+  const r = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild, now: Date.now() + 1000 });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.added, 0);
+  assert.equal(rebuilt, 1);
+  assert.deepEqual((await list(e)).spoiler, ['白銀ノワンダラー']);
+  // 作り直したあとは、同じファイルでも作り直さない
+  await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild, force: true });
+  assert.equal(rebuilt, 1);
 });
 
 test('取り込み: 共有されていない・取れない・大きすぎるときは何も足さず、結果を残す', async () => {
