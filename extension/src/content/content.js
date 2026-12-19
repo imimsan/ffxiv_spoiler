@@ -291,6 +291,7 @@
 
   // 1 件の投稿を判定して当てる。relaxLater: 判定し直しで隠していたものを出すことになったときは、
   // すぐには出さずに手が空いたときに回す（新しく隠すものは先に当てるので、ネタバレが一瞬見えることはない）
+  const RANK = { show: 0, blurMedia: 1, hide: 2 };
   function process(article, relaxLater) {
     if (!ctx) return;
     const info = SF.extract(article, sel);
@@ -298,10 +299,9 @@
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
     const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId].join('|'));
     if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) return;
-    if (info.id) {
-      const cached = resultCache.get(info.id);
-      if (cached && cached.sig !== sig) resultCache.delete(info.id);
-    }
+    // 同じ投稿の中身が変わったときの、前の判定（設定が変わったときは gen が変わり、控えも消えている）
+    const before = info.id ? resultCache.get(info.id) : null;
+    if (before && before.sig !== sig) resultCache.delete(info.id);
 
     if (peeking.has(key) || revealed.has(key)) {
       mark(article, key, sig, info);
@@ -314,9 +314,23 @@
       return;
     }
     const t0 = performance.now();
-    const result = SF.judge(info, ctx);
+    let result = SF.judge(info, ctx);
     const ms = performance.now() - t0;
+    // 同じ投稿の判定は、中身が増えて強くなることはあっても、中身が消えて弱くなることはない。
+    // X は隠した部分（リンクのカードなど）の中身を外すことがあり、そのたびに「出す」に戻すと、
+    // 出す → X がカードを描く → 隠す → X がカードを外す…をくり返して、投稿がチカチカしていた。
+    // 弱めるのは、設定が変わったとき（gen が変わる）と、FF14 勢の登録などで控えを消したときだけ
+    if (before && before.sig !== sig && RANK[result.action] < RANK[before.action]) {
+      result = { action: before.action, reason: before.reason, matched: before.matched, stage: 'kept', related: result.related };
+    }
+    // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）
+    if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen) && article.dataset.sfAction === result.action) {
+      article.dataset.sfSig = sig;
+      if (info.id) remember(info.id, Object.assign({}, before || {}, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId }));
+      return;
+    }
     if (info.id && result.stage !== 'cache' && result.stage !== 'off') {
+      // 'kept' も控える（次に中身が変わったときも、強い方を保つ）
       remember(info.id, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId });
     }
     if (relaxLater && article.dataset.sfAction === SF.ACTION.HIDE && result.action !== SF.ACTION.HIDE) {
