@@ -7,7 +7,7 @@ test.afterEach(closeAll);
 
 test('X 上: 読み込みが落ち着いたあとは、何もしなければ判定し直さない（自分の書き換えで動き続けない）', async () => {
   const h = await open();
-  await sleep(1500); // 初回の判定と、FF14 勢の記録（authorStats の保存）が落ち着くまで
+  await sleep(4000); // 初回の判定と、FF14 勢の記録（2 秒ぶんまとめて送る）が落ち着くまで
   const doc = h.w.document;
   assert.ok(doc.querySelectorAll('[data-sf-done]').length >= 60, '全部の投稿を判定している');
   assert.ok(doc.querySelectorAll('[data-sf-action="hide"]').length > 0, '確定語の投稿を隠している');
@@ -19,10 +19,13 @@ test('X 上: 読み込みが落ち着いたあとは、何もしなければ判�
 
 test('X 上: 「FF14 勢」の記録が増えても、毎回すべての投稿を作り直さない', async () => {
   const h = await open();
-  await sleep(1500);
-  // 初回の判定 60 件と、記録の保存で読み込み直したぶんの合計が、投稿数の数倍に収まる
-  assert.ok(h.counts.storageWrites >= 3, `記録を ${h.counts.storageWrites} 回保存した`);
-  assert.ok(h.calls.extract <= 60 * 3, `判定を ${h.calls.extract} 回した（投稿 60 件）`);
+  await sleep(4000);
+  // 記録は 2 秒ぶんまとめて送るので、保存は数回
+  assert.ok(h.counts.messages.relatedPosts >= 1 && h.counts.messages.relatedPosts <= 3, `記録を ${h.counts.messages.relatedPosts} 回送った`);
+  assert.ok(!h.counts.messages.relatedPost, '1 件ずつは送らない');
+  assert.ok(h.counts.storageWrites >= 1, `記録を ${h.counts.storageWrites} 回保存した`);
+  // 初回の判定 60 件と、自動で FF14 勢になった 4 人の投稿 20 件だけを判定し直す（以前は全部の投稿を毎回作り直して 240 回）
+  assert.ok(h.calls.extract <= 60 + 20 + 5, `判定を ${h.calls.extract} 回した（投稿 60 件）`);
   h.close();
 });
 

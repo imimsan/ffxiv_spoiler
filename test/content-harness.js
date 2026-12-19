@@ -62,6 +62,10 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true } } = {})
   };
   // 背景（background.js）のうち、content.js から呼ばれて保存が変わるものだけまねる
   const background = {
+    relatedPosts: async (m) => {
+      for (const it of m.items) await background.relatedPost(it);
+      return { ok: true };
+    },
     relatedPost: async (m) => {
       const s = Object.assign({}, data.authorStats);
       const ids = s[m.handle] || [];

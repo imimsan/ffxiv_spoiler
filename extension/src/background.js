@@ -423,15 +423,36 @@ async function setAuthor(handle, isFF14) {
 }
 
 // 関連語つき投稿の回数（FF14 勢の自動判定用。仕様 5.3）
+// FF14 の話題の投稿は、タイムラインを流すと次々に来る。1 件ごとに保存すると、そのたびに
+// 開いている X のタブすべてに変更が届くので、数秒ぶんまとめて 1 回だけ保存する
+const RELATED_FLUSH_MS = 3000;
+const relatedBuffer = new Map(); // 投稿者 → 投稿 ID の集まり
+let relatedTimer = null;
 async function relatedPost(handle, id) {
   if (!handle || !id) return;
+  if (!relatedBuffer.has(handle)) relatedBuffer.set(handle, new Set());
+  relatedBuffer.get(handle).add(id);
+  if (!relatedTimer) relatedTimer = setTimeout(flushRelated, RELATED_FLUSH_MS);
+}
+async function flushRelated() {
+  relatedTimer = null;
+  if (!relatedBuffer.size) return;
+  const batch = [...relatedBuffer];
+  relatedBuffer.clear();
   await serial(async () => {
     const { authorStats } = await store.get('authorStats');
     const s = Object.assign({}, authorStats);
-    const ids = s[handle] || [];
-    if (ids.includes(id) || ids.length >= SF_AUTO_LIMIT) return;
-    s[handle] = ids.concat(id);
-    await store.set({ authorStats: s });
+    let changed = false;
+    for (const [handle, ids] of batch) {
+      let list = s[handle] || [];
+      for (const id of ids) {
+        if (list.includes(id) || list.length >= SF_AUTO_LIMIT) continue;
+        list = list.concat(id);
+        changed = true;
+      }
+      s[handle] = list;
+    }
+    if (changed) await store.set({ authorStats: s });
   });
 }
 const SF_AUTO_LIMIT = 3;
@@ -580,6 +601,11 @@ const handlers = {
   hidePost: (m) => hidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
   relatedPost: (m) => relatedPost(m.handle, m.id).then(() => ({ ok: true })),
+  // content.js が 2 秒ぶんまとめて送る形
+  relatedPosts: async (m) => {
+    for (const it of (Array.isArray(m.items) ? m.items : []).slice(0, 500)) if (it) await relatedPost(it.handle, it.id);
+    return { ok: true };
+  },
   metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: () => sync().then(getStatus),

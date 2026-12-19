@@ -13,7 +13,15 @@
   let features = { following: true, compose: true, readLater: true, recommend: true };
   let stopped = false;
   let gen = 0; // リストや設定が変わるたびに増やす（判定し直しの合図）
-  const resultCache = new Map(); // 投稿 ID → 判定結果（手元のみ・ページ内）
+  // 投稿 ID → 判定結果（手元のみ・ページ内）。X はスクロールで投稿を作り直すので、戻ってきた投稿は判定し直さない。
+  // 古いものから捨てて、数を一定に保つ
+  const resultCache = new Map();
+  const CACHE_MAX = 3000;
+  function remember(id, entry) {
+    resultCache.delete(id);
+    resultCache.set(id, entry);
+    if (resultCache.size > CACHE_MAX) resultCache.delete(resultCache.keys().next().value);
+  }
   const revealed = new Set(); // 「表示する」を押した投稿（再読み込みまで表示したまま）
   const revealedWhy = new Map(); // 開いた投稿 → 隠していた理由（「もう知っている」用）
   // 一度見た（「表示する」か「5 秒だけ見る」を押した）隠した投稿 → 隠した理由。
@@ -24,6 +32,10 @@
   const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
   const relatedSent = new Set();
+  // 増え続けないよう、大きくなったら空にする（数え直しが少し起きるだけ）
+  const capSet = (set) => {
+    if (set.size > CACHE_MAX) set.clear();
+  };
   let metricsDelta = null;
 
   // ---------- 拡張機能とのやりとり ----------
@@ -42,10 +54,15 @@
   // FF14 の話題を投稿した回数（投稿者ごと）。背景が保存するたびに変わるので、読み込み直さずに差し替える
   let authorStats = {};
 
+  // 判定に効く値をまとめた文字列。変わったときだけ全部の投稿を判定し直す
+  let fullSig = null;
+  let lastSelectors = null;
+
   async function loadState() {
     const s = await chrome.storage.local.get(STATE_KEYS);
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
     sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
+    relevantSel = [sel.text, sel.user, sel.media, sel.card].join(', ');
     applyDynamicCss();
     const stop = SF.stopState(config);
     const shared = s.shared || {};
@@ -55,6 +72,7 @@
     const init = shared.version ? { spoiler: '', related: '', authors: '' } : SF.INITIAL_LISTS;
     const words = (kind, ...lists) =>
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
+    const prevStats = authorStats;
     authorStats = s.authorStats || {};
     // 便利機能（仕様 2.21）。設定ページでそれぞれ切れる。既定はすべてオン
     features = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, (s.settings && s.settings.features) || {});
@@ -64,7 +82,8 @@
     const pal = ['light', 'dark', 'blue', 'pink'].includes(palette) ? palette : 'blue';
     // 同じ値でも書くとページ全体の見た目の計算がやり直しになるので、変わったときだけ書く
     if (html.dataset.sfPalette !== pal) html.dataset.sfPalette = pal;
-    ctx = {
+    const prev = ctx;
+    const next = {
       // 緊急停止中・終了後は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
@@ -80,17 +99,51 @@
       autoAuthorAction: config.autoAuthorAction,
       cache: resultCache,
     };
-    gen += 1;
-    resultCache.clear();
+    const sig = JSON.stringify([
+      next.level,
+      next.spoilerWords,
+      next.relatedWords,
+      [...next.ignoredWords].sort(),
+      [...next.sharedAuthors].sort(),
+      next.worlds,
+      next.autoRelatedPosts,
+      next.autoAuthorAction,
+      sel,
+    ]);
+    ctx = next;
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
     html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
-    updatePage();
-    detectTheme();
     showStopBanner(stop);
     scheduleChecks();
-    scanAll();
-    scanSuggest();
+    if (sig !== fullSig) {
+      // 語の一覧・レベル・目印が変わった: 全部の投稿を判定し直す（見えている投稿から）
+      fullSig = sig;
+      gen += 1;
+      resultCache.clear();
+      rejudgeAll(!prev);
+      if (lastSelectors !== JSON.stringify(sel)) {
+        lastSelectors = JSON.stringify(sel);
+        scheduleVerify();
+      }
+      return;
+    }
+    // ほかは、変わった投稿者・投稿だけ判定し直す
+    const handles = new Set();
+    const ma = prev.manualAuthors;
+    const mb = next.manualAuthors;
+    for (const h of new Set([...Object.keys(ma), ...Object.keys(mb)])) if (ma[h] !== mb[h]) handles.add(h);
+    for (const h of crossedAuthors(prevStats, authorStats)) handles.add(h);
+    const ids = new Set();
+    for (const id of prev.manualHidden) if (!next.manualHidden.has(id)) ids.add(id);
+    for (const id of next.manualHidden) if (!prev.manualHidden.has(id)) ids.add(id);
+    if (handles.size || ids.size) rejudgeSome(handles, ids);
+  }
+
+  // 自動で FF14 勢になる回数に、今回届いた人
+  function crossedAuthors(before, after) {
+    const need = config.autoRelatedPosts;
+    return Object.keys(after).filter((h) => (after[h] || []).length >= need && ((before && before[h]) || []).length < need);
   }
 
   // 遠隔設定の目印で CSS を足す（同梱の content.css は初期値の目印で書いてある）
@@ -120,7 +173,12 @@
     console.warn('[spoiler-umbrella] 遠隔設定の目印が当たらないため、同梱の目印に戻します');
     loadState();
   }
-  setInterval(verifySelectors, 3000);
+  // 確かめるのは、開いたときと遠隔設定が届いたときだけ（投稿が描かれるのを少し待つ）
+  let verifyTimer = null;
+  function scheduleVerify() {
+    clearTimeout(verifyTimer);
+    verifyTimer = setTimeout(verifySelectors, 3000);
+  }
 
   // ---------- 停止中・終了後の表示 ----------
 
@@ -153,12 +211,22 @@
   function checkNow() {
     if (document.visibilityState === 'visible') send({ type: 'check' });
   }
+  // タブが隠れているあいだは止める
   function scheduleChecks() {
     clearInterval(checkTimer);
+    checkTimer = null;
+    if (document.hidden) return;
     if (SF.stopState(config) && SF.stopState(config).reason === 'ended') return;
     checkTimer = setInterval(checkNow, config.checkSeconds * 1000);
   }
-  document.addEventListener('visibilitychange', checkNow);
+  document.addEventListener('visibilitychange', () => {
+    scheduleChecks();
+    checkNow();
+    if (!document.hidden) {
+      scheduleTheme();
+      scheduleFlush();
+    } else flushMetrics();
+  });
   window.addEventListener('focus', checkNow);
 
   let reloadTimer = null;
@@ -171,11 +239,12 @@
     // 自動で FF14 勢になる回数に届いた人が出たときだけ、判定し直す
     if (keys.length === 1 && keys[0] === 'authorStats' && ctx) {
       const next = changes.authorStats.newValue || {};
-      const need = config.autoRelatedPosts;
-      const crossed = Object.keys(next).some((h) => (next[h] || []).length >= need && (authorStats[h] || []).length < need);
+      const crossed = crossedAuthors(authorStats, next);
       authorStats = next;
-      if (!crossed) return;
+      if (crossed.length) rejudgeSome(new Set(crossed), new Set());
+      return;
     }
+    // 続けて届いた変更は 1 回にまとめる。判定し直すかどうかは loadState が値を比べて決める
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(loadState, 200);
   });
@@ -200,7 +269,9 @@
     delete article.dataset.sfBar;
   }
 
-  function process(article) {
+  // 1 件の投稿を判定して当てる。relaxLater: 判定し直しで隠していたものを出すことになったときは、
+  // すぐには出さずに手が空いたときに回す（新しく隠すものは先に当てるので、ネタバレが一瞬見えることはない）
+  function process(article, relaxLater) {
     if (!ctx) return;
     const info = SF.extract(article, sel);
     const key = info.id || textKey(info.text);
@@ -211,13 +282,9 @@
       const cached = resultCache.get(info.id);
       if (cached && cached.sig !== sig) resultCache.delete(info.id);
     }
-    // X は表示の部品を使い回すので、別の投稿になっていたら作り直す
-    cleanup(article);
-    article.dataset.sfKey = key;
-    article.dataset.sfSig = sig;
-    article.dataset.sfGen = String(gen);
 
     if (peeking.has(key) || revealed.has(key)) {
+      mark(article, key, sig, info);
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
       const bar = peeking.has(key) ? peekBar(article, key) : knownBar(article, key);
       if (bar) {
@@ -230,17 +297,57 @@
     const result = SF.judge(info, ctx);
     const ms = performance.now() - t0;
     if (info.id && result.stage !== 'cache' && result.stage !== 'off') {
-      resultCache.set(info.id, { action: result.action, reason: result.reason, matched: result.matched, sig });
+      remember(info.id, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId });
+    }
+    if (relaxLater && article.dataset.sfAction === SF.ACTION.HIDE && result.action !== SF.ACTION.HIDE) {
+      relaxQueue.add(article);
+      scheduleIdle();
+      return;
     }
     if (result.stage !== 'off' && !counted.has(key)) {
+      capSet(counted);
       counted.add(key);
       recordMetrics(result, ms);
     }
     if (result.related && info.handle && info.id && !relatedSent.has(info.id)) {
+      capSet(relatedSent);
       relatedSent.add(info.id);
-      send({ type: 'relatedPost', handle: info.handle, id: info.id });
+      queueRelated(info.handle, info.id);
     }
+    mark(article, key, sig, info);
     apply(article, result, info, key);
+  }
+
+  // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
+  function mark(article, key, sig, info) {
+    cleanup(article);
+    const d = article.dataset;
+    d.sfKey = key;
+    d.sfSig = sig;
+    d.sfGen = String(gen);
+    setOrDelete(d, 'sfH', info.handle);
+    setOrDelete(d, 'sfQh', info.quotedHandle);
+    setOrDelete(d, 'sfQid', info.quotedId);
+  }
+  function setOrDelete(d, k, v) {
+    if (v) {
+      if (d[k] !== v) d[k] = v;
+    } else if (k in d) delete d[k];
+  }
+
+  // FF14 の話題の投稿は、2 秒ぶんまとめて背景に送る（1 件ごとにやりとりしない）
+  let relatedQueue = [];
+  let relatedTimer = null;
+  function queueRelated(handle, id) {
+    relatedQueue.push({ handle, id });
+    if (!relatedTimer) {
+      relatedTimer = setTimeout(() => {
+        relatedTimer = null;
+        const items = relatedQueue;
+        relatedQueue = [];
+        send({ type: 'relatedPosts', items });
+      }, 2000);
+    }
   }
 
   // ツールバーのアイコンに「このページで隠した数」を出す
@@ -516,16 +623,33 @@
     });
   }
 
+  // 投稿ごとの傘のボタン。どの投稿にも付くので、ひな形を複製するだけにし、押したときの処理は 1 か所で受ける
+  const menuState = new WeakMap(); // ボタン → { article, info, key, result }
+  let menuTemplate = null;
   function menuButton(article, info, key, result) {
-    const b = stopClicks(el('button', 'sf-menu-btn'));
-    b.type = 'button';
-    b.title = SF.CONFIG.APP_NAME;
-    b.setAttribute('aria-label', `${SF.CONFIG.APP_NAME}のメニュー`);
-    b.setAttribute('aria-haspopup', 'menu');
-    b.setAttribute('aria-expanded', 'false');
-    b.appendChild(icon('umbrella'));
-    b.addEventListener('click', (ev) => {
+    if (!menuTemplate) {
+      menuTemplate = el('button', 'sf-menu-btn');
+      menuTemplate.type = 'button';
+      menuTemplate.title = SF.CONFIG.APP_NAME;
+      menuTemplate.setAttribute('aria-label', `${SF.CONFIG.APP_NAME}のメニュー`);
+      menuTemplate.setAttribute('aria-haspopup', 'menu');
+      menuTemplate.setAttribute('aria-expanded', 'false');
+      menuTemplate.appendChild(icon('umbrella'));
+    }
+    const b = menuTemplate.cloneNode(true);
+    menuState.set(b, { article, info, key, result });
+    return b;
+  }
+  // X の投稿を開く処理より先に受け取って止める
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const b = ev.target instanceof Element && ev.target.closest('.sf-menu-btn');
+      const st = b && menuState.get(b);
+      if (!st) return;
       ev.preventDefault();
+      ev.stopPropagation();
+      const { article, info, key, result } = st;
       const open = article.querySelector(':scope > .sf-menu');
       closeMenus();
       if (open) return;
@@ -536,9 +660,9 @@
       b.setAttribute('aria-expanded', 'true');
       const first = m.querySelector('button');
       if (first) first.focus({ preventScroll: true });
-    });
-    return b;
-  }
+    },
+    true
+  );
 
   function menu(article, info, key, result) {
     const m = stopClicks(el('div', 'sf-menu'));
@@ -600,6 +724,8 @@
   });
 
   // ---------- X のテーマ（背景色）に合わせる ----------
+  // 3 秒ごとに見回るのはやめ、X が body / html の style・class を変えたときと、タブに戻ったときだけ見る。
+  // 読み取り（getComputedStyle）は監視の中ではなく、次のフレームでまとめて行う
 
   function detectTheme() {
     const body = document.body;
@@ -613,12 +739,29 @@
     }
     if (html.dataset.sfTheme !== theme) html.dataset.sfTheme = theme;
   }
-  setInterval(detectTheme, 3000);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', detectTheme);
-  else detectTheme(); // 入れた直後に開いているタブへ後から差し込まれたとき
+  let themeFrame = 0;
+  function scheduleTheme() {
+    if (themeFrame) return;
+    // 描画が終わったあとに読む（描画の前に読むと、見た目の計算をその場でやり直させてしまう）
+    themeFrame = requestAnimationFrame(() =>
+      setTimeout(() => {
+        themeFrame = 0;
+        detectTheme();
+      }, 0)
+    );
+  }
+  const themeObserver = new MutationObserver(scheduleTheme);
+  function watchTheme() {
+    themeObserver.observe(html, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
+    scheduleTheme();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTheme);
+  else watchTheme(); // 入れた直後に開いているタブへ後から差し込まれたとき
 
   // ---------- 計測 ----------
 
+  let metricsTimer = null;
   function recordMetrics(result, ms) {
     const d = metricsDelta || (metricsDelta = { judged: 0, totalMs: 0, maxMs: 0, stages: {}, actions: {} });
     d.judged += 1;
@@ -626,48 +769,220 @@
     d.maxMs = Math.max(d.maxMs, ms);
     d.stages[result.stage] = (d.stages[result.stage] || 0) + 1;
     d.actions[result.action] = (d.actions[result.action] || 0) + 1;
+    // 10 秒ぶんまとめて送る（何もないときはタイマーも動かさない）
+    if (!metricsTimer) metricsTimer = setTimeout(flushMetrics, 10000);
   }
-
-  setInterval(() => {
+  function flushMetrics() {
+    clearTimeout(metricsTimer);
+    metricsTimer = null;
     if (!metricsDelta) return;
     const delta = metricsDelta;
     metricsDelta = null;
     send({ type: 'metrics', delta });
-  }, 10000);
-
-  // ---------- 監視 ----------
-
-  function scanAll() {
-    document.querySelectorAll(sel.article).forEach(process);
   }
 
-  // MutationObserver はページの描画前に動くので、判定前の投稿が一瞬見えることはない
+  // ---------- 監視と、まとめて判定する仕組み ----------
+  // 監視（MutationObserver）は、届いた変化から判定する投稿を集め、まとめて 1 回で判定する（見た目の読み取りはしない）。
+  // 1 回は 8ms まで。残りは次のフレームの描画の前に回す。
+  // まだ判定していない投稿は content.css でぼかしてあるので、判定を待つあいだもネタバレは見えない。
+  // タブが隠れているあいだは集めるだけで、戻ったときに判定する。
+  // （次のフレームにまとめて回す形も試したが、X が投稿を足した処理と別に書き換えることになり、
+  //   見た目の計算と配置のやり直しが 2 割ほど増えたので、その場で処理する形にした）
+
+  const BUDGET_MS = 8;
+  const pending = new Set(); // 判定する投稿
+  const suggestPending = new Set(); // 判定する検索候補
+  const idleQueue = new Set(); // 判定し直す投稿のうち、見えていないもの（手が空いたときに回す）
+  const relaxQueue = new Set(); // 判定し直しで、隠していたものを出すことになった投稿
+  let relevantSel = '';
+  let flushFrame = 0;
+  let postCost = 1; // 1 件の処理にかかる時間（ms・移動平均）
+  let idleHandle = 0;
+
+  function scheduleFlush() {
+    if (flushFrame || document.hidden) return;
+    flushFrame = requestAnimationFrame(flush);
+  }
+  // start: この処理を始めた時刻（監視から呼ぶときは、変化を集めた時間も 8ms に含める）
+  function flush(start) {
+    if (flushFrame) {
+      cancelAnimationFrame(flushFrame);
+      flushFrame = 0;
+    }
+    if (!ctx) return;
+    if (typeof start !== 'number') start = performance.now();
+    updatePage();
+    for (const n of suggestPending) {
+      suggestPending.delete(n);
+      if (n.isConnected) judgeSuggest(n);
+    }
+    // 次の 1 件で 8ms を超えそうなら、残りは次のフレームに回す（1 件にかかる時間は、これまでの平均の 2 倍で見積もる）
+    for (const a of pending) {
+      const t = performance.now();
+      if (t - start + Math.max(postCost * 2, 0.5) > BUDGET_MS) break;
+      pending.delete(a);
+      if (a.isConnected) {
+        process(a);
+        postCost = postCost * 0.9 + (performance.now() - t) * 0.1;
+      }
+    }
+    if (pending.size || suggestPending.size) scheduleFlush();
+  }
+
+  const ric = globalThis.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 1000 }) : (fn) => setTimeout(() => fn({ timeRemaining: () => BUDGET_MS }), 50);
+  function scheduleIdle() {
+    if (idleHandle) return;
+    idleHandle = ric(idle);
+  }
+  function idle(deadline) {
+    idleHandle = 0;
+    if (!ctx) return;
+    if (document.hidden) {
+      // 隠れているあいだは何もしない。戻ったら続きをする
+      document.addEventListener('visibilitychange', scheduleIdle, { once: true });
+      return;
+    }
+    const start = performance.now();
+    const left = () => performance.now() - start < BUDGET_MS && (deadline.didTimeout || deadline.timeRemaining() > 1);
+    for (const a of idleQueue) {
+      if (!left()) break;
+      idleQueue.delete(a);
+      if (a.isConnected) process(a, true);
+    }
+    for (const a of relaxQueue) {
+      if (!left()) break;
+      relaxQueue.delete(a);
+      if (a.isConnected) {
+        a.dataset.sfGen = '';
+        process(a);
+      }
+    }
+    if (idleQueue.size || relaxQueue.size) scheduleIdle();
+  }
+
+  // 全部の投稿を判定し直す（語の一覧・レベルが変わったとき）。
+  // 最初の読み込みは上から順に。2 回目からは見えている投稿を先にし、残りは手が空いたときに回す
+  function rejudgeAll(first) {
+    const all = document.querySelectorAll(sel.article);
+    if (first) {
+      all.forEach((a) => pending.add(a));
+      scheduleSuggestAll();
+      scheduleFlush();
+      return;
+    }
+    scheduleSuggestAll();
+    requestAnimationFrame(() => {
+      const vh = innerHeight;
+      // 見えている投稿を探す（ここで 1 回だけ位置を読む。監視の中では読まない）
+      for (const a of all) {
+        if (!a.isConnected) continue;
+        const r = a.getBoundingClientRect();
+        if (r.bottom > -vh && r.top < vh * 2) process(a, true);
+        else idleQueue.add(a);
+      }
+      scheduleIdle();
+    });
+  }
+
+  // 一部の投稿者・投稿だけ判定し直す（FF14 勢に入った・外れた、「ネタバレが見えた」を付けた・外した）
+  function rejudgeSome(handles, ids) {
+    for (const [id, e] of resultCache) {
+      if ((e.h && handles.has(e.h)) || (e.qh && handles.has(e.qh)) || ids.has(id) || (e.qid && ids.has(e.qid))) resultCache.delete(id);
+    }
+    const q = [];
+    const v = (x) => JSON.stringify(String(x)); // 属性の値を CSS の文字列として書く
+    for (const h of handles) q.push(`[data-sf-h=${v(h)}]`, `[data-sf-qh=${v(h)}]`);
+    for (const id of ids) q.push(`[data-sf-key=${v(id)}]`, `[data-sf-qid=${v(id)}]`);
+    if (!q.length) return;
+    document.querySelectorAll(q.join(', ')).forEach((a) => {
+      a.dataset.sfGen = '';
+      pending.add(a);
+    });
+    scheduleFlush();
+  }
+
+  function scheduleSuggestAll() {
+    if (!sel.suggest) return;
+    document.querySelectorAll(sel.suggest).forEach((n) => suggestPending.add(n));
+  }
+
   // 自分で足した部品（案内・帯・メニュー・通知など）。ここが変わっても判定し直さない
   const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, style[data-sf]';
   const isOwn = (n) => n.nodeType === 1 && n.matches(OWN);
+  // node から article までのあいだ（article は含めない）に selector に当たる要素があるか。上の方までは見にいかない
+  function within(node, article, selector) {
+    for (let n = node; n && n !== article; n = n.parentElement) if (n.matches(selector)) return true;
+    return false;
+  }
+  let hiddenDirty = false;
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
-    const targets = new Set();
-    const suggests = new Set();
+    // 隠れているあいだは何も見ない。戻ったときにまとめて確かめる
+    if (document.hidden) {
+      hiddenDirty = true;
+      return;
+    }
+    const start = performance.now();
+    let any = false;
+    const both = sel.suggest ? `${sel.article}, ${sel.suggest}` : sel.article;
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      if (!t || t.closest(OWN)) continue; // 「5 秒だけ見る」の数字が変わったときなど
-      // 自分で足した・外した部品だけの変化は飛ばす
-      if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(isOwn)) continue;
-      const a = t && t.closest && t.closest(sel.article);
-      if (a) targets.add(a);
-      const sg = sel.suggest && t && t.closest && t.closest(sel.suggest);
-      if (sg) suggests.add(sg);
+      if (!t) continue;
+      if (r.type === 'characterData') {
+        // 文字だけの変化は、本文・投稿者・カードの中か、検索候補のときだけ（経過時間・いいねの数・「5 秒だけ見る」の数字は飛ばす）
+        if (t.closest('time')) continue;
+        const a = t.closest(sel.article);
+        if (a) {
+          if (!a.dataset.sfDone || within(t, a, relevantSel)) {
+            pending.add(a);
+            any = true;
+          }
+          continue;
+        }
+        const sg = sel.suggest && t.closest(sel.suggest);
+        if (sg) {
+          suggestPending.add(sg);
+          any = true;
+        }
+        continue;
+      }
+      if (t.closest(OWN)) continue;
+      if ([...r.addedNodes, ...r.removedNodes].every((n) => (n.nodeType !== 1 ? n.nodeType !== 3 : isOwn(n)))) continue;
+      const a = t.closest(sel.article);
+      if (a) {
+        // 判定済みの投稿の中の変化は、本文・投稿者・画像・カードに関わるときだけ（経過時間やいいねの数は飛ばす）
+        if (!a.dataset.sfDone || within(t, a, relevantSel) || [...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches(relevantSel) || n.querySelector(relevantSel)))) {
+          pending.add(a);
+          any = true;
+        }
+        continue;
+      }
+      const sg = sel.suggest && t.closest(sel.suggest);
+      if (sg) {
+        suggestPending.add(sg);
+        any = true;
+      }
       for (const n of r.addedNodes) {
         if (n.nodeType !== 1 || isOwn(n)) continue;
-        if (n.matches(sel.article)) targets.add(n);
-        else if (n.firstElementChild) n.querySelectorAll(sel.article).forEach((x) => targets.add(x));
-        if (sel.suggest && n.firstElementChild !== undefined) scanSuggest(n);
+        if (n.matches(sel.article)) pending.add(n);
+        else if (sel.suggest && n.matches(sel.suggest)) suggestPending.add(n);
+        else if (n.firstElementChild) {
+          for (const x of n.querySelectorAll(both)) (x.matches(sel.article) ? pending : suggestPending).add(x);
+        }
+        any = true;
       }
     }
-    targets.forEach(process);
-    suggests.forEach(judgeSuggest);
-    if (ctx) updatePage();
+    // その場で処理する（X が投稿を足したのと同じ流れの中で書き換えるので、描き直しが 1 回で済み、
+    // X が投稿の高さを測るのにも間に合う）。8ms を超えるぶんだけ次のフレームに回す。隠れているあいだは控えるだけ
+    if (any) flush(start);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !hiddenDirty || !ctx) return;
+    hiddenDirty = false;
+    // 隠れているあいだに変わったかもしれないので、いまある投稿を確かめる（中身が同じなら判定はしない）
+    document.querySelectorAll(sel.article).forEach((a) => pending.add(a));
+    scheduleSuggestAll();
+    scheduleFlush();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
@@ -814,15 +1129,6 @@
 
   // ---------- 検索欄の候補（仕様 2.16） ----------
 
-  function scanSuggest(root) {
-    if (!ctx || !sel.suggest) return;
-    const scope = root && root.querySelectorAll ? root : document;
-    const nodes = [];
-    if (scope.matches && scope.matches(sel.suggest)) nodes.push(scope);
-    scope.querySelectorAll(sel.suggest).forEach((n) => nodes.push(n));
-    for (const n of nodes) judgeSuggest(n);
-  }
-
   function judgeSuggest(node) {
     const raw = node.textContent || '';
     const sig = textKey(raw) + ':' + gen;
@@ -845,6 +1151,7 @@
     if (path !== lastPath) {
       lastPath = path;
       followingDone = false;
+      followingTries = 0;
       // フォロー・フォロワーの一覧は「おすすめユーザー」と同じ部品なので、そこでは隠さない
       const list = /^\/[^/]+\/(followers|following|verified_followers|followers_you_follow|creator-subscriptions)/.test(path) || path.startsWith('/i/connect_people');
       html.classList.toggle('sf-reco-page', !list);
@@ -853,8 +1160,15 @@
   }
 
   // 1. ホームを「フォロー中」で開く。ホームに来るたびに一度だけ切り替える（そのあと自分で「おすすめ」を押したら従う）
+  // タブを探すのはページ全体を見る重い処理なので、1 秒に 1 回まで、ホームに来てから 20 回まで
+  let followingTries = 0;
+  let followingAt = 0;
   function openFollowing() {
     if (followingDone || !ctx || ctx.level < 1 || !features.following || lastPath !== '/home' || !sel.homeTabs) return;
+    const now = performance.now();
+    if (followingTries >= 20 || now - followingAt < 1000) return;
+    followingTries++;
+    followingAt = now;
     const tabs = document.querySelectorAll(sel.homeTabs);
     if (!tabs.length) return;
     const tab = [...tabs].find((t) => /^(フォロー中|Following)$/.test((t.textContent || '').trim()));

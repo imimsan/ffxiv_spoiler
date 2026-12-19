@@ -42,12 +42,42 @@
   // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
   const AUTO_RELATED_POSTS = 3;
 
+  // 語の一覧ごとに、先頭の文字で引ける索引を 1 回だけ作る（一覧が変わったら作り直す）。
+  // 本文を 1 回なめるだけで、どの語が入っているかがわかる
+  const matchers = new WeakMap();
+  function matcherFor(words) {
+    let m = matchers.get(words);
+    if (!m) {
+      m = new Map();
+      for (const w of words) {
+        if (!w) continue;
+        const c = w[0];
+        if (!m.has(c)) m.set(c, []);
+        m.get(c).push(w);
+      }
+      matchers.set(words, m);
+    }
+    return m;
+  }
+
   function findWords(text, words, ignored) {
     const hits = [];
     if (!text || !words) return hits;
-    for (const w of words) {
-      if (w && text.includes(w) && !(ignored && ignored.has(w))) hits.push(w);
+    if (!Array.isArray(words) || words.length < 8) {
+      for (const w of words) {
+        if (w && text.includes(w) && !(ignored && ignored.has(w))) hits.push(w);
+      }
+      return hits;
     }
+    const m = matcherFor(words);
+    const found = new Set();
+    for (let i = 0; i < text.length; i++) {
+      const list = m.get(text[i]);
+      if (!list) continue;
+      for (const w of list) if (!found.has(w) && text.startsWith(w, i)) found.add(w);
+    }
+    // 一覧の順に返す（これまでと同じ順）
+    for (const w of words) if (found.has(w) && !(ignored && ignored.has(w))) hits.push(w);
     return hits;
   }
 

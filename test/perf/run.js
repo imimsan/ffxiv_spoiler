@@ -1,0 +1,204 @@
+// 重さの試験: 拡張機能を読み込んだ本物の Chromium（headless）で、X に似せたタイムライン（300 件）を
+// CPU を 4 倍遅くして流し、拡張機能の処理の量を測る。予算を超えたら失敗にする。
+//
+//   npm run perf                        # 30 秒スクロール、60 秒メモリ
+//   PERF_SCROLL_SECONDS=60 PERF_MEMORY_SECONDS=600 npm run perf   # 長め（10 分）
+//
+// 本物の X には接続しない（x.com への通信はこの見本に差し替え、ほかは 503 を返す）。
+// 最終確認は、本物の X を開いて Chrome のタスクマネージャーで見る。
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const puppeteer = require('puppeteer');
+const { page: mockPage } = require('./mock-x.js');
+
+// PERF_EXTENSION で、比べたい別の版のフォルダを指定できる
+const EXT = process.env.PERF_EXTENSION || path.join(__dirname, '../../extension');
+const SCROLL_S = +(process.env.PERF_SCROLL_SECONDS || 30);
+const MEM_S = +(process.env.PERF_MEMORY_SECONDS || 60);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 予算（ここを超えたら失敗）
+const BUDGET = {
+  judgePerNewPost: 1.02, // 新しい投稿 1 件あたりの判定（戻ってきた投稿は 0 回のはず）
+  extractPerAddedPost: 1.1, // 投稿 1 件あたりの読み取り
+  maxBatchMs: 12, // 1 回のまとまりの処理の最大（目標は 8ms。ガベージコレクションなどのぶれで、まれに少し超える）
+  over8Share: 0.01, // 8ms を超えたまとまりの割合
+  extensionSharePct: 5, // スクロール中の拡張機能の処理の割合
+  idleMsPerSec: 2, // 何もしないときの処理（1 秒あたり）
+  hiddenMsPerSec: 1, // タブが隠れているときの処理（1 秒あたり）
+  layoutReadsInObserver: 0, // 監視の中での見た目の読み取り
+  longTasksVsBaseline: 1.5, // 50ms を超える処理の数（拡張機能なしの何倍まで）
+  droppedFramesVsBaseline: 1.5, // 落ちたフレームの数（拡張機能なしの何倍まで）
+  heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
+};
+
+// 計測用の 2 ファイルを content_scripts に差し込んだ写しを作る
+function prepare() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfperf-'));
+  fs.cpSync(EXT, dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'perf'));
+  fs.copyFileSync(path.join(__dirname, 'inst-pre.js'), path.join(dir, 'perf/pre.js'));
+  fs.copyFileSync(path.join(__dirname, 'inst-post.js'), path.join(dir, 'perf/post.js'));
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  const js = m.content_scripts[0].js;
+  js.splice(js.indexOf('src/content/content.js'), 0, 'perf/post.js');
+  js.unshift('perf/pre.js');
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(m));
+  return dir;
+}
+
+async function readPerf(p) {
+  return p.evaluate(() => {
+    document.dispatchEvent(new CustomEvent('sf-perf-read'));
+    const a = document.documentElement.getAttribute('data-sf-perf');
+    return a ? JSON.parse(a) : null;
+  });
+}
+
+async function run(withExtension) {
+  const ext = withExtension ? prepare() : null;
+  const args = ['--no-sandbox', '--no-proxy-server', '--window-size=1280,900'];
+  if (ext) args.push(`--disable-extensions-except=${ext}`, `--load-extension=${ext}`);
+  const b = await puppeteer.launch({ headless: true, args, defaultViewport: { width: 1280, height: 900 } });
+  const r = {};
+  try {
+    if (ext) {
+      const sw = await (await b.waitForTarget((t) => t.type() === 'service_worker', { timeout: 20000 })).worker();
+      await sleep(1000);
+      const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
+      await sw.evaluate(async (myWords) => {
+        const { settings } = await chrome.storage.local.get('settings');
+        await chrome.storage.local.set({
+          settings: Object.assign({}, settings, { level: 3, levelChosen: true, palette: 'pink' }),
+          myWords,
+          introSeen: Date.now(),
+        });
+      }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))));
+      for (const t of b.targets()) if (t.type() === 'page' && t.url().includes('welcome')) await (await t.page()).close();
+    }
+    const p = await b.newPage();
+    await p.setRequestInterception(true);
+    p.on('request', (q) => {
+      if (q.url().startsWith('https://x.com/')) q.respond({ contentType: 'text/html; charset=utf-8', body: mockPage({ count: 300 }) });
+      else if (q.url().startsWith('data:')) q.continue();
+      else q.respond({ status: 503, body: '' });
+    });
+    const cdp = await p.createCDPSession();
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await cdp.send('HeapProfiler.enable');
+    const heap = async () => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576;
+    };
+    await p.goto('https://x.com/home', { waitUntil: 'load' });
+    await sleep(4000);
+    // なじませる: 15 秒スクロールして、FF14 勢の自動判定が落ち着くまで待つ（測るのはそのあと）
+    await p.evaluate(() => __mock.startScroll());
+    await sleep(15000);
+    await p.evaluate(() => __mock.stop());
+    await sleep(5000);
+    if (ext) await p.evaluate(() => document.dispatchEvent(new CustomEvent('sf-perf-reset')));
+    const B = ext ? await readPerf(p) : null;
+    const m0 = await p.evaluate(() => ({ added: __mock.added, returning: __mock.returning }));
+
+    // スクロール（X のテーマも途中で 2 回変える）
+    await p.evaluate(() => { __mock.reset(); __mock.startScroll(); __mock.startLiving(); });
+    const ts = Date.now();
+    for (let s = 0; s < SCROLL_S; s++) {
+      if (s === Math.floor(SCROLL_S / 3)) await p.evaluate(() => __mock.setTheme('dark'));
+      if (s === Math.floor((2 * SCROLL_S) / 3)) await p.evaluate(() => __mock.setTheme('dim'));
+      await sleep(1000);
+    }
+    const wall = Date.now() - ts;
+    const M = await p.evaluate(() => ({ ...__mock }));
+    r.frames = M.frames;
+    r.droppedFrames = M.longFrames;
+    r.longTasks = M.longTasks;
+    const added = M.added - m0.added;
+    const newPosts = added - (M.returning - m0.returning);
+    if (ext) {
+      const P = await readPerf(p);
+      Object.assign(r, {
+        postsAdded: added,
+        newPosts,
+        judgePerNewPost: (P.judgeWork - B.judgeWork) / newPosts,
+        extractPerAddedPost: (P.extract - B.extract) / added,
+        maxBatchMs: P.maxBatchMs,
+        over8Share: (P.over8 - B.over8) / Math.max(1, P.calls - B.calls),
+        extensionSharePct: ((P.busyMs - B.busyMs) / wall) * 100,
+        layoutReadsInObserver: P.layoutReadsInObserver,
+      });
+      // 何もしない 20 秒（X が経過時間やいいねの数だけ書き換える）
+      await p.evaluate(() => { __mock.stop(); __mock.startLiving(); });
+      await sleep(1000);
+      const I0 = await readPerf(p);
+      await sleep(20000);
+      const I1 = await readPerf(p);
+      r.idleMsPerSec = (I1.busyMs - I0.busyMs) / 20;
+      // タブを隠す 20 秒
+      const other = await b.newPage();
+      await other.bringToFront();
+      await sleep(500);
+      r.hiddenState = await p.evaluate(() => document.visibilityState);
+      const H0 = await readPerf(p);
+      await sleep(20000);
+      const H1 = await readPerf(p);
+      r.hiddenMsPerSec = (H1.hiddenBusyMs - H0.hiddenBusyMs) / 20;
+      await p.bringToFront();
+      await p.evaluate(() => __mock.stop());
+      // 長くスクロールしたときのメモリ（ガベージコレクションのあと、15 秒ごと）
+      if (MEM_S > 0) {
+        await p.evaluate(() => __mock.startScroll());
+        const samples = [];
+        for (let s = 0; s < MEM_S; s += 15) {
+          await sleep(15000);
+          samples.push(await heap());
+        }
+        await p.evaluate(() => __mock.stop());
+        const third = Math.max(1, Math.floor(samples.length / 3));
+        const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+        r.heapSamplesMB = samples.map((x) => +x.toFixed(1));
+        r.heapGrowthMB = avg(samples.slice(-third)) - avg(samples.slice(0, third));
+        r.memoryPosts = await p.evaluate(() => __mock.added);
+      }
+    }
+  } finally {
+    await b.close();
+    if (ext) fs.rmSync(ext, { recursive: true, force: true });
+  }
+  return r;
+}
+
+async function main() {
+  const base = await run(false);
+  const cur = await run(true);
+  const checks = [
+    ['新しい投稿 1 件あたりの判定', cur.judgePerNewPost, BUDGET.judgePerNewPost, '回'],
+    ['投稿 1 件あたりの読み取り', cur.extractPerAddedPost, BUDGET.extractPerAddedPost, '回'],
+    ['1 回のまとまりの最大', cur.maxBatchMs, BUDGET.maxBatchMs, 'ms'],
+    ['8ms を超えたまとまりの割合', cur.over8Share, BUDGET.over8Share, ''],
+    ['スクロール中の拡張機能の処理の割合', cur.extensionSharePct, BUDGET.extensionSharePct, '%'],
+    ['何もしないときの処理', cur.idleMsPerSec, BUDGET.idleMsPerSec, 'ms/秒'],
+    ['タブが隠れているときの処理', cur.hiddenMsPerSec, BUDGET.hiddenMsPerSec, 'ms/秒'],
+    ['監視の中での見た目の読み取り', cur.layoutReadsInObserver, BUDGET.layoutReadsInObserver, '回'],
+    ['50ms を超える処理（拡張機能なしとの比）', cur.longTasks / Math.max(1, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
+    ['落ちたフレーム（拡張機能なしとの比）', cur.droppedFrames / Math.max(1, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
+  ];
+  if (MEM_S > 0) checks.push(['長くスクロールしたときのメモリの増え方', cur.heapGrowthMB, BUDGET.heapGrowthMB, 'MB']);
+  let ok = true;
+  console.log(`スクロール ${SCROLL_S} 秒・メモリ ${MEM_S} 秒・CPU 4 倍遅く・投稿 300 件`);
+  for (const [name, v, max, unit] of checks) {
+    const pass = v <= max;
+    if (!pass) ok = false;
+    console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${max}${unit} まで）`);
+  }
+  console.log(JSON.stringify({ baseline: base, extension: cur }));
+  if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

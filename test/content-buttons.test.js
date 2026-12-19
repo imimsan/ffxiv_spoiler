@@ -61,3 +61,19 @@ test('報告したら、報告のボタンは消える', async () => {
   const l = labels(art);
   assert.ok(!l.includes('隠す必要なかった') && !l.includes('間違った語'), l.join(','));
 });
+
+test('投稿の傘のボタンを押すとメニューが開き、X の投稿を開く処理には届かない', async () => {
+  const h = await open({ n: 6 });
+  await sleep(600);
+  const art = h.w.document.querySelector('[data-sf-action="show"]');
+  const btn = art.querySelector(':scope > .sf-menu-btn');
+  assert.ok(btn, '傘のボタンがある');
+  let reached = 0;
+  art.addEventListener('click', () => reached++);
+  btn.click();
+  assert.ok(art.querySelector(':scope > .sf-menu'), 'メニューが開く');
+  assert.equal(btn.getAttribute('aria-expanded'), 'true');
+  assert.equal(reached, 0, '投稿のクリックには届かない');
+  btn.click();
+  assert.ok(!art.querySelector(':scope > .sf-menu'), 'もう一度押すと閉じる');
+});

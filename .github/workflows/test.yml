@@ -11,4 +11,19 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
       - run: npm test
+  # 重さの試験（test/perf/run.js）。本物の Chromium で X に似せたタイムラインを流し、予算を超えたら失敗する
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run perf
+        env:
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '90'
