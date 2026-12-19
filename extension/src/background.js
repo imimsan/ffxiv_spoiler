@@ -267,6 +267,16 @@ async function holdReport(kind, value) {
   scheduleHeldFlush(HOLD_MS);
 }
 
+// 自分で登録し直した語は、前に「間違った語」「もう知っている」にしていても、この端末でまた使う。
+// （「もう知っている」の控えが残っていて、登録し直しても隠れなかった）。書き込む値を返す
+async function unignore(value) {
+  const { ignoredWords, knownWords } = await store.get(['ignoredWords', 'knownWords']);
+  return {
+    ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((w) => w !== value)),
+    knownWords: SF.encode(SF.decode(knownWords, []).filter((w) => w.v !== value)),
+  };
+}
+
 // 取り置き中の登録を取り消す（kind を渡せば、その種類で取り置き直す）。送信済みなら通常の取り消しを送る
 async function changeHeld(raw, kind) {
   const value = SF.normalize(raw);
@@ -279,10 +289,12 @@ async function changeHeld(raw, kind) {
     const mine = SF.decode(s.myWords, []);
     const entry = mine.find((w) => w.v === value);
     const others = mine.filter((w) => w.v !== value);
+    const extra = {};
     if (kind === 'spoiler' || kind === 'related') {
       others.push({ v: value, raw: entry ? entry.raw : String(raw).trim().slice(0, 100), kind, t: Date.now() });
+      Object.assign(extra, await unignore(value));
     }
-    await store.set({ pending: SF.encode(rest), myWords: SF.encode(others) });
+    await store.set(Object.assign({ pending: SF.encode(rest), myWords: SF.encode(others) }, extra));
   });
   if (!wasHeld) {
     // 8 秒を過ぎて送ったあと。ふつうの取り消しを送る
@@ -323,12 +335,11 @@ async function addWord(raw, kind = 'spoiler', { hold = false } = {}) {
   if (error) return { ok: false, error };
   // 本人の環境ではすぐに隠れ始める（仕様 2.9 の 1）
   await serial(async () => {
-    const { myWords, ignoredWords } = await store.get(['myWords', 'ignoredWords']);
+    const { myWords } = await store.get('myWords');
     const list = SF.decode(myWords, []).filter((w) => !(w.v === value && w.kind === kind));
     // v は判定用（表記をそろえた形）、raw は一覧に出すための入力どおりの形
     list.push({ v: value, raw: String(raw).trim().slice(0, 100), kind, t: Date.now() });
-    const ignored = SF.decode(ignoredWords, []).filter((w) => w !== value);
-    await store.set({ myWords: SF.encode(list), ignoredWords: SF.encode(ignored) });
+    await store.set(Object.assign({ myWords: SF.encode(list) }, await unignore(value)));
   });
   if (!(await takeDailyQuota())) return { ok: true, local: true, error: 'rate_limited' };
   if (hold) {
@@ -423,15 +434,36 @@ async function setAuthor(handle, isFF14) {
 }
 
 // 関連語つき投稿の回数（FF14 勢の自動判定用。仕様 5.3）
+// FF14 の話題の投稿は、タイムラインを流すと次々に来る。1 件ごとに保存すると、そのたびに
+// 開いている X のタブすべてに変更が届くので、数秒ぶんまとめて 1 回だけ保存する
+const RELATED_FLUSH_MS = 3000;
+const relatedBuffer = new Map(); // 投稿者 → 投稿 ID の集まり
+let relatedTimer = null;
 async function relatedPost(handle, id) {
   if (!handle || !id) return;
+  if (!relatedBuffer.has(handle)) relatedBuffer.set(handle, new Set());
+  relatedBuffer.get(handle).add(id);
+  if (!relatedTimer) relatedTimer = setTimeout(flushRelated, RELATED_FLUSH_MS);
+}
+async function flushRelated() {
+  relatedTimer = null;
+  if (!relatedBuffer.size) return;
+  const batch = [...relatedBuffer];
+  relatedBuffer.clear();
   await serial(async () => {
     const { authorStats } = await store.get('authorStats');
     const s = Object.assign({}, authorStats);
-    const ids = s[handle] || [];
-    if (ids.includes(id) || ids.length >= SF_AUTO_LIMIT) return;
-    s[handle] = ids.concat(id);
-    await store.set({ authorStats: s });
+    let changed = false;
+    for (const [handle, ids] of batch) {
+      let list = s[handle] || [];
+      for (const id of ids) {
+        if (list.includes(id) || list.length >= SF_AUTO_LIMIT) continue;
+        list = list.concat(id);
+        changed = true;
+      }
+      s[handle] = list;
+    }
+    if (changed) await store.set({ authorStats: s });
   });
 }
 const SF_AUTO_LIMIT = 3;
@@ -549,6 +581,9 @@ async function addReadLater(items) {
   return { ok: true };
 }
 
+// ツールバーのアイコンには件数を出さない（以前の版が出した数字も消す）
+chrome.action.setBadgeText({ text: '' }).catch(() => {});
+
 const handlers = {
   readLater: (m) => addReadLater(m.items),
   listReadLater: async () => ({ items: (await store.get('readLater')).readLater || [] }),
@@ -577,6 +612,11 @@ const handlers = {
   hidePost: (m) => hidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
   relatedPost: (m) => relatedPost(m.handle, m.id).then(() => ({ ok: true })),
+  // content.js が 2 秒ぶんまとめて送る形
+  relatedPosts: async (m) => {
+    for (const it of (Array.isArray(m.items) ? m.items : []).slice(0, 500)) if (it) await relatedPost(it.handle, it.id);
+    return { ok: true };
+  },
   metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: () => sync().then(getStatus),
@@ -624,15 +664,9 @@ const handlers = {
     return { ok: true };
   },
   getStatus: () => getStatus(),
-  badge: (m, sender) => {
-    const tabId = sender && sender.tab && sender.tab.id;
-    if (tabId === undefined) return { ok: false };
-    const n = m.count | 0;
-    chrome.action.setBadgeBackgroundColor({ tabId, color: '#1d9bf0' });
-    chrome.action.setBadgeText({ tabId, text: n > 0 ? (n > 999 ? '999+' : String(n)) : '' });
-    chrome.action.setTitle({ tabId, title: n > 0 ? `${C.APP_NAME}: このページで ${n} 件を隠しています` : C.APP_NAME });
-    return { ok: true };
-  },
+  // 以前の版が送っていた件数（ツールバーのアイコンに出すのはやめた）。届いても何もしない
+  badge: () => ({ ok: true }),
+
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

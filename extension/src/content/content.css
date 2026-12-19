@@ -1,7 +1,9 @@
-/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8）
+/* ちらつき対策: 判定済みの印がない投稿は、判定が終わるまで描かない（仕様 2.8）。
+   以前はぼかし（filter: blur）だったが、遅い PC では新しい投稿が出るたびにぼかしの描画が重く、
+   画面の描き直しの回数が半分ほどに減っていたので、描かないだけにした（場所はそのまま取る）。
    ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
 html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
-  filter: blur(16px) !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
@@ -14,41 +16,103 @@ html.sf-hide-trends [data-testid="trend"] {
   display: none !important;
 }
 
-/* ---------- 色（X のテーマに合わせる: ライト / ダークブルー / ブラック） ---------- */
+/* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、content.js が data-sf-palette を付ける） ----------
+   投稿の背景は X のまま。傘の印・案内・帯・ボタン・通知だけ色を付ける。
+   パステルの 2 つは X が暗いテーマでもいつも淡い色で、背景と文字の色を自分で持つ（X の白い文字を受け継がない）。
+   ライト・ダークはパステルでない元の見た目で、X のテーマ（ライト / ダークブルー / ブラック）に合わせる */
+
+/* パステルブルー（既定。背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
 html {
+  --sf-font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-fg: #1b3a5c;
+  --sf-sub: #4a6580;
+  --sf-line: #c9dff0;
+  --sf-card: #eaf6ff;
+  --sf-pop-bg: #ffffff;
+  --sf-hover: rgba(27, 58, 92, 0.07);
+  --sf-warn: #c9182b;
+  --sf-shadow: 0 6px 24px rgba(27, 58, 92, 0.22), 0 0 2px rgba(27, 58, 92, 0.2);
+  --sf-accent: #3d8fd6;
+  --sf-accent-text: #1b3a5c;
+  --sf-accent-soft: #d6ecfa;
+  --sf-pri-bg: #9ad4f5;
+  --sf-pri-fg: #1b3a5c;
+  --sf-tint: #d6ecfa; /* X 上の帯・隠した投稿の案内 */
+  --sf-btn-bg: #ffffff;
+  --sf-pri-shadow: 0 3px 0 var(--sf-accent);
+  --sf-mark: var(--sf-accent); /* 投稿の左下の傘の印 */
+  /* 選択時のアイコンと通知の色 */
+  --sf-chip-bg: var(--sf-pri-bg);
+  --sf-chip-fg: var(--sf-pri-fg);
+}
+/* パステルピンク（背景 #FFF0F5・パネル #FFFFFF・ボタン #F7B6CC・文字 #5A2A3C・帯 #FBDDE7） */
+html[data-sf-palette="pink"] {
+  --sf-fg: #5a2a3c;
+  --sf-sub: #7a5262;
+  --sf-line: #f0cfdb;
+  --sf-card: #fff0f5;
+  --sf-hover: rgba(90, 42, 60, 0.07);
+  --sf-shadow: 0 6px 24px rgba(90, 42, 60, 0.22), 0 0 2px rgba(90, 42, 60, 0.2);
+  --sf-accent: #e8679b;
+  --sf-accent-text: #5a2a3c;
+  --sf-accent-soft: #fbdde7;
+  --sf-pri-bg: #f7b6cc;
+  --sf-pri-fg: #5a2a3c;
+  --sf-tint: #fbdde7;
+}
+/* ライト・ダーク: 元の見た目（X の青）。明るさは X のテーマに合わせる */
+html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
+  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
   --sf-fg: #0f1419;
   --sf-sub: #536471;
   --sf-line: #eff3f4;
   --sf-card: #f7f9f9;
   --sf-pop-bg: #ffffff;
   --sf-hover: rgba(15, 20, 25, 0.06);
-  --sf-accent: #1d9bf0;
-  --sf-accent-soft: rgba(29, 155, 240, 0.12);
-  --sf-warn: #f4212e;
+  --sf-warn: #c9182b;
   --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.2), 0 0 3px 1px rgba(101, 119, 134, 0.15);
-  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-accent: #1d9bf0;
+  --sf-accent-text: #1d9bf0;
+  --sf-accent-soft: rgba(29, 155, 240, 0.12);
+  --sf-pri-bg: var(--sf-fg);
+  --sf-pri-fg: var(--sf-pop-bg);
+  --sf-pri-shadow: none;
+  --sf-tint: var(--sf-card);
+  --sf-btn-bg: transparent;
+  --sf-chip-bg: #1d9bf0;
+  --sf-chip-fg: #ffffff;
+  --sf-mark: var(--sf-sub);
 }
-html[data-sf-theme="dim"] {
+html[data-sf-theme="dim"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-fg: #f7f9f9;
   --sf-sub: #8b98a5;
   --sf-line: #38444d;
   --sf-card: #1e2732;
   --sf-pop-bg: #15202b;
   --sf-hover: rgba(247, 249, 249, 0.08);
+  --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(136, 153, 166, 0.2), 0 0 3px 1px rgba(136, 153, 166, 0.15);
 }
-html[data-sf-theme="dark"] {
+html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-fg: #e7e9ea;
   --sf-sub: #71767b;
   --sf-line: #2f3336;
   --sf-card: #16181c;
   --sf-pop-bg: #000000;
   --sf-hover: rgba(231, 233, 234, 0.08);
+  --sf-warn: #f4636e;
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
 }
 
-[data-sf-done] {
+/* 傘のボタンを置くための基準。X が位置の決め方を指定していればそちらを優先する（:where で強さを 0 にする） */
+:where([data-sf-done]) {
   position: relative;
+}
+/* X の投稿（article）は横並びの flex。案内の帯を足したとき（content.js が data-sf-bar を付ける）は折り返して、
+   帯を投稿の下の 1 行に置く（折り返さないと帯が投稿の右に縦長の列として並んでしまう）。
+   子を見て当てはめる書き方（has 疑似クラス）は、X のように DOM がよく変わるページで重くなるので使わない */
+[data-sf-done][data-sf-bar] {
+  flex-wrap: wrap;
 }
 
 /* ---------- 隠した投稿: 中身を消して案内だけ出す ---------- */
@@ -64,11 +128,13 @@ html[data-sf-theme="dark"] {
   gap: 12px;
   margin: 10px 16px;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--sf-card);
-  border: 1px solid var(--sf-line);
+  border-radius: 20px;
+  background: var(--sf-tint);
+  border: 1.5px dashed var(--sf-accent);
   cursor: default;
   flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .sf-ph-icon {
   flex: 0 0 auto;
@@ -105,21 +171,90 @@ html[data-sf-theme="dark"] {
   flex-wrap: wrap;
 }
 
-/* ---------- 画像・動画だけぼかす ---------- */
-/* 要素そのものに filter をかけると枠の外までにじむので、上にすりガラスを重ねる */
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) {
+/* ---------- 画像・動画の「傘のカバー」 ----------
+   元の画像は描かず（visibility: hidden）、色の付いたカバーで覆って、傘の印と「ネタバレの可能性」を真ん中に出す。
+   カバーの色は X のテーマではなく、設定の「色」で決まる（ライト=淡い灰色・ダーク=濃い紺・パステル=帯と同じ淡い色）。
+   重くならないように、ぼかし（filter / backdrop-filter）・画像ファイル・動きは使わない。模様は CSS のグラデーションだけ。
+   模様は水玉（既定）と細い斜線の 2 種類。html[data-sf-cover="lines"] で斜線になる */
+html {
+  --sf-cover-bg: #d6ecfa;
+  --sf-cover-fg: #1b3a5c;
+  --sf-cover-dot: rgba(27, 58, 92, 0.10);
+  --sf-cover-line: #b9d9ef;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231b3a5c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+  --sf-cover-pattern: radial-gradient(circle, var(--sf-cover-dot) 1.6px, transparent 2.2px) 0 0 / 14px 14px;
+}
+html[data-sf-cover="lines"] {
+  --sf-cover-pattern: repeating-linear-gradient(45deg, var(--sf-cover-dot) 0 1px, transparent 1px 9px);
+}
+html[data-sf-palette="pink"] {
+  --sf-cover-bg: #fbdde7;
+  --sf-cover-fg: #5a2a3c;
+  --sf-cover-dot: rgba(90, 42, 60, 0.10);
+  --sf-cover-line: #efc3d3;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235a2a3c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
+html[data-sf-palette="light"] {
+  --sf-cover-bg: #eef1f4;
+  --sf-cover-fg: #4b5560;
+  --sf-cover-dot: rgba(75, 85, 96, 0.10);
+  --sf-cover-line: #d5dbe1;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234b5560' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
+html[data-sf-palette="dark"] {
+  --sf-cover-bg: #1b2838;
+  --sf-cover-fg: #d6dde5;
+  --sf-cover-dot: rgba(214, 221, 229, 0.10);
+  --sf-cover-line: #2f4256;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d6dde5' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
+}
+/* カバーを重ねる基準。X は画像を絶対位置で全面に置いているので、その指定を上書きしない
+   （以前は上書きしていて、画像の高さが 0 になり、空の枠が残ったり、投稿どうしが重なったりしていた）。
+   :where で強さを 0 にし、X が何も指定していないときだけ効かせる */
+:where(article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])) {
   position: relative;
   overflow: hidden;
 }
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+/* 元の画像・動画は描かない（大きさはそのまま残るので、縦横の比率は変わらない） */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > * {
+  visibility: hidden !important;
+}
+/* カバー（塗り・模様・細い枠） */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 5;
-  backdrop-filter: blur(32px) saturate(0.7);
-  -webkit-backdrop-filter: blur(32px) saturate(0.7);
-  background: rgba(127, 127, 127, 0.25);
+  border-radius: inherit;
+  background: var(--sf-cover-pattern), var(--sf-cover-bg);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+  visibility: visible;
+}
+/* 傘の印と「ネタバレの可能性」 */
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after {
+  content: "ネタバレの可能性";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 44px;
+  box-sizing: border-box;
+  font: 700 13px/1.3 var(--sf-font);
+  color: var(--sf-cover-fg);
+  background: var(--sf-cover-mark) no-repeat center calc(50% - 12px) / 30px 30px;
+  visibility: visible;
   pointer-events: auto;
+  cursor: default;
+}
+/* 複数の画像が並ぶ投稿・引用の中の画像・小さなカードの画像では、小さいので傘の印だけ */
+article[data-sf-action="blurMedia"][data-sf-media="many"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"])::after,
+article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::after {
+  content: "";
+  padding-top: 0;
+  background-position: center;
+  background-size: 24px 24px;
 }
 
 .sf-mediabar,
@@ -131,11 +266,15 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 8px;
   margin: 0 16px 12px 72px;
   padding: 6px 8px 6px 12px;
-  border-radius: 16px;
+  border-radius: 20px;
   flex-wrap: wrap;
-  background: var(--sf-card);
-  border: 1px solid var(--sf-line);
+  background: var(--sf-tint);
+  border: 1.5px solid var(--sf-line);
   cursor: default;
+  /* 横並びの投稿の中でも、1 行ぶんの幅で下に置く。左右の余白と合わせて 100% を 1px 超えるので必ず折り返す */
+  box-sizing: border-box;
+  flex: 0 0 calc(100% - 87px);
+  align-self: flex-start;
 }
 .sf-mediabar svg,
 .sf-revealbar svg {
@@ -160,11 +299,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
 /* ---------- ボタン ---------- */
 .sf-btn {
   font: 700 14px/1 var(--sf-font);
-  border: 1px solid var(--sf-line);
+  border: 1.5px solid var(--sf-line);
   border-radius: 999px;
   padding: 8px 16px;
   min-height: 32px;
-  background: transparent;
+  background: var(--sf-btn-bg);
   color: var(--sf-fg);
   cursor: pointer;
   white-space: nowrap;
@@ -173,12 +312,14 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   background: var(--sf-hover);
 }
 .sf-btn.sf-primary {
-  background: var(--sf-fg);
-  border-color: var(--sf-fg);
-  color: var(--sf-pop-bg);
+  background: var(--sf-pri-bg);
+  border-color: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
+  box-shadow: var(--sf-pri-shadow);
 }
 .sf-btn.sf-primary:hover {
-  opacity: 0.88;
+  background: var(--sf-pri-bg);
+  filter: brightness(1.04);
 }
 .sf-btn.sf-small {
   font-size: 13px;
@@ -205,7 +346,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: var(--sf-sub);
+  color: var(--sf-mark);
   cursor: pointer;
   opacity: 0.75; /* 初めての人にも見つけられるよう、常にはっきりめに出す（仕様 2.20） */
   z-index: 2;
@@ -236,24 +377,31 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   font: 15px/1.4 var(--sf-font);
   background: var(--sf-pop-bg);
   color: var(--sf-fg);
-  border-radius: 12px;
+  border-radius: 20px;
   box-shadow: var(--sf-shadow);
-  padding: 4px 0;
+  padding: 6px;
   min-width: 240px;
   overflow: hidden;
 }
+/* 投稿の傘のメニューは、投稿の中ではなくページのいちばん上に、画面に対する位置で出す。
+   X のタイムラインは投稿ごとに重なりの順番が決まっていて、投稿の中に置くと次の投稿の下に隠れて崩れて見えるため */
 .sf-menu {
-  left: 16px;
-  bottom: 44px;
-}
-.sf-menu.sf-menu-down {
-  bottom: auto;
-  top: calc(100% - 8px);
+  position: fixed;
+  max-width: calc(100vw - 16px);
 }
 .sf-menu-head {
   font-size: 12px;
   color: var(--sf-sub);
-  padding: 8px 16px 4px;
+  padding: 6px 10px 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sf-menu-head svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--sf-accent);
+  flex: 0 0 auto;
 }
 .sf-menu button,
 .sf-pop button {
@@ -267,6 +415,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   font: 700 15px/1.3 var(--sf-font);
   color: inherit;
   padding: 11px 16px;
+  border-radius: 12px;
   cursor: pointer;
 }
 .sf-menu button.sf-danger {
@@ -292,8 +441,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   padding: 0 14px 0 10px;
   border-radius: 999px;
   border: none;
-  background: var(--sf-accent);
-  color: #fff;
+  background: var(--sf-chip-bg);
+  color: var(--sf-chip-fg);
   font: 700 14px/1 var(--sf-font);
   white-space: nowrap;
   cursor: pointer;
@@ -337,11 +486,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   bottom: 32px;
   transform: translateX(-50%);
   z-index: 2147483647;
-  font: 15px/1.45 var(--sf-font);
-  background: var(--sf-accent);
-  color: #fff;
-  padding: 12px 18px;
-  border-radius: 6px;
+  font: 700 15px/1.45 var(--sf-font);
+  background: var(--sf-chip-bg);
+  color: var(--sf-chip-fg);
+  padding: 12px 20px;
+  border-radius: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   max-width: min(640px, 92vw);
   display: flex;
@@ -354,11 +503,11 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   flex: 1 1 auto;
 }
 .sf-toast .sf-btn {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.6);
+  color: var(--sf-chip-fg);
+  border-color: currentColor;
 }
 .sf-toast .sf-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.35);
 }
 @keyframes sf-toast-in {
   from {
@@ -387,7 +536,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 10px;
   max-width: min(640px, 92vw);
   padding: 10px 12px 10px 14px;
-  border-radius: 12px;
+  border-radius: 20px;
   font: 14px/1.45 var(--sf-font);
   color: var(--sf-fg);
   background: var(--sf-pop-bg);
@@ -414,9 +563,9 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   gap: 8px 10px;
   margin: 8px 0 4px;
   padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--sf-accent-soft);
-  border: 1px solid var(--sf-accent);
+  border-radius: 20px;
+  background: var(--sf-tint);
+  border: 1.5px dashed var(--sf-accent);
 }
 .sf-compose .sf-msg {
   flex: 1 1 240px;

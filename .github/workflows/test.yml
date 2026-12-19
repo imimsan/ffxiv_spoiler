@@ -2,6 +2,10 @@ name: test
 on:
   push:
   pull_request:
+# 同じブランチで新しく押したら、古い実行は止める
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,4 +15,29 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
       - run: npm test
+  # 重さの試験（test/perf/run.js）。本物の Chromium で X に似せたタイムラインを流し、予算を超えたら失敗する
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run perf
+        env:
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '90'
+      # 設定の流れの試験（test/perf/settings-flow.js）と、表示のくずれ・チカチカの試験（test/perf/layout.js）
+      - run: npm run flow
+      # 本番で配っているリスト・遠隔設定を当てたときの重さ（リストは読むだけ。拡張機能は本番につながない）。
+      # 本番の中身で変わるので、結果を見るだけで失敗にはしない
+      - run: npm run perf
+        continue-on-error: true
+        env:
+          PERF_REAL_LIST: '1'
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '0'

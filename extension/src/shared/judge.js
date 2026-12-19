@@ -21,7 +21,7 @@
     spoiler: '確定語',
     related: 'FF14 関連語',
     author: 'FF14 勢',
-    mediaAll: 'すべての画像をぼかす設定',
+    mediaAll: 'すべての画像を隠す設定',
     manual: '手動で隠した投稿',
     quote: '引用元がネタバレの可能性あり',
     care: 'ネタバレ注意のタグ',
@@ -42,22 +42,60 @@
   // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
   const AUTO_RELATED_POSTS = 3;
 
+  // 語の一覧ごとに、先頭の 2 文字（1 文字の語は 1 文字）で引ける索引を 1 回だけ作る（一覧が変わったら作り直す）。
+  // 本文を 1 回なめるだけで、どの語が入っているかがわかる。先頭 1 文字だけだと、カタカナの語が多い一覧では
+  // 同じ文字で始まる語が何百もあり、本文のその文字ごとに全部を試すことになるため 2 文字にする
+  const matchers = new WeakMap();
+  function matcherFor(words) {
+    let m = matchers.get(words);
+    if (!m) {
+      m = { one: new Map(), two: new Map() };
+      for (const w of words) {
+        if (!w) continue;
+        const map = w.length === 1 ? m.one : m.two;
+        const k = w.length === 1 ? w : w.slice(0, 2);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(w);
+      }
+      matchers.set(words, m);
+    }
+    return m;
+  }
+
   function findWords(text, words, ignored) {
     const hits = [];
     if (!text || !words) return hits;
-    for (const w of words) {
-      if (w && text.includes(w) && !(ignored && ignored.has(w))) hits.push(w);
+    if (!Array.isArray(words) || words.length < 8) {
+      for (const w of words) {
+        if (w && text.includes(w) && !(ignored && ignored.has(w))) hits.push(w);
+      }
+      return hits;
     }
+    const m = matcherFor(words);
+    const found = new Set();
+    const hasOne = m.one.size > 0;
+    for (let i = 0; i < text.length; i++) {
+      if (hasOne) {
+        const one = m.one.get(text[i]);
+        if (one) for (const w of one) found.add(w);
+      }
+      const list = m.two.get(text.slice(i, i + 2));
+      if (!list) continue;
+      for (const w of list) if (!found.has(w) && text.startsWith(w, i)) found.add(w);
+    }
+    if (!found.size) return hits;
+    // 一覧の順に返す（これまでと同じ順）
+    for (const w of words) if (found.has(w) && !(ignored && ignored.has(w))) hits.push(w);
     return hits;
   }
 
   // 投稿者が FF14 勢かどうか。手動登録 > 共有・初期リスト > 自動判定（仕様 2.7）
-  // 戻り値: 'confirmed'（手動・共有で確定）| 'auto'（自動判定の候補）| null
+  // 戻り値: 'manual'（自分で登録した）| 'confirmed'（共有・初期リストで確定）| 'auto'（自動判定の候補）| null
   function authorStatus(handle, displayName, ctx) {
     if (!handle) return null;
     const h = String(handle).toLowerCase();
     const manual = ctx.manualAuthors && ctx.manualAuthors[h];
-    if (manual === true) return 'confirmed';
+    if (manual === true) return 'manual';
     if (manual === false) return null;
     if (ctx.sharedAuthors && ctx.sharedAuthors.has(h)) return 'confirmed';
     return isAutoCandidate(h, displayName, ctx) ? 'auto' : null;
@@ -122,14 +160,18 @@
       return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
     }
 
-    // 3. 投稿者判定（フィルターレベルに従う）
-    // 投稿を丸ごと隠す（レベル 4）のは、手動・共有で確定した FF14 勢だけ。
+    // 3. 投稿者判定
+    // 自分で登録した FF14 勢は、オフ以外のどのレベルでも投稿を丸ごと隠す（登録した人には登録がそのまま効くように）
+    const st = [
+      authorStatus(info.handle, info.displayName, ctx),
+      authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
+    ];
+    if (st.includes('manual')) {
+      return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
+    }
+    // 共有・初期リストで確定した FF14 勢は、レベル 3 は画像・動画のぼかし、レベル 4 から丸ごと隠す。
     // 自動判定の候補は画像・動画のぼかしまでにとどめる（誤判定の影響を小さくするため）
     if (level >= 3) {
-      const st = [
-        authorStatus(info.handle, info.displayName, ctx),
-        authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
-      ];
       const confirmed = st.includes('confirmed');
       if (confirmed && level >= 4) {
         return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };

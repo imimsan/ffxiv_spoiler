@@ -71,9 +71,10 @@
 
   async function renderTabCount() {
     try {
+      // 開いているタブの X に聞く（ツールバーのアイコンには件数を出さない）
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const text = tab ? await chrome.action.getBadgeText({ tabId: tab.id }) : '';
-      $('tabcount').textContent = text || '0';
+      const r = tab ? await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }) : null;
+      $('tabcount').textContent = String((r && r.count) || 0);
     } catch (e) {
       $('tabcount').textContent = '0';
     }
@@ -110,5 +111,6 @@
   });
   $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
+  SF.renderPalettePicker($('palette'), { mini: true });
   refresh();
 })();

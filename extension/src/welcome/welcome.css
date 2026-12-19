@@ -2,23 +2,23 @@
 .wiz-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .wiz-name { font-weight: 700; flex: 1; }
 .wiz-step { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
-.wiz-bar { height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 18px; overflow: hidden; }
+.wiz-bar { height: 6px; border-radius: 3px; background: var(--line); margin-bottom: 18px; overflow: hidden; }
 .wiz-bar span { display: block; height: 100%; width: 33%; background: var(--accent); transition: width 0.2s; }
 .step h1 { font-size: 22px; margin-bottom: 6px; }
 .choices { display: grid; gap: 10px; margin: 16px 0 12px; }
 .choice {
   display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left;
-  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
-  border-radius: 14px; padding: 14px 16px; cursor: pointer;
+  font: inherit; color: var(--fg); background: var(--bg); border: 1.5px solid var(--line);
+  border-radius: 20px; padding: 14px 16px; cursor: pointer;
 }
 .choice:hover { background: var(--hover); }
 .choice b { font-size: 16px; }
-.choice b em { font-style: normal; font-size: 12px; color: var(--accent); margin-left: 6px; }
+.choice b em { font-style: normal; font-size: 11px; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
 .choice span { color: var(--sub); font-size: 13px; grid-column: 1; }
 .choice small { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--sub); }
 .choice.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#fine summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+#fine summary { cursor: pointer; color: var(--accent-text); font-size: 13px; }
 .fine-levels { margin-top: 10px; }
 .wiz-nav { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; }
 .wiz-nav .grow { flex: 1; }
@@ -34,7 +34,7 @@
 /* 3 画面目: ピン留めの手順（Chrome のツールバーを簡単に描いた絵） */
 .pin-steps { list-style: none; margin: 16px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
 .pin-steps li { display: flex; flex-direction: column; gap: 8px; font-size: 13px; counter-increment: pin; }
-.pin-steps li > span::before { content: counter(pin) ". "; font-weight: 700; color: var(--accent); }
+.pin-steps li > span::before { content: counter(pin) ". "; font-weight: 700; color: var(--accent-text); }
 .pin-shot { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--hover); display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 .pin-shot.list { background: var(--bg); }
 .pin-url { flex: 1; height: 18px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }

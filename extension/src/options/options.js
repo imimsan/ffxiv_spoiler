@@ -295,4 +295,5 @@
   drawFeatures();
   drawLater();
   drawData();
+  SF.renderPalettePicker($('palette'));
 })();

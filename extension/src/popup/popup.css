@@ -1,34 +1,40 @@
 /* ポップアップは高さ 600px まで。スクロールなしで収める（デザイン案 A） */
-body { width: 360px; padding: 14px 16px 10px; }
+body {
+  width: 360px; padding: 14px 16px 10px;
+  background-color: var(--page-bg);
+  background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px;
+}
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .head h1 { font-size: 16px; flex: 1; }
 .pill {
   font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent);
+  background: var(--accent-soft); color: var(--accent-text);
 }
 .pill.off { background: var(--hover); color: var(--sub); }
 section { margin-bottom: 12px; }
 h2 { font-size: 13px; color: var(--sub); margin-bottom: 8px; font-weight: 700; }
 .tabcount {
   display: flex; align-items: baseline; justify-content: space-between;
-  border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--card);
+  border-radius: 20px; padding: 12px 14px; background-color: var(--accent-soft);
+  background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px;
 }
-.tabcount span { color: var(--sub); font-size: 13px; }
+.tabcount span { color: var(--fg); font-size: 13px; }
 .tabcount b { font-size: 14px; }
-.tabcount b span { font-size: 22px; color: var(--fg); font-variant-numeric: tabular-nums; }
-.thanks { border: 1px solid var(--accent); border-radius: 12px; padding: 12px; background: var(--accent-soft); }
+.tabcount b span { font-size: 26px; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.thanks { border: 1.5px dashed var(--accent); border-radius: 16px; padding: 12px; background: var(--tint); }
 .thanks p { margin: 0 0 10px; font-size: 13px; }
 .row { display: flex; gap: 6px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .stats div {
-  border: 1px solid var(--line); border-radius: 10px; padding: 6px 4px; text-align: center;
+  border: 1.5px solid var(--line); border-radius: 14px; padding: 6px 4px; text-align: center; background: var(--tint);
   display: flex; flex-direction: column;
 }
 .stats b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .stats span { color: var(--sub); font-size: 11px; }
 .note .link { font-size: 12px; padding: 0 2px; }
-.foot { display: flex; gap: 16px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
-.stop { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }
+.foot { display: flex; align-items: center; gap: 16px; border-top: 1.5px dashed var(--line); padding-top: 8px; font-size: 13px; }
+.foot .palette { margin-left: auto; }
+.stop { margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }
 .days { margin: -4px 0 10px; font-size: 12px; color: var(--sub); }
-.review { border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; background: var(--accent-soft); font-size: 13px; }
+.review { border: 1.5px dashed var(--accent); border-radius: 16px; padding: 10px 12px; background: var(--tint); font-size: 13px; }
 .review p { margin: 0 0 8px; }
