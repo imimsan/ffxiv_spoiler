@@ -1,4 +1,5 @@
-/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8） */
+/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8）
+   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
 html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
   filter: blur(16px) !important;
   pointer-events: none !important;
@@ -46,12 +47,12 @@ html[data-sf-theme="dark"] {
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
 }
 
-article[data-sf-done] {
+[data-sf-done] {
   position: relative;
 }
 
 /* ---------- 隠した投稿: 中身を消して案内だけ出す ---------- */
-article[data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+[data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
   display: none !important;
 }
 
@@ -204,7 +205,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   width: 17px;
   height: 17px;
 }
-article:hover > .sf-menu-btn {
+[data-sf-done]:hover > .sf-menu-btn {
   opacity: 0.8;
 }
 .sf-menu-btn:hover,
@@ -213,7 +214,7 @@ article:hover > .sf-menu-btn {
   color: var(--sf-accent);
   background: var(--sf-accent-soft);
 }
-article[data-sf-action="hide"] > .sf-menu-btn {
+[data-sf-action="hide"] > .sf-menu-btn {
   display: none;
 }
 
@@ -342,4 +343,33 @@ article[data-sf-action="hide"] > .sf-menu-btn {
   .sf-toast {
     animation: none;
   }
+}
+
+/* ---------- 停止中・終了後の表示（仕様 2.15） ---------- */
+.sf-stop {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(640px, 92vw);
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  font: 14px/1.45 var(--sf-font);
+  color: var(--sf-fg);
+  background: var(--sf-pop-bg);
+  box-shadow: var(--sf-shadow);
+  border: 1px solid var(--sf-line);
+}
+.sf-stop svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--sf-accent);
+  flex: 0 0 auto;
+}
+.sf-stop .sf-msg {
+  flex: 1 1 auto;
 }

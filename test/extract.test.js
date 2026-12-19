@@ -42,3 +42,12 @@ test('引用元の ID・投稿者・本文も取り出す', () => {
   assert.ok(info.text.includes('オ知ラセデス'));
   assert.equal(info.hasMedia, false);
 });
+
+test('画面の目印（セレクター）を差し替えられる', () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<article data-testid="post"><div data-testid="User-Name"><span>@neko</span><a href="/neko/status/5"><time>1</time></a></div><div data-testid="body">ヴァルド</div></article>');
+  const a = dom.window.document.querySelector('article');
+  const sel = Object.assign({}, SF.DEFAULT_CONFIG.selectors, { text: '[data-testid="body"]' });
+  assert.equal(SF.extract(a, sel).text, 'ヴァルド');
+  assert.equal(SF.extract(a).text, '');
+});

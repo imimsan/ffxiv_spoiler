@@ -35,3 +35,4 @@ summary { cursor: pointer; color: var(--sub); font-weight: 700; font-size: 13px;
 section { margin-bottom: 12px; }
 .stats b { font-size: 16px; }
 .stats div { padding: 6px 4px; }
+.stop { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }

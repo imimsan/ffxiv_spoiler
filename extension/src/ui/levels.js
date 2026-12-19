@@ -17,7 +17,7 @@
       const title = document.createElement('span');
       title.className = 'name';
       title.textContent = l.label;
-      if (recommend && l.value === SF.CONFIG.DEFAULT_LEVEL) {
+      if (recommend && l.value === SF.DEFAULT_CONFIG.defaultLevel) {
         const tag = document.createElement('span');
         tag.className = 'tag';
         tag.textContent = 'おすすめ';
@@ -31,14 +31,20 @@
     }
   };
 
+  // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル）
   SF.getSettings = async function () {
-    const { settings } = await chrome.storage.local.get('settings');
-    return Object.assign({ level: SF.CONFIG.DEFAULT_LEVEL, sendMetrics: false }, settings);
+    const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
+    const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+    const s = Object.assign({ sendMetrics: false }, settings);
+    return Object.assign(s, { level: SF.effectiveLevel(settings, config), stop: SF.stopState(config), config });
   };
 
+  // 保存する。レベルを選んだら levelChosen を付け、以後は遠隔設定の初期レベルで上書きしない
   SF.saveSettings = async function (patch) {
-    const s = Object.assign(await SF.getSettings(), patch);
-    await chrome.storage.local.set({ settings: s });
-    return s;
+    const { settings } = await chrome.storage.local.get('settings');
+    const next = Object.assign({}, settings, patch);
+    if ('level' in patch) next.levelChosen = true;
+    await chrome.storage.local.set({ settings: next });
+    return SF.getSettings();
   };
 })(globalThis);

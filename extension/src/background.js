@@ -5,7 +5,7 @@
 // - 外部登録サイトからのメッセージを受ける（externally_connectable。仕様 2.4）
 // - 計測データをまとめる（仕様 2.12 / 5.5）
 // storage.local への書き込みはここに集め、コンテンツスクリプトはメッセージで依頼する。
-importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/brand.js', 'shared/config.js', 'data/initial-lists.js');
+importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/brand.js', 'shared/config.js', 'shared/remote-config.js', 'data/initial-lists.js');
 
 const SF = globalThis.SF;
 const C = SF.CONFIG;
@@ -50,9 +50,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (details && details.reason === 'install') {
     chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
   }
+  // レベルは自分で選ぶまで遠隔設定の初期レベルを使う（levelChosen が付くまで）
   const { settings } = await store.get('settings');
   if (!settings) {
-    await store.set({ settings: { level: C.DEFAULT_LEVEL, sendMetrics: false } });
+    await store.set({ settings: { sendMetrics: false } });
   }
   await getUid();
   chrome.contextMenus.removeAll(() => {
@@ -72,9 +73,19 @@ chrome.runtime.onStartup.addListener(() => {
   sync();
 });
 
-function setupAlarms() {
-  chrome.alarms.create('sync', { periodInMinutes: C.SYNC_MINUTES });
-  chrome.alarms.create('metrics', { periodInMinutes: 24 * 60 });
+async function currentConfig() {
+  const { remoteConfig } = await store.get('remoteConfig');
+  return SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+}
+
+// X を開いていないときの同期間隔（遠隔設定）。X を表示している間はコンテンツスクリプトが確認を頼む
+async function setupAlarms() {
+  const config = await currentConfig();
+  const a = await chrome.alarms.get('sync');
+  if (!a || a.periodInMinutes !== config.idleSyncMinutes) {
+    chrome.alarms.create('sync', { periodInMinutes: config.idleSyncMinutes });
+  }
+  if (!(await chrome.alarms.get('metrics'))) chrome.alarms.create('metrics', { periodInMinutes: 24 * 60 });
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -99,33 +110,64 @@ async function api(path, body) {
   return data;
 }
 
-// 配布リストを取得する
-async function sync() {
+async function getJson(path) {
+  const res = await fetch(C.API_BASE + path);
+  if (!res.ok) throw new Error('http_' + res.status);
+  return res.json();
+}
+
+// 版番号を確かめ、変わったものだけ取得する（仕様 2.15）
+let syncing = null;
+function sync() {
+  if (!syncing) syncing = doSync().finally(() => (syncing = null));
+  return syncing;
+}
+
+async function doSync() {
   try {
-    const { shared } = await store.get('shared');
-    const headers = {};
-    if (shared && shared.etag) headers['If-None-Match'] = shared.etag;
-    const res = await fetch(C.API_BASE + '/v1/list', { headers });
-    if (res.status === 304) {
-      await store.set({ shared: Object.assign({}, shared, { fetchedAt: Date.now() }) });
-    } else if (res.ok) {
-      const data = await res.json();
+    const v = await getJson('/v1/version');
+    const { shared, remoteConfig } = await store.get(['shared', 'remoteConfig']);
+    if (!shared || shared.version !== v.list) {
+      // 版番号つきの URL にして、古いキャッシュを使わない
+      const data = await getJson(`/v1/list?v=${encodeURIComponent(v.list)}`);
       await store.set({
         shared: {
           version: data.version,
-          etag: res.headers.get('ETag'),
           spoiler: data.spoiler,
           related: data.related,
           authors: data.authors,
           counts: data.counts,
-          fetchedAt: Date.now(),
         },
       });
     }
+    if (v.config && (!remoteConfig || remoteConfig.version !== v.config)) {
+      const data = await getJson(`/v1/config?v=${encodeURIComponent(v.config)}`);
+      await store.set({ remoteConfig: { version: data.version, body: data.config } });
+      await setupAlarms();
+    } else if (!v.config && remoteConfig) {
+      // サーバーの設定が消えたら同梱の初期値に戻す
+      await store.remove('remoteConfig');
+      await setupAlarms();
+    }
+    // 最終確認の時刻は別のキーに置く（判定に使うキーを毎回書き換えないため）
+    await store.set({ syncInfo: { checkedAt: Date.now() } });
   } catch (e) {
-    console.warn('[spoiler-filter] sync failed', e);
+    console.warn('[spoiler-umbrella] sync failed', e);
   }
   await flushPending();
+}
+
+// X を表示している間の確認。短い間隔で何度も頼まれても、サーバーへは 25 秒に 1 回まで
+const MIN_CHECK_MS = 25 * 1000;
+async function check() {
+  const config = await currentConfig();
+  const stop = SF.stopState(config);
+  if (stop && stop.reason === 'ended') return { ok: true, skipped: 'ended' };
+  const { lastCheck } = await chrome.storage.session.get('lastCheck');
+  if (lastCheck && Date.now() - lastCheck < MIN_CHECK_MS) return { ok: true, skipped: 'throttled' };
+  await chrome.storage.session.set({ lastCheck: Date.now() });
+  await sync();
+  return { ok: true };
 }
 
 // 送れなかった報告は取っておき、次の同期で送り直す
@@ -338,14 +380,15 @@ async function sendMetrics() {
   try {
     await api('/v1/metrics', { uid: await getUid(), metrics: Object.assign({ level: settings.level }, metrics) });
   } catch (e) {
-    console.warn('[spoiler-filter] metrics failed', e);
+    console.warn('[spoiler-umbrella] metrics failed', e);
   }
 }
 
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo']);
+  const config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
   const my = SF.decode(s.myWords, []);
   const initial = {
     spoiler: SF.decode(SF.INITIAL_LISTS.spoiler, []).length,
@@ -355,7 +398,10 @@ async function getStatus() {
   const manual = Object.values(s.manualAuthors || {});
   return {
     settings: s.settings,
-    shared: s.shared ? { version: s.shared.version, fetchedAt: s.shared.fetchedAt, counts: s.shared.counts } : null,
+    level: SF.effectiveLevel(s.settings, config),
+    stop: SF.stopState(config),
+    endDate: config.endDate,
+    shared: s.shared ? { version: s.shared.version, fetchedAt: s.syncInfo && s.syncInfo.checkedAt, counts: s.shared.counts } : null,
     initial,
     mine: {
       spoiler: my.filter((w) => w.kind === 'spoiler').length,
@@ -385,6 +431,7 @@ const handlers = {
   metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: () => sync().then(getStatus),
+  check: () => check(),
   // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）
   listMyWords: async () => {
     const { myWords } = await store.get('myWords');
@@ -400,7 +447,7 @@ const handlers = {
   resetAll: async () => {
     const { settings } = await store.get('settings');
     await chrome.storage.local.clear();
-    await store.set({ settings: Object.assign({ level: C.DEFAULT_LEVEL, sendMetrics: false }, settings) });
+    await store.set({ settings: Object.assign({ sendMetrics: false }, settings) });
     await getUid();
     sync();
     return { ok: true };

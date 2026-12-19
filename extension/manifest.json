@@ -29,6 +29,7 @@
         "src/shared/obfuscate.js",
         "src/shared/brand.js",
         "src/shared/config.js",
+        "src/shared/remote-config.js",
         "src/shared/judge.js",
         "src/data/initial-lists.js",
         "src/content/extract.js",

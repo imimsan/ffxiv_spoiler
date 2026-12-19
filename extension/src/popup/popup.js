@@ -18,7 +18,10 @@
 
   function render(s) {
     renderLevels(s.level);
-    const on = s.level > 0;
+    // 緊急停止中・終了後はその旨を出す（仕様 2.15）
+    $('stop').classList.toggle('hidden', !s.stop);
+    if (s.stop) $('stop').textContent = SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '');
+    const on = s.level > 0 && !s.stop;
     $('status').textContent = on ? 'オン' : 'オフ';
     $('status').classList.toggle('off', !on);
     $('cleared-box').classList.toggle('hidden', !on);

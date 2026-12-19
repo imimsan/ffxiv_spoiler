@@ -61,6 +61,14 @@ npm run deploy
     -d '{"entries":[{"kind":"spoiler","value":"語"},{"kind":"spoiler","value":"語","remove":true}]}'
   ```
 - 集計の確認: `GET /v1/admin/summary`（同じトークン）
+- 遠隔設定の変更（拡張機能を更新せずに反映。X を開いている人には 1 分ほどで届く。仕様 2.15）:
+  ```sh
+  # 送った項目だけ変わる。null を送ると同梱の初期値に戻る
+  curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d '{"config":{"checkSeconds":120,"disabled":true,"disabledMessage":"調整中です"}}'
+  ```
+  項目: `checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
 
 ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
 

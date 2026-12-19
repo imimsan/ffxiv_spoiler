@@ -1,18 +1,24 @@
 // 共有サーバー（Cloudflare Workers + D1）。仕様 2.9 / 2.10 / 2.13 / 5.2。
 //
-// GET  /v1/list            配布リスト（難読化済み）。Cache API で 5 分キャッシュ
+// GET  /v1/version         版番号だけ（配布リスト・設定・確認の間隔）。30 秒キャッシュ（仕様 2.15）
+// GET  /v1/list?v=版        配布リスト（難読化済み）。版番号つきの URL ごとにキャッシュ
+// GET  /v1/config?v=版      遠隔設定（データだけ）
 // POST /v1/report          語・FF14 勢の登録 / 「間違い」報告 / 自分の登録の取り消し
 // POST /v1/metrics         匿名の計測データ（ユーザーが選んだ場合だけ）
 // POST /v1/admin/entries   開発者による登録・取り消し（即時反映。要 ADMIN_TOKEN）
+// POST /v1/admin/config    遠隔設定の変更（要 ADMIN_TOKEN）
 // GET  /v1/admin/summary   集計の確認（要 ADMIN_TOKEN）
 
 import { normalize, MIN_USER_WORD_LENGTH, MAX_WORD_LENGTH } from './normalize.js';
+import { validateConfig } from './config.js';
 
 export const KINDS = ['spoiler', 'related', 'author'];
 const ACTIONS = { add: 1, wrong: -1, retract: 0 };
 const UID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE_RE = /^[a-z0-9_]{1,15}$/;
 const LIST_CACHE_SECONDS = 300;
+const VERSION_CACHE_SECONDS = 30;
+const DEFAULT_CHECK_SECONDS = 60;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -124,43 +130,111 @@ export async function rebuildSnapshot(env, origin) {
   )
     .bind(version, body, JSON.stringify(t))
     .run();
-  // このデータセンターのキャッシュは消す（ほかの場所のキャッシュは最大 5 分で入れ替わる）
-  if (origin && typeof caches !== 'undefined') await caches.default.delete(listCacheKey(origin));
+  // このデータセンターのキャッシュは消す（ほかの場所の版番号は最大 30 秒で入れ替わる）
+  await purge(origin, '/v1/list');
+  await purge(origin, '/v1/version');
   return { version, body };
 }
 
-function listCacheKey(origin) {
-  return new Request(new URL('/v1/list', origin).toString(), { method: 'GET' });
+function cacheKey(origin, path, v) {
+  const u = new URL(path, origin);
+  if (v) u.searchParams.set('v', v);
+  return new Request(u.toString(), { method: 'GET' });
 }
 
-async function getList(request, env, ctx) {
+async function purge(origin, path) {
+  if (origin && typeof caches !== 'undefined') await caches.default.delete(cacheKey(origin, path));
+}
+
+// 版番号つきの URL はその版の中身で固定なので、長くキャッシュしてよい
+async function cached(request, ctx, key, seconds, build) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = listCacheKey(request.url);
-  let res = cache ? await cache.match(cacheKey) : null;
+  let res = cache ? await cache.match(key) : null;
   if (!res) {
-    let snap = await env.DB.prepare('SELECT version, body, thresholds FROM snapshot WHERE id = 1').first();
-    if (!snap || snap.thresholds !== JSON.stringify(thresholds(env))) {
-      snap = await rebuildSnapshot(env, request.url);
-    }
-    res = new Response(snap.body, {
+    const { body, etag } = await build();
+    res = new Response(body, {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': `public, max-age=${LIST_CACHE_SECONDS}`,
-        ETag: `"${snap.version}"`,
+        'Cache-Control': `public, max-age=${seconds}`,
+        ...(etag ? { ETag: etag } : {}),
         ...CORS,
       },
     });
     if (cache) {
-      const put = cache.put(cacheKey, res.clone());
+      const put = cache.put(key, res.clone());
       if (ctx && ctx.waitUntil) ctx.waitUntil(put);
       else await put;
     }
   }
   const inm = request.headers.get('If-None-Match');
-  if (inm && inm === res.headers.get('ETag')) {
+  if (inm && res.headers.get('ETag') && inm === res.headers.get('ETag')) {
     return new Response(null, { status: 304, headers: { ETag: res.headers.get('ETag'), ...CORS } });
   }
   return res;
+}
+
+async function currentSnapshot(env, origin) {
+  let snap = await env.DB.prepare('SELECT version, body, thresholds FROM snapshot WHERE id = 1').first();
+  if (!snap || snap.thresholds !== JSON.stringify(thresholds(env))) snap = await rebuildSnapshot(env, origin);
+  return snap;
+}
+
+async function currentConfig(env) {
+  return (await env.DB.prepare('SELECT version, body FROM config WHERE id = 1').first()) || { version: 0, body: '{}' };
+}
+
+async function getVersion(request, env, ctx) {
+  return cached(request, ctx, cacheKey(request.url, '/v1/version'), VERSION_CACHE_SECONDS, async () => {
+    const snap = await currentSnapshot(env, request.url);
+    const conf = await currentConfig(env);
+    const body = JSON.parse(conf.body);
+    return {
+      body: JSON.stringify({
+        list: snap.version,
+        config: conf.version,
+        checkSeconds: body.checkSeconds || DEFAULT_CHECK_SECONDS,
+      }),
+    };
+  });
+}
+
+async function getConfig(request, env, ctx) {
+  const v = new URL(request.url).searchParams.get('v');
+  return cached(request, ctx, cacheKey(request.url, '/v1/config', v), v ? 86400 : VERSION_CACHE_SECONDS, async () => {
+    const conf = await currentConfig(env);
+    return { body: JSON.stringify({ version: conf.version, config: JSON.parse(conf.body) }), etag: `"c${conf.version}"` };
+  });
+}
+
+async function postAdminConfig(request, env) {
+  if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
+  const body = await readBody(request);
+  if (!body || !body.config || typeof body.config !== 'object') return json({ ok: false, error: 'bad_request' }, 400);
+  const resets = Object.keys(body.config).filter((k) => body.config[k] === null);
+  const given = Object.fromEntries(Object.entries(body.config).filter(([, v]) => v !== null));
+  const { config, errors } = validateConfig(given);
+  if (errors.length) return json({ ok: false, error: 'invalid', fields: errors }, 400);
+  // 部分更新: 送った項目だけ変える。null を送った項目は初期値に戻す
+  const cur = JSON.parse((await currentConfig(env)).body);
+  const next = Object.assign({}, cur, config);
+  for (const k of resets) delete next[k];
+  const version = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO config (id, version, body) VALUES (1, ?1, ?2)
+     ON CONFLICT(id) DO UPDATE SET version = excluded.version, body = excluded.body`
+  )
+    .bind(version, JSON.stringify(next))
+    .run();
+  await purge(request.url, '/v1/version');
+  return json({ ok: true, version, config: next });
+}
+
+async function getList(request, env, ctx) {
+  const v = new URL(request.url).searchParams.get('v');
+  return cached(request, ctx, cacheKey(request.url, '/v1/list', v), v ? 86400 : LIST_CACHE_SECONDS, async () => {
+    const snap = await currentSnapshot(env, request.url);
+    return { body: snap.body, etag: `"${snap.version}"` };
+  });
 }
 
 // ---- 報告 ----
@@ -318,7 +392,10 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
+      if (request.method === 'GET' && url.pathname === '/v1/version') return await getVersion(request, env, ctx);
       if (request.method === 'GET' && url.pathname === '/v1/list') return await getList(request, env, ctx);
+      if (request.method === 'GET' && url.pathname === '/v1/config') return await getConfig(request, env, ctx);
+      if (request.method === 'POST' && url.pathname === '/v1/admin/config') return await postAdminConfig(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/report') return await postReport(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/metrics') return await postMetrics(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/admin/entries') return await postAdminEntries(request, env);

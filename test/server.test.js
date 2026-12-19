@@ -7,7 +7,8 @@ const path = require('node:path');
 // D1 の最小限の代わり（node:sqlite）
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(fs.readFileSync(path.join(__dirname, '../server/migrations/0001_init.sql'), 'utf8'));
+  const dir = path.join(__dirname, '../server/migrations');
+  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     first: async () => db.prepare(sql).get(...args) ?? null,
@@ -196,4 +197,37 @@ test('人数は reports から数え直す（同時送信で水増しされな�
   const r = await report(e, 2, 'ヴァルド', 'wrong');
   assert.equal(r.data.reporters, 1);
   assert.equal(r.data.published, false);
+});
+
+test('版番号: 配布リストが変わると list の版が変わる。確認の間隔も返す', async () => {
+  const e = env();
+  const v1 = (await call(e, 'GET', '/v1/version')).data;
+  assert.equal(v1.checkSeconds, 60);
+  assert.equal(v1.config, 0);
+  await report(e, 1, 'ヴァルド');
+  await new Promise((r) => setTimeout(r, 2));
+  await report(e, 2, 'ヴァルド');
+  const v2 = (await call(e, 'GET', '/v1/version')).data;
+  assert.notEqual(v2.list, v1.list);
+  // 版番号つきの URL で取ると、その版のリストが返る
+  const list = await call(e, 'GET', `/v1/list?v=${v2.list}`);
+  assert.equal(list.data.version, v2.list);
+  assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
+});
+
+test('遠隔設定: 検証して部分更新し、版を上げる。null で初期値に戻す', async () => {
+  const e = env();
+  const auth = { Authorization: 'Bearer secret' };
+  assert.equal((await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 120 } })).status, 401);
+  const bad = await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 5, worlds: ['Ti(amat'], selectors: { article: '' } } }, auth);
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.data.fields.sort(), ['checkSeconds', 'selectors.article', 'worlds']);
+  const ok = await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 120, defaultLevel: 2, unknown: 1, disabled: false } }, auth);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.data.config, { checkSeconds: 120, defaultLevel: 2, disabled: false });
+  await call(e, 'POST', '/v1/admin/config', { config: { defaultLevel: null } }, auth);
+  const v = (await call(e, 'GET', '/v1/version')).data;
+  assert.equal(v.checkSeconds, 120);
+  const conf = await call(e, 'GET', `/v1/config?v=${v.config}`);
+  assert.deepEqual(conf.data.config, { checkSeconds: 120, disabled: false });
 });

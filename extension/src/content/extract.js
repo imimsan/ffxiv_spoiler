@@ -1,15 +1,7 @@
 // 前処理: X の投稿（article）から判定に必要な情報を取り出す（仕様 2.3 の 0）。
-// X の画面構造の変更には追従しない前提（仕様 1）。
+// 画面の目印（セレクター）は遠隔設定で差し替えられる（仕様 2.15）。
 (function (root) {
   const SF = root.SF || (root.SF = {});
-
-  const MEDIA_SELECTOR = [
-    '[data-testid="tweetPhoto"]',
-    '[data-testid="videoPlayer"]',
-    '[data-testid="videoComponent"]',
-    '[data-testid="card.layoutLarge.media"]',
-    '[data-testid="card.layoutSmall.media"]',
-  ].join(',');
 
   function parseStatusId(href) {
     if (!href) return null;
@@ -38,7 +30,8 @@
    * 投稿 ID、本文、ハッシュタグ、投稿者（表示名・ID）、引用元、画像の有無を取り出す。
    * 本文は表記をそろえた（正規化した）ものを返す。
    */
-  function extract(article) {
+  function extract(article, selectors) {
+    const sel = selectors || SF.DEFAULT_CONFIG.selectors;
     // <time> を囲むリンクが投稿のパーマリンク。2 つ目以降は引用元
     const timeIds = [];
     for (const t of article.querySelectorAll('time')) {
@@ -54,11 +47,11 @@
 
     // 本文（ハッシュタグは本文内のリンクとして含まれる）＋リンクカードの文字
     const parts = [];
-    for (const el of article.querySelectorAll('[data-testid="tweetText"]')) parts.push(el.textContent || '');
-    for (const el of article.querySelectorAll('[data-testid="card.wrapper"]')) parts.push(el.textContent || '');
+    for (const el of article.querySelectorAll(sel.text)) parts.push(el.textContent || '');
+    for (const el of article.querySelectorAll(sel.card)) parts.push(el.textContent || '');
     const rawText = parts.join('\n');
 
-    const users = article.querySelectorAll('[data-testid="User-Name"]');
+    const users = article.querySelectorAll(sel.user);
     const main = parseUser(users[0]);
     const quoted = parseUser(users[1]);
 
@@ -71,10 +64,9 @@
       displayName: main.displayName,
       quotedHandle: quoted.handle,
       quotedDisplayName: quoted.displayName,
-      hasMedia: !!article.querySelector(MEDIA_SELECTOR),
+      hasMedia: !!article.querySelector(sel.media),
     };
   }
 
-  SF.MEDIA_SELECTOR = MEDIA_SELECTOR;
   SF.extract = extract;
 })(globalThis);

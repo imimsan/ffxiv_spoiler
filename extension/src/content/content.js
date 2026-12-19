@@ -1,12 +1,14 @@
-// X の画面に判定結果を当てる（仕様 2.3 / 2.4 / 2.6 / 2.8 / 5.5）。
+// X の画面に判定結果を当てる（仕様 2.3 / 2.4 / 2.6 / 2.8 / 2.15 / 5.5）。
 (function () {
   const SF = globalThis.SF;
-  const ARTICLE = 'article[data-testid="tweet"]';
   const html = document.documentElement;
 
   // 読み込み直後から安全側: 設定を読むまで投稿はぼかしておく
   html.classList.add('sf-on', 'sf-hide-trends');
 
+  let config = SF.sanitizeConfig(null); // 遠隔設定（届くまでは同梱の初期値）
+  let sel = config.selectors; // いま使っている画面の目印
+  let usingFallbackSelectors = false;
   let ctx = null; // 判定に使う状態
   let gen = 0; // リストや設定が変わるたびに増やす（判定し直しの合図）
   const resultCache = new Map(); // 投稿 ID → 判定結果（手元のみ・ページ内）
@@ -26,11 +28,14 @@
     }
   }
 
-  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats'];
+  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig'];
 
   async function loadState() {
     const s = await chrome.storage.local.get(STATE_KEYS);
-    const settings = s.settings || { level: SF.CONFIG.DEFAULT_LEVEL };
+    config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
+    sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
+    applyDynamicCss();
+    const stop = SF.stopState(config);
     const shared = s.shared || {};
     const my = SF.decode(s.myWords, []);
     // 同梱の初期リストは、配布リストをまだ取得していないときだけ使う
@@ -40,7 +45,8 @@
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
     const authorStats = s.authorStats || {};
     ctx = {
-      level: settings.level | 0,
+      // 緊急停止中・終了後は何もしない（仕様 2.15）
+      level: stop ? 0 : SF.effectiveLevel(s.settings, config),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
       ignoredWords: new Set(SF.decode(s.ignoredWords, [])),
@@ -48,6 +54,9 @@
       manualAuthors: s.manualAuthors || {},
       manualHidden: new Set(s.manualHidden || []),
       relatedPostCount: (h) => (authorStats[h] ? authorStats[h].length : 0),
+      worlds: config.worlds,
+      autoRelatedPosts: config.autoRelatedPosts,
+      autoAuthorAction: config.autoAuthorAction,
       cache: resultCache,
     };
     gen += 1;
@@ -55,8 +64,77 @@
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
     detectTheme();
+    showStopBanner(stop);
+    scheduleChecks();
     scanAll();
   }
+
+  // 遠隔設定の目印で CSS を足す（同梱の content.css は初期値の目印で書いてある）
+  let dynStyle = null;
+  function applyDynamicCss() {
+    if (!dynStyle) {
+      dynStyle = document.createElement('style');
+      dynStyle.dataset.sf = 'dynamic';
+      html.appendChild(dynStyle);
+    }
+    const css = [
+      `html.sf-on :is(${sel.article}):not([data-sf-done]) { filter: blur(16px) !important; pointer-events: none !important; }`,
+      `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media}) { position: relative; overflow: hidden; }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: ""; position: absolute; inset: 0; z-index: 5; backdrop-filter: blur(32px) saturate(0.7); -webkit-backdrop-filter: blur(32px) saturate(0.7); background: rgba(127, 127, 127, 0.25); }`,
+    ].join('\n');
+    if (dynStyle.textContent !== css) dynStyle.textContent = css;
+  }
+
+  // 遠隔の目印が 1 件も当たらず、同梱の目印なら当たるときは同梱に戻す（仕様 2.15 の安全策）
+  function verifySelectors() {
+    if (usingFallbackSelectors || config.selectors.article === SF.DEFAULT_CONFIG.selectors.article) return;
+    if (document.querySelector(config.selectors.article)) return;
+    if (!document.querySelector(SF.DEFAULT_CONFIG.selectors.article)) return;
+    usingFallbackSelectors = true;
+    console.warn('[spoiler-umbrella] 遠隔設定の目印が当たらないため、同梱の目印に戻します');
+    loadState();
+  }
+  setInterval(verifySelectors, 3000);
+
+  // ---------- 停止中・終了後の表示 ----------
+
+  let stopBanner = null;
+  function showStopBanner(stop) {
+    if (!stop) {
+      if (stopBanner) stopBanner.remove();
+      stopBanner = null;
+      return;
+    }
+    if (stopBanner || sessionStorage.getItem('sf-stop-dismissed') === stop.reason) return;
+    stopBanner = el('div', 'sf-stop');
+    stopBanner.setAttribute('role', 'status');
+    stopBanner.appendChild(icon('umbrella'));
+    const text = `${SF.CONFIG.APP_NAME}: ${SF.STOP_TEXT[stop.reason]}${stop.message ? ` ${stop.message}` : ''}`;
+    stopBanner.appendChild(el('span', 'sf-msg', text));
+    stopBanner.appendChild(
+      button('閉じる', () => {
+        sessionStorage.setItem('sf-stop-dismissed', stop.reason);
+        stopBanner.remove();
+        stopBanner = null;
+      }, 'small')
+    );
+    html.appendChild(stopBanner);
+  }
+
+  // ---------- 更新の確認（X を表示している間だけ。仕様 2.15） ----------
+
+  let checkTimer = null;
+  function checkNow() {
+    if (document.visibilityState === 'visible') send({ type: 'check' });
+  }
+  function scheduleChecks() {
+    clearInterval(checkTimer);
+    if (SF.stopState(config) && SF.stopState(config).reason === 'ended') return;
+    checkTimer = setInterval(checkNow, config.checkSeconds * 1000);
+  }
+  document.addEventListener('visibilitychange', checkNow);
+  window.addEventListener('focus', checkNow);
 
   let reloadTimer = null;
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -87,7 +165,7 @@
 
   function process(article) {
     if (!ctx) return;
-    const info = SF.extract(article);
+    const info = SF.extract(article, sel);
     const key = info.id || textKey(info.text);
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
     const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId].join('|'));
@@ -412,7 +490,7 @@
   // ---------- 監視 ----------
 
   function scanAll() {
-    document.querySelectorAll(ARTICLE).forEach(process);
+    document.querySelectorAll(sel.article).forEach(process);
   }
 
   // MutationObserver はページの描画前に動くので、判定前の投稿が一瞬見えることはない
@@ -421,12 +499,12 @@
     const targets = new Set();
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      const a = t && t.closest && t.closest(ARTICLE);
+      const a = t && t.closest && t.closest(sel.article);
       if (a) targets.add(a);
       for (const n of r.addedNodes) {
         if (n.nodeType !== 1) continue;
-        if (n.matches(ARTICLE)) targets.add(n);
-        else if (n.firstElementChild) n.querySelectorAll(ARTICLE).forEach((x) => targets.add(x));
+        if (n.matches(sel.article)) targets.add(n);
+        else if (n.firstElementChild) n.querySelectorAll(sel.article).forEach((x) => targets.add(x));
       }
     }
     targets.forEach(process);
@@ -439,8 +517,8 @@
     (ev) => {
       const t = ev.target;
       if (!(t instanceof Element)) return;
-      const article = t.closest('article[data-sf-action="blurMedia"]');
-      if (article && t.closest(SF.MEDIA_SELECTOR)) {
+      const article = t.closest('[data-sf-action="blurMedia"]');
+      if (article && t.closest(sel.media)) {
         ev.preventDefault();
         ev.stopPropagation();
       }
@@ -561,4 +639,5 @@
   }
 
   loadState();
+  checkNow();
 })();

@@ -22,21 +22,19 @@
     quote: '引用元がネタバレの可能性あり',
   };
 
-  // 日本 DC のワールド名（表示名「名前@Tiamat」などを拾う。仕様 5.3）
-  const WORLDS = [
-    // Elemental
-    'aegis', 'atomos', 'carbuncle', 'garuda', 'gungnir', 'kujata', 'tonberry', 'typhon',
-    // Gaia
-    'alexander', 'bahamut', 'durandal', 'fenrir', 'ifrit', 'ridill', 'tiamat', 'ultima',
-    // Mana
-    'anima', 'asura', 'chocobo', 'hades', 'ixion', 'masamune', 'pandaemonium', 'titan',
-    // Meteor
-    'belias', 'mandragora', 'ramuh', 'shinryu', 'unicorn', 'valefor', 'yojimbo', 'zeromus',
-  ];
-  // 「@ワールド名」の形のときだけ当てる（Titan などの一般語で誤爆しないため）
-  const WORLD_RE = new RegExp('@(' + WORLDS.join('|') + ')', 'i');
+  // 「@ワールド名」の形のときだけ当てる（Titan などの一般語で誤爆しないため）。ワールド名は遠隔設定で変えられる
+  let worldCache = { key: null, re: null };
+  function worldRe(worlds) {
+    const list = worlds || (SF.DEFAULT_CONFIG && SF.DEFAULT_CONFIG.worlds) || [];
+    const key = list.join('|');
+    if (worldCache.key !== key) {
+      // ワールド名は英小文字だけ（遠隔設定の検証済み）なので、そのまま並べてよい
+      worldCache = { key, re: key ? new RegExp('@(' + key + ')', 'i') : null };
+    }
+    return worldCache.re;
+  }
 
-  // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3）
+  // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
   const AUTO_RELATED_POSTS = 3;
 
   function findWords(text, words, ignored) {
@@ -66,10 +64,11 @@
 
   function isAutoCandidate(handle, displayName, ctx) {
     const name = SF.normalize(displayName || '');
-    if (WORLD_RE.test(name)) return true;
+    const re = worldRe(ctx.worlds);
+    if (re && re.test(name)) return true;
     if (findWords(name + '|' + handle, ctx.relatedWords, ctx.ignoredWords).length > 0) return true;
     const count = ctx.relatedPostCount ? ctx.relatedPostCount(handle) : 0;
-    return count >= AUTO_RELATED_POSTS;
+    return count >= (ctx.autoRelatedPosts || AUTO_RELATED_POSTS);
   }
 
   /**
@@ -126,7 +125,8 @@
       if (confirmed && level >= 4) {
         return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
       }
-      if ((confirmed || st.includes('auto')) && info.hasMedia) {
+      const autoBlur = ctx.autoAuthorAction !== 'none' && st.includes('auto');
+      if ((confirmed || autoBlur) && info.hasMedia) {
         return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
       }
     }
@@ -139,7 +139,6 @@
   SF.ACTION = ACTION;
   SF.REASON = REASON;
   SF.REASON_LABEL = REASON_LABEL;
-  SF.WORLDS = WORLDS;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
   SF.isFF14Author = isFF14Author;

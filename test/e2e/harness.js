@@ -74,7 +74,7 @@ async function launch({ api } = {}) {
     async setLevel(level) {
       await sw.evaluate(async (lv) => {
         const { settings } = await chrome.storage.local.get('settings');
-        await chrome.storage.local.set({ settings: Object.assign({}, settings, { level: lv }) });
+        await chrome.storage.local.set({ settings: Object.assign({}, settings, { level: lv, levelChosen: true }) });
       }, level);
     },
   };
