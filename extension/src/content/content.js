@@ -52,8 +52,9 @@
     // 便利機能（仕様 2.21）。設定ページでそれぞれ切れる。既定はすべてオン
     features = Object.assign({ following: true, compose: true, readLater: true, recommend: true }, (s.settings && s.settings.features) || {});
     stopped = !!stop;
-    // 色（パステルのブルー / ピンク）。設定ページとポップアップで選ぶ
-    html.dataset.sfPalette = s.settings && s.settings.palette === 'pink' ? 'pink' : 'blue';
+    // 色（ライト・ダーク・パステルブルー・パステルピンク）。設定ページとポップアップで選ぶ
+    const palette = s.settings && s.settings.palette;
+    html.dataset.sfPalette = ['light', 'dark', 'blue', 'pink'].includes(palette) ? palette : 'blue';
     ctx = {
       // 緊急停止中・終了後は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),

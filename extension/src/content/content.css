@@ -47,9 +47,14 @@ html[data-sf-theme="dark"] {
   --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
 }
 
-/* ---------- 色（パステルのブルー / ピンク。設定の「色」で切り替え、data-sf-palette で受け取る） ----------
-   投稿の背景は X のまま。傘の印・ボタン・通知だけ色を付ける */
+/* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、data-sf-palette で受け取る） ----------
+   投稿の背景は X のまま。傘の印・ボタン・通知だけ色を付ける。
+   ライト・ダークはパステルでない元の見た目で、X 上では X の背景（ライト / ダークブルー / ブラック）に合わせる */
 html {
+  --sf-pri-shadow: 0 3px 0 var(--sf-accent);
+  /* 選択時のアイコンと通知の色 */
+  --sf-chip-bg: var(--sf-pri-bg);
+  --sf-chip-fg: var(--sf-pri-fg);
   --sf-accent: #3d8fd6;
   --sf-accent-text: #1a5f9e;
   --sf-accent-soft: #e1f0ff;
@@ -76,6 +81,18 @@ html[data-sf-palette="pink"]:is([data-sf-theme="dim"], [data-sf-theme="dark"]) {
   --sf-accent-text: #ffa8cb;
   --sf-accent-soft: rgba(255, 143, 189, 0.16);
   --sf-tint: rgba(255, 143, 189, 0.08);
+}
+html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
+  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-accent: #1d9bf0;
+  --sf-accent-text: #1d9bf0;
+  --sf-accent-soft: rgba(29, 155, 240, 0.12);
+  --sf-pri-bg: var(--sf-fg);
+  --sf-pri-fg: var(--sf-pop-bg);
+  --sf-pri-shadow: none;
+  --sf-tint: var(--sf-card);
+  --sf-chip-bg: #1d9bf0;
+  --sf-chip-fg: #ffffff;
 }
 
 [data-sf-done] {
@@ -207,7 +224,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   background: var(--sf-pri-bg);
   border-color: var(--sf-pri-bg);
   color: var(--sf-pri-fg);
-  box-shadow: 0 3px 0 var(--sf-accent);
+  box-shadow: var(--sf-pri-shadow);
 }
 .sf-btn.sf-primary:hover {
   background: var(--sf-pri-bg);
@@ -335,8 +352,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   padding: 0 14px 0 10px;
   border-radius: 999px;
   border: none;
-  background: var(--sf-pri-bg);
-  color: var(--sf-pri-fg);
+  background: var(--sf-chip-bg);
+  color: var(--sf-chip-fg);
   font: 700 14px/1 var(--sf-font);
   white-space: nowrap;
   cursor: pointer;
@@ -381,8 +398,8 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   transform: translateX(-50%);
   z-index: 2147483647;
   font: 700 15px/1.45 var(--sf-font);
-  background: var(--sf-pri-bg);
-  color: var(--sf-pri-fg);
+  background: var(--sf-chip-bg);
+  color: var(--sf-chip-fg);
   padding: 12px 20px;
   border-radius: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
@@ -397,7 +414,7 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   flex: 1 1 auto;
 }
 .sf-toast .sf-btn {
-  color: var(--sf-pri-fg);
+  color: var(--sf-chip-fg);
   border-color: currentColor;
 }
 .sf-toast .sf-btn:hover {

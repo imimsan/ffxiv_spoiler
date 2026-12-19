@@ -549,6 +549,9 @@ async function addReadLater(items) {
   return { ok: true };
 }
 
+// ツールバーの件数バッジの色（色の設定ごと。白い数字が読める濃さ）
+const BADGE_COLORS = { light: '#1d9bf0', dark: '#1d9bf0', blue: '#1a5f9e', pink: '#b0245e' };
+
 const handlers = {
   readLater: (m) => addReadLater(m.items),
   listReadLater: async () => ({ items: (await store.get('readLater')).readLater || [] }),
@@ -628,9 +631,8 @@ const handlers = {
     const tabId = sender && sender.tab && sender.tab.id;
     if (tabId === undefined) return { ok: false };
     const n = m.count | 0;
-    // 色の設定に合わせる（白い数字が読める濃さ）
     const { settings } = await store.get('settings');
-    chrome.action.setBadgeBackgroundColor({ tabId, color: settings && settings.palette === 'pink' ? '#b0245e' : '#1a5f9e' });
+    chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLORS[settings && settings.palette] || BADGE_COLORS.blue });
     chrome.action.setBadgeText({ tabId, text: n > 0 ? (n > 999 ? '999+' : String(n)) : '' });
     chrome.action.setTitle({ tabId, title: n > 0 ? `${C.APP_NAME}: このページで ${n} 件を隠しています` : C.APP_NAME });
     return { ok: true };

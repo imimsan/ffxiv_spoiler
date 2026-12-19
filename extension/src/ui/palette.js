@@ -1,12 +1,15 @@
-// 色の切り替え（パステルのブルー / ピンク）。ポップアップ・ようこそ・設定で共通。
+// 色の切り替え（ライト・ダーク・パステルブルー・パステルピンク）。ポップアップ・ようこそ・設定で共通。
 // 設定は chrome.storage の settings.palette。<head> で読み込み、ちらつかないよう前回の色を先に付ける。
 (function (root) {
   const SF = root.SF || (root.SF = {});
   const CACHE = 'sf-palette';
 
+  // ライト・ダークはパステルでない元の見た目。パステルの 2 つはパソコンのライト / ダークに合わせる
   SF.PALETTES = Object.freeze([
-    { value: 'blue', label: 'ブルー' },
-    { value: 'pink', label: 'ピンク' },
+    { value: 'light', label: 'ライト' },
+    { value: 'dark', label: 'ダーク' },
+    { value: 'blue', label: 'パステルブルー' },
+    { value: 'pink', label: 'パステルピンク' },
   ]);
   SF.DEFAULT_PALETTE = 'blue';
   SF.normalizePalette = (p) => (SF.PALETTES.some((x) => x.value === p) ? p : SF.DEFAULT_PALETTE);
