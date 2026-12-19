@@ -92,7 +92,7 @@
       ul.appendChild(e);
     }
     for (const w of words.sort((a, b) => b.t - a.t)) {
-      const grow = span(w.value, 'grow');
+      const grow = span(w.label || w.value, 'grow');
       ul.appendChild(
         li(
           grow,

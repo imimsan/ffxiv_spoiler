@@ -104,7 +104,7 @@
     for (const w of list.sort((a, b) => b.t - a.t)) {
       const li = document.createElement('li');
       const label = document.createElement('span');
-      label.textContent = `${w.value}（${w.kind === 'related' ? '関連語' : '確定語'}）`;
+      label.textContent = `${w.label || w.value}（${w.kind === 'related' ? '関連語' : '確定語'}）`;
       const btn = document.createElement('button');
       btn.className = 'secondary';
       btn.type = 'button';

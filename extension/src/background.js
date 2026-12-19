@@ -198,7 +198,8 @@ async function addWord(raw, kind = 'spoiler') {
   await serial(async () => {
     const { myWords, ignoredWords } = await store.get(['myWords', 'ignoredWords']);
     const list = SF.decode(myWords, []).filter((w) => !(w.v === value && w.kind === kind));
-    list.push({ v: value, kind, t: Date.now() });
+    // v は判定用（表記をそろえた形）、raw は一覧に出すための入力どおりの形
+    list.push({ v: value, raw: String(raw).trim().slice(0, 100), kind, t: Date.now() });
     const ignored = SF.decode(ignoredWords, []).filter((w) => w !== value);
     await store.set({ myWords: SF.encode(list), ignoredWords: SF.encode(ignored) });
   });
@@ -387,7 +388,7 @@ const handlers = {
   // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）
   listMyWords: async () => {
     const { myWords } = await store.get('myWords');
-    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, kind: w.kind, t: w.t })) };
+    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, label: w.raw || w.v, kind: w.kind, t: w.t })) };
   },
   listManualAuthors: async () => {
     const { manualAuthors } = await store.get('manualAuthors');
@@ -437,7 +438,7 @@ const externalHandlers = {
   // 自分が登録した語の一覧（本人が入力したものだけ。共有リストは返さない）
   listMyWords: async () => {
     const { myWords } = await store.get('myWords');
-    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, kind: w.kind, t: w.t })) };
+    return { ok: true, words: SF.decode(myWords, []).map((w) => ({ value: w.v, label: w.raw || w.v, kind: w.kind, t: w.t })) };
   },
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
 };

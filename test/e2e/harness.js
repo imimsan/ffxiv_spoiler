@@ -6,6 +6,41 @@ const { page: fixturePage } = require('./fixture.js');
 
 const EXT = path.join(__dirname, '../../extension');
 
+// 拡張機能の API_BASE（例の URL）への通信を、手元の wrangler dev に転送する
+function forwardTo(base) {
+  return async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    try {
+      const res = await fetch(base + url.pathname + url.search, {
+        method: req.method(),
+        headers: req.headers(),
+        body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postData(),
+      });
+      const headers = {};
+      res.headers.forEach((v, k) => (headers[k] = v));
+      await route.fulfill({ status: res.status, headers, body: Buffer.from(await res.arrayBuffer()) });
+    } catch (e) {
+      await route.fulfill({ status: 503, body: '' });
+    }
+  };
+}
+
+// site/ を http://localhost:8788 として配る（拡張機能 ID を差し込む）
+function serveSite(extId) {
+  const fs = require('node:fs');
+  const dir = path.join(__dirname, '../../site');
+  const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
+  return (route) => {
+    let p = new URL(route.request().url()).pathname.replace(/^\/+/, '') || 'index.html';
+    const file = path.join(dir, path.basename(p));
+    if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    let body = fs.readFileSync(file, 'utf8');
+    if (p === 'config.js') body = body.replace('REPLACE_WITH_EXTENSION_ID', extId);
+    route.fulfill({ contentType: types[p.split('.').pop()] || 'text/plain', body });
+  };
+}
+
 async function launch({ api } = {}) {
   const ctx = await chromium.launchPersistentContext('', {
     headless: false,
@@ -16,17 +51,25 @@ async function launch({ api } = {}) {
   await ctx.route('https://x.com/**', (r) =>
     r.fulfill({ contentType: 'text/html; charset=utf-8', body: fixturePage(fixture) })
   );
-  if (api) await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', api);
+  if (typeof api === 'string') await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', forwardTo(api));
+  else if (api) await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', api);
   else await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', (r) => r.fulfill({ status: 503, body: '' }));
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent('serviceworker');
   const extId = sw.url().split('/')[2];
+  await ctx.route('http://localhost:8788/**', serveSite(extId));
   return {
     ctx,
     sw,
     extId,
     setFixture(f) {
       fixture = f;
+    },
+    async storage() {
+      return sw.evaluate(() => chrome.storage.local.get(null));
+    },
+    async sync() {
+      return sw.evaluate(() => sync());
     },
     async setLevel(level) {
       await sw.evaluate(async (lv) => {

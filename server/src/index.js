@@ -98,7 +98,7 @@ function authorized(request, env) {
 
 // ---- 配布リスト ----
 
-export async function rebuildSnapshot(env) {
+export async function rebuildSnapshot(env, origin) {
   const t = thresholds(env);
   const { results } = await env.DB.prepare(
     `SELECT kind, value FROM entries
@@ -124,17 +124,23 @@ export async function rebuildSnapshot(env) {
   )
     .bind(version, body, JSON.stringify(t))
     .run();
+  // このデータセンターのキャッシュは消す（ほかの場所のキャッシュは最大 5 分で入れ替わる）
+  if (origin && typeof caches !== 'undefined') await caches.default.delete(listCacheKey(origin));
   return { version, body };
+}
+
+function listCacheKey(origin) {
+  return new Request(new URL('/v1/list', origin).toString(), { method: 'GET' });
 }
 
 async function getList(request, env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = new Request(new URL('/v1/list', request.url).toString(), { method: 'GET' });
+  const cacheKey = listCacheKey(request.url);
   let res = cache ? await cache.match(cacheKey) : null;
   if (!res) {
     let snap = await env.DB.prepare('SELECT version, body, thresholds FROM snapshot WHERE id = 1').first();
     if (!snap || snap.thresholds !== JSON.stringify(thresholds(env))) {
-      snap = await rebuildSnapshot(env);
+      snap = await rebuildSnapshot(env, request.url);
     }
     res = new Response(snap.body, {
       headers: {
@@ -234,7 +240,7 @@ async function postReport(request, env) {
     .bind(kind, value)
     .first();
   const published = isPublished(after, t);
-  if (published !== isPublished(before, t)) await rebuildSnapshot(env);
+  if (published !== isPublished(before, t)) await rebuildSnapshot(env, request.url);
 
   // 返すのは件数だけ（語の一覧は返さない。仕様 2.5）
   return json({ ok: true, reporters: after ? after.adds : 0, published });
@@ -286,7 +292,7 @@ async function postAdminEntries(request, env) {
     );
   }
   if (stmts.length) await env.DB.batch(stmts);
-  const snap = await rebuildSnapshot(env);
+  const snap = await rebuildSnapshot(env, request.url);
   return json({ ok: true, applied: stmts.length, rejected: rejected.length, version: snap.version });
 }
 

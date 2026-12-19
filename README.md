@@ -62,7 +62,16 @@ npm run deploy
   ```
 - 集計の確認: `GET /v1/admin/summary`（同じトークン）
 
-ローカルで動かすときは `npm run migrate:local && npm run dev`。
+ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
+
+### 通しの確認（手元のみ）
+
+サーバーを置かなくても、手元の `wrangler dev` と利用者 3 人分の Chromium で「X 上で登録 → 登録サイトで登録 → 2 人そろって配布 → 登録していない人の X で隠れる」までを確かめられます。X には接続せず、X をまねたページ（`test/e2e/fixture.js`）を使います。Playwright が必要です。
+
+```sh
+(cd server && npm run migrate:local && npm run dev) &
+npm run e2e
+```
 
 ### 登録サイト（Cloudflare Pages）
 
