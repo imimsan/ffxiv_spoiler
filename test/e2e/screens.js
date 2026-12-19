@@ -1,5 +1,5 @@
 // Chrome ウェブストア用の画像を作る（docs/store/）。
-//   スクリーンショット 1280x800 ×4、プロモーション タイル 440x280
+//   スクリーンショット 1280x800 ×5、プロモーション タイル 440x280
 // 名前が決まったら extension/src/shared/config.js を直してから作り直す: `node test/e2e/screens.js`
 const fs = require('node:fs');
 const path = require('node:path');
@@ -104,11 +104,31 @@ async function main() {
   await site.check('#cleared');
   await site.click('#go');
   await site.fill('#words', '新しいキャラクターの名前\nボスの名前');
+  await site.addStyleTag({ content: 'html{scrollbar-width:none}' });
+  await site.waitForTimeout(800); // 上の帯が夜の色から戻りきるまで待つ
   await render('4-site.png', frame({
     title: '登録ページでまとめて登録',
     sub: '「クリアした」の確認をしてから入力欄が出ます。URL を共有して協力を呼びかけられます。',
     img: await shot(site),
     imgWidth: 820,
+  }));
+
+  // 5. 書くときの注意（仕様 2.21）
+  h.setFixture({ theme: 'light', extras: true });
+  const w = await h.ctx.newPage();
+  await w.setViewportSize({ width: 1280, height: 760 });
+  await w.goto('https://x.com/home');
+  await w.waitForTimeout(1500);
+  await w.click('[data-testid="tweetTextarea_0"]');
+  await w.keyboard.type('クリアした！ヴァルドのところで泣いた');
+  await w.waitForSelector('.sf-compose');
+  await w.waitForTimeout(300);
+  const cb = await w.locator('[data-testid="tweetTextarea_0"]').boundingBox();
+  await render('5-compose.png', frame({
+    title: 'うっかり書いても、送る前に気づける',
+    sub: 'ネタバレ語が入っていたら注意を出し、ボタンひとつで「#ネタバレ注意」を付けられます。',
+    img: await shot(w, { clip: { x: 200, y: Math.max(0, cb.y - 80), width: 880, height: 610 } }),
+    imgWidth: 880,
   }));
 
   // プロモーション タイル 440x280

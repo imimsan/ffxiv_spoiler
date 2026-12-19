@@ -9,6 +9,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 const { page: fixturePage } = require('./fixture.js');
+const { API_GLOB } = require('./harness.js');
 
 const EXT = path.join(__dirname, '../../extension');
 const PORT = 9300 + Math.floor(Math.random() * 500);
@@ -27,7 +28,7 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
   try {
     const ctx = b.contexts()[0];
     await ctx.route('https://x.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fixturePage({ theme: 'light' }) }));
-    await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', (r) => r.fulfill({ status: 503, body: '' }));
+    await ctx.route(API_GLOB, (r) => r.fulfill({ status: 503, body: '' }));
     const x = await ctx.newPage();
     await x.goto('https://x.com/home');
     await x.waitForTimeout(800);

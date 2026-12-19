@@ -5,8 +5,13 @@ const { chromium } = require('playwright');
 const { page: fixturePage } = require('./fixture.js');
 
 const EXT = path.join(__dirname, '../../extension');
+// 拡張機能が使う API の URL（extension/src/shared/config.js から読む）
+const API_BASE = require('node:fs')
+  .readFileSync(path.join(EXT, 'src/shared/config.js'), 'utf8')
+  .match(/API_BASE: '([^']+)'/)[1];
+const API_GLOB = API_BASE + '/**';
 
-// 拡張機能の API_BASE（例の URL）への通信を、手元の wrangler dev に転送する
+// 拡張機能の API_BASE への通信を、手元の wrangler dev に転送する
 function forwardTo(base) {
   return async (route) => {
     const req = route.request();
@@ -58,9 +63,9 @@ async function launch({ api } = {}) {
   await ctx.route('https://x.com/**', (r) =>
     r.fulfill({ contentType: 'text/html; charset=utf-8', body: fixturePage(fixture) })
   );
-  if (typeof api === 'string') await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', forwardTo(api));
-  else if (api) await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', api);
-  else await ctx.route('https://ffxiv-spoiler-api.example.workers.dev/**', (r) => r.fulfill({ status: 503, body: '' }));
+  if (typeof api === 'string') await ctx.route(API_GLOB, forwardTo(api));
+  else if (api) await ctx.route(API_GLOB, api);
+  else await ctx.route(API_GLOB, (r) => r.fulfill({ status: 503, body: '' }));
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent('serviceworker');
   const extId = sw.url().split('/')[2];
@@ -87,4 +92,4 @@ async function launch({ api } = {}) {
   };
 }
 
-module.exports = { launch, serveSite, forwardTo };
+module.exports = { launch, serveSite, forwardTo, API_GLOB };

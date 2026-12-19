@@ -15,5 +15,5 @@ DAILY_LIMIT = "50"       # 匿名 ID ごとの 1 日の送信上限
 [[d1_databases]]
 binding = "DB"
 database_name = "ffxiv-spoiler"
-database_id = "REPLACE_WITH_DATABASE_ID"   # `wrangler d1 create ffxiv-spoiler` の結果を貼る
+database_id = "4bd57721-f039-4e2d-be6e-aac8c8e6d448"   # `wrangler d1 create ffxiv-spoiler` の結果
 migrations_dir = "migrations"

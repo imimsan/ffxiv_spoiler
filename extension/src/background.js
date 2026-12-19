@@ -672,7 +672,7 @@ const externalHandlers = {
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   const origin = sender.origin || (sender.url && new URL(sender.url).origin);
-  if (!C.SITE_ORIGINS.includes(origin) && !/^http:\/\/localhost(:\d+)?$/.test(origin)) {
+  if (!C.SITE_ORIGINS.includes(origin)) {
     sendResponse({ ok: false, error: 'forbidden' });
     return false;
   }

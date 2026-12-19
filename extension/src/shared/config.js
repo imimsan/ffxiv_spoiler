@@ -1,11 +1,11 @@
-// 拡張機能の設定値。公開前に API_BASE / SITE_ORIGIN を本番の URL に置き換える。
+// 拡張機能の設定値。ストアに出す zip は tools/build-zip.mjs で作る（localhost の項目を外す）。
 (function (root) {
   const SF = root.SF || (root.SF = {});
   SF.CONFIG = Object.freeze({
     // 名前は branding.json で決める（npm run build:brand で brand.js を作る）
     APP_NAME: SF.BRAND ? SF.BRAND.name : '',
     // Cloudflare Workers の URL（server/ をデプロイした先）
-    API_BASE: 'https://ffxiv-spoiler-api.example.workers.dev',
+    API_BASE: 'https://ffxiv-spoiler-api.spoiler-umbrella.workers.dev',
     // 外部登録サイト（site/ をデプロイした先）。manifest の externally_connectable と合わせる
     SITE_ORIGINS: ['https://ffxiv-spoiler.pages.dev', 'http://localhost:8788'],
     SITE_URL: 'https://ffxiv-spoiler.pages.dev/',
