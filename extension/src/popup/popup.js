@@ -8,13 +8,6 @@
 
   const send = (msg) => chrome.runtime.sendMessage(msg);
   const DEFAULT_ON = SF.DEFAULT_CONFIG.defaultLevel || 3;
-  // 3 つの強さ。2 と 4 は「細かく」で選ぶ
-  const PRESETS = [
-    { v: 1, name: 'ゆるめ', desc: 'ネタバレ確定語だけ' },
-    { v: 3, name: 'ふつう', desc: '＋関連語と FF14 勢の画像' },
-    { v: 5, name: 'がっちり', desc: '＋FF14 勢の投稿と全員の画像' },
-  ];
-
   let cur = null; // いまの設定
   let reviewDay = null;
   let firstRender = true;
@@ -34,53 +27,14 @@
   }
 
   function levelName(level) {
-    const p = PRESETS.find((x) => x.v === level);
+    const p = SF.LEVEL_PRESETS.find((x) => x.v === level);
     return p ? `${p.name}（レベル ${level}）` : `レベル ${level}`;
-  }
-
-  function renderPresets(level) {
-    const box = $('presets');
-    box.textContent = '';
-    const checked = PRESETS.some((p) => p.v === level) ? level : null;
-    PRESETS.forEach((p, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'preset';
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(p.v === level));
-      // 矢印キーで動かす（選ばれた 1 つだけを Tab で止まる場所にする）
-      b.tabIndex = p.v === checked || (checked === null && i === 0) ? 0 : -1;
-      b.dataset.level = String(p.v);
-      const name = document.createElement('b');
-      name.textContent = p.name;
-      const desc = document.createElement('span');
-      desc.textContent = p.desc;
-      b.append(name, desc);
-      if (p.v === DEFAULT_ON) {
-        const tag = document.createElement('span');
-        tag.className = 'tag';
-        tag.textContent = 'おすすめ';
-        b.appendChild(tag);
-      }
-      b.addEventListener('click', () => chooseLevel(p.v));
-      b.addEventListener('keydown', (e) => {
-        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (!d) return;
-        e.preventDefault();
-        const next = PRESETS[(i + d + PRESETS.length) % PRESETS.length];
-        chooseLevel(next.v).then(() => {
-          const el = box.querySelector(`[data-level="${next.v}"]`);
-          if (el) el.focus();
-        });
-      });
-      box.appendChild(b);
-    });
   }
 
   function render(s) {
     cur = s;
     const on = s.level > 0 && !s.stop;
-    renderPresets(s.level);
+    SF.renderLevelPresets($('presets'), s.level, chooseLevel);
     SF.renderLevelSegment($('levels'), s.level, chooseLevel);
     // 2 と 4 は 3 つの中にないので「細かく」を開いて見せる
     if (s.level === 2 || s.level === 4) $('fine').open = true;

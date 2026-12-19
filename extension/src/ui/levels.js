@@ -31,6 +31,51 @@
     }
   };
 
+  // 3 つの強さ（ゆるめ・ふつう・がっちり）。2 と 4 は「細かく」で選ぶ（ポップアップ・設定。仕様 2.23）
+  SF.LEVEL_PRESETS = [
+    { v: 1, name: 'ゆるめ', desc: 'ネタバレ確定語だけ' },
+    { v: 3, name: 'ふつう', desc: '＋関連語と FF14 勢の画像' },
+    { v: 5, name: 'がっちり', desc: '＋FF14 勢の投稿と全員の画像' },
+  ];
+  SF.renderLevelPresets = function (box, level, onChoose) {
+    const P = SF.LEVEL_PRESETS;
+    box.textContent = '';
+    const checked = P.some((p) => p.v === level) ? level : null;
+    P.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(p.v === level));
+      // 矢印キーで動かす（選ばれた 1 つだけを Tab で止まる場所にする）
+      b.tabIndex = p.v === checked || (checked === null && i === 0) ? 0 : -1;
+      b.dataset.level = String(p.v);
+      const name = document.createElement('b');
+      name.textContent = p.name;
+      const desc = document.createElement('span');
+      desc.textContent = p.desc;
+      b.append(name, desc);
+      if (p.v === SF.DEFAULT_CONFIG.defaultLevel) {
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = 'おすすめ';
+        b.appendChild(tag);
+      }
+      b.addEventListener('click', () => onChoose(p.v));
+      b.addEventListener('keydown', (e) => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const next = P[(i + d + P.length) % P.length];
+        Promise.resolve(onChoose(next.v)).then(() => {
+          const el = box.querySelector(`[data-level="${next.v}"]`);
+          if (el) el.focus();
+        });
+      });
+      box.appendChild(b);
+    });
+  };
+
   // オフ・1〜5 のボタンで選ぶ形（ポップアップ・設定ページ。デザイン案 A）
   SF.renderLevelSegment = function (box, level, onChange) {
     box.textContent = '';

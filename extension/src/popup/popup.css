@@ -46,19 +46,6 @@ body {
 /* 強さ */
 section { margin-bottom: 10px; }
 h2 { font-size: 12px; color: var(--sub); margin-bottom: 6px; font-weight: 700; }
-.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.preset {
-  font: inherit; color: var(--fg); text-align: left; cursor: pointer;
-  border: 1.5px solid var(--line); border-radius: 16px; background: var(--bg); padding: 9px 10px;
-  display: flex; flex-direction: column; gap: 2px; min-height: 72px;
-}
-.preset:hover { background: var(--hover); }
-.preset b { font-size: 14px; }
-.preset span { font-size: 11px; color: var(--sub); line-height: 1.35; }
-.preset .tag { font-size: 10px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; align-self: flex-start; }
-.preset[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.preset[aria-checked="true"] span { color: var(--fg); }
-
 /* たたむ部分 */
 .fold { margin-top: 6px; }
 .fold > summary {

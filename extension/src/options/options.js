@@ -74,7 +74,9 @@
 
   // ---- レベル ----
   async function drawLevels(level) {
-    SF.renderLevelSegment($('levels'), level, async (v) => drawLevels((await SF.saveSettings({ level: v })).level));
+    const choose = async (v) => drawLevels((await SF.saveSettings({ level: v })).level);
+    SF.renderLevelPresets($('presets'), level, choose);
+    SF.renderLevelSegment($('levels'), level, choose);
   }
   drawLevels((await SF.getSettings()).level);
 

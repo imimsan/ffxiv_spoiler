@@ -292,7 +292,43 @@
   // 1 件の投稿を判定して当てる。relaxLater: 判定し直しで隠していたものを出すことになったときは、
   // すぐには出さずに手が空いたときに回す（新しく隠すものは先に当てるので、ネタバレが一瞬見えることはない）
   const RANK = { show: 0, blurMedia: 1, hide: 2 };
+  // 1 件の判定で思わぬエラーが出ても、ほかの投稿の判定は続け、その投稿は「隠す」側に倒す（仕様 2.23）
+  let failCount = 0;
   function process(article, relaxLater) {
+    try {
+      processOne(article, relaxLater);
+    } catch (e) {
+      failSafe(article, e);
+    }
+  }
+  function failSafe(article, err) {
+    failCount++;
+    if (failCount <= 3) console.warn('[spoiler-umbrella] 判定できなかった投稿を隠しました', err);
+    try {
+      cleanup(article);
+      delete article.dataset.sfKey; // 次に中身が変わったら、もう一度判定する
+      article.dataset.sfAction = SF.ACTION.HIDE;
+      const ph = stopClicks(el('div', 'sf-ph'));
+      ph.setAttribute('role', 'note');
+      const body = el('div', 'sf-ph-body');
+      body.appendChild(el('div', 'sf-ph-title', 'ネタバレの可能性があります'));
+      body.appendChild(el('div', 'sf-ph-reason', '理由: うまく確かめられなかったため'));
+      const actions = el('div', 'sf-ph-actions');
+      actions.appendChild(
+        button('表示する', () => {
+          ph.remove();
+          article.dataset.sfAction = SF.ACTION.SHOW;
+        }, 'primary')
+      );
+      ph.append(body, actions);
+      article.appendChild(ph);
+    } catch (e) {
+      // 案内も出せないときは、投稿の中身だけ隠す（data-sf-action="hide"）
+    }
+    article.dataset.sfDone = '1';
+  }
+
+  function processOne(article, relaxLater) {
     if (!ctx) return;
     const info = SF.extract(article, sel);
     const key = info.id || textKey(info.text);

@@ -467,10 +467,31 @@ async function flushRelated() {
       }
       s[handle] = list;
     }
-    if (changed) await store.set({ authorStats: s });
+    if (changed) await store.set({ authorStats: capAuthorStats(s) });
   });
 }
 const SF_AUTO_LIMIT = 3;
+// 長く使っても保存が増え続けないよう、数えている人の数に上限を置く（仕様 2.23）。
+// 超えたら、まだ候補になっていない（3 件に届いていない）人から古い順に外す
+const MAX_AUTHOR_STATS = 3000;
+function capAuthorStats(s) {
+  const keys = Object.keys(s);
+  let over = keys.length - MAX_AUTHOR_STATS;
+  if (over <= 0) return s;
+  for (const k of keys) {
+    if (over <= 0) break;
+    if (s[k].length < SF_AUTO_LIMIT) {
+      delete s[k];
+      over--;
+    }
+  }
+  for (const k of Object.keys(s)) {
+    if (over <= 0) break;
+    delete s[k];
+    over--;
+  }
+  return s;
+}
 
 // ---------- 手動で隠す（「ネタバレが見えた」） ----------
 
@@ -572,6 +593,10 @@ async function getStatus() {
 // クリアしたら読むリスト（仕様 2.21）。隠した投稿の ID・投稿者・理由だけを手元に控える。新しい順に 300 件まで
 const READ_LATER_MAX = 300;
 async function addReadLater(items) {
+  // 複数のタブから同時に来ても取りこぼさないよう、順に書く
+  return serial(() => addReadLaterNow(items));
+}
+async function addReadLaterNow(items) {
   const { readLater } = await store.get('readLater');
   const list = readLater || [];
   const have = new Set(list.map((x) => x.id));
