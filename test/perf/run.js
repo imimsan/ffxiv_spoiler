@@ -1,7 +1,7 @@
 // 重さの試験: 拡張機能を読み込んだ本物の Chromium（headless）で、X に似せたタイムライン（300 件）を
 // CPU を 4 倍遅くして流し、拡張機能の処理の量を測る。予算を超えたら失敗にする。
 //
-//   npm run perf                        # 30 秒スクロール、60 秒メモリ
+//   npm run perf                        # 30 秒スクロール × 3 回、60 秒メモリ
 //   PERF_SCROLL_SECONDS=60 PERF_MEMORY_SECONDS=600 npm run perf   # 長め（10 分）
 //
 // 本物の X には接続しない（x.com への通信はこの見本に差し替え、ほかは 503 を返す）。
@@ -16,6 +16,8 @@ const { page: mockPage } = require('./mock-x.js');
 const EXT = process.env.PERF_EXTENSION || path.join(__dirname, '../../extension');
 const SCROLL_S = +(process.env.PERF_SCROLL_SECONDS || 30);
 const MEM_S = +(process.env.PERF_MEMORY_SECONDS || 60);
+// 拡張機能あり・なしを交互に何回か流して、真ん中の値で比べる（共有の CI 機はぶれが大きいため）
+const ROUNDS = Math.max(1, +(process.env.PERF_ROUNDS || 3));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 予算（ここを超えたら失敗）
@@ -56,7 +58,7 @@ async function readPerf(p) {
   });
 }
 
-async function run(withExtension) {
+async function run(withExtension, full) {
   const ext = withExtension ? prepare() : null;
   const args = ['--no-sandbox', '--no-proxy-server', '--window-size=1280,900'];
   if (ext) args.push(`--disable-extensions-except=${ext}`, `--load-extension=${ext}`);
@@ -129,6 +131,8 @@ async function run(withExtension) {
         extensionSharePct: ((P.busyMs - B.busyMs) / wall) * 100,
         layoutReadsInObserver: P.layoutReadsInObserver,
       });
+    }
+    if (ext && full) {
       // 何もしない 20 秒（X が経過時間やいいねの数だけ書き換える）
       await p.evaluate(() => { __mock.stop(); __mock.startLiving(); });
       await sleep(1000);
@@ -170,31 +174,54 @@ async function run(withExtension) {
   return r;
 }
 
+const median = (a) => {
+  const v = [...a].sort((x, y) => x - y);
+  return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+};
+
 async function main() {
-  const base = await run(false);
-  const cur = await run(true);
+  const bases = [];
+  const exts = [];
+  let cur = null;
+  for (let i = 0; i < ROUNDS; i++) {
+    bases.push(await run(false));
+    const e = await run(true, i === 0);
+    if (i === 0) cur = e;
+    exts.push(e);
+  }
+  const base = {
+    longTasks: median(bases.map((x) => x.longTasks)),
+    droppedFrames: median(bases.map((x) => x.droppedFrames)),
+  };
+  // 機械の都合でぶれる値は、何回か流した真ん中の値を使う
+  const ext = {
+    longTasks: median(exts.map((x) => x.longTasks)),
+    droppedFrames: median(exts.map((x) => x.droppedFrames)),
+    maxBatchMs: median(exts.map((x) => x.maxBatchMs)),
+    extensionSharePct: median(exts.map((x) => x.extensionSharePct)),
+  };
   const checks = [
     ['新しい投稿 1 件あたりの判定', cur.judgePerNewPost, BUDGET.judgePerNewPost, '回'],
     ['投稿 1 件あたりの読み取り', cur.extractPerAddedPost, BUDGET.extractPerAddedPost, '回'],
-    ['1 回のまとまりの最大', cur.maxBatchMs, BUDGET.maxBatchMs, 'ms'],
+    ['1 回のまとまりの最大', ext.maxBatchMs, BUDGET.maxBatchMs, 'ms'],
     ['8ms を超えたまとまりの割合', cur.over8Share, BUDGET.over8Share, ''],
-    ['スクロール中の拡張機能の処理の割合', cur.extensionSharePct, BUDGET.extensionSharePct, '%'],
+    ['スクロール中の拡張機能の処理の割合', ext.extensionSharePct, BUDGET.extensionSharePct, '%'],
     ['何もしないときの処理', cur.idleMsPerSec, BUDGET.idleMsPerSec, 'ms/秒'],
     ['タブが隠れているときの処理', cur.hiddenMsPerSec, BUDGET.hiddenMsPerSec, 'ms/秒'],
     ['監視の中での見た目の読み取り', cur.layoutReadsInObserver, BUDGET.layoutReadsInObserver, '回'],
     // 拡張機能なしとの比べ。どちらもほとんどないとき（速い PC）は、差が 10 回までなら同じとみなす
-    ['50ms を超える処理（拡張機能なしとの比）', cur.longTasks / Math.max(10, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
-    ['落ちたフレーム（拡張機能なしとの比）', cur.droppedFrames / Math.max(10, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
+    ['50ms を超える処理（拡張機能なしとの比）', ext.longTasks / Math.max(10, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
+    ['落ちたフレーム（拡張機能なしとの比）', ext.droppedFrames / Math.max(10, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
   ];
   if (MEM_S > 0) checks.push(['長くスクロールしたときのメモリの増え方', cur.heapGrowthMB, BUDGET.heapGrowthMB, 'MB']);
   let ok = true;
-  console.log(`スクロール ${SCROLL_S} 秒・メモリ ${MEM_S} 秒・CPU 4 倍遅く・投稿 300 件`);
+  console.log(`スクロール ${SCROLL_S} 秒 × ${ROUNDS} 回（あり・なしを交互）・メモリ ${MEM_S} 秒・CPU 4 倍遅く・投稿 300 件`);
   for (const [name, v, max, unit] of checks) {
     const pass = v <= max;
     if (!pass) ok = false;
     console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${max}${unit} まで）`);
   }
-  console.log(JSON.stringify({ baseline: base, extension: cur }));
+  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct })) }));
   if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');
   process.exit(ok ? 0 : 1);
 }

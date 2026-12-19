@@ -7,8 +7,10 @@ test.afterEach(closeAll);
 
 test('X 上: 読み込みが落ち着いたあとは、何もしなければ判定し直さない（自分の書き換えで動き続けない）', async () => {
   const h = await open();
-  await sleep(4000); // 初回の判定と、FF14 勢の記録（2 秒ぶんまとめて送る）が落ち着くまで
   const doc = h.w.document;
+  // 初回の判定が終わるまで待つ（遅い機械では最初の読み込みに時間がかかるので、最長 20 秒）
+  for (let t = 0; t < 200 && doc.querySelectorAll('[data-sf-done]').length < 60; t++) await sleep(100);
+  await sleep(4000); // FF14 勢の記録（2 秒ぶんまとめて送る）が落ち着くまで
   assert.ok(doc.querySelectorAll('[data-sf-done]').length >= 60, '全部の投稿を判定している');
   assert.ok(doc.querySelectorAll('[data-sf-action="hide"]').length > 0, '確定語の投稿を隠している');
   const before = h.calls.extract;
