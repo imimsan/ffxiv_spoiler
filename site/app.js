@@ -5,7 +5,7 @@
   document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
   document.querySelectorAll('[data-brand-en]').forEach((e) => (e.textContent = brand.nameEn || ''));
   document.querySelectorAll('[data-store]').forEach((e) => (e.href = cfg.STORE_URL));
-  document.title = `X のネタバレから、あなたを守る傘。 | ${brand.name}`;
+  document.title = `ネタバレの雨は、傘の外で。 | ${brand.name}`;
   const $ = (id) => document.getElementById(id);
   const ERRORS = {
     too_short: '3 文字以上にしてください',
