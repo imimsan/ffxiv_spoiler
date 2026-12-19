@@ -3,7 +3,8 @@
 //  1. 画像・動画のカバーが X の画像と同じ場所・大きさにかかる（X の位置の決め方を上書きしない）
 //  2. 引用の中の小さな画像には、文字を出さず傘の印だけ（文字がはみ出さない）
 //  3. 投稿どうしが重ならない
-//  4. X が自分で描き直しても、拡張機能は付け直しをくり返さない（チカチカしない）
+//  4. X が自分で描き直しても、拡張機能は付け直しをくり返さない（チカチカしない）。
+//     X が隠した部分（リンクのカード）の中身を外しても、出す・隠すをくり返さない
 //
 //   npm run flow   （設定の流れの試験と続けて流す）
 const fs = require('node:fs');
@@ -35,6 +36,9 @@ async function check(p, label) {
         if (mr.width < 160 && after.includes('ネタバレ')) out.bad.push(`小さい画像（幅 ${Math.round(mr.width)}）に文字が出ている`);
       }
     }
+    // リンクのカードの説明文に FF14 がある投稿は、隠したまま（カードの中身を X が外しても出さない）
+    // （画面の外の投稿は、X がまだカードを描いていないので対象外）
+    for (const a of document.querySelectorAll('article[data-sf-h="lily_doll3"]')) if (a.getBoundingClientRect().top < innerHeight && a.dataset.sfAction !== 'hide') out.bad.push(`カードに FF14 がある投稿が「${a.dataset.sfAction}」になっている`);
     const cells = [...document.querySelectorAll('[data-testid="cellInnerDiv"]')].map((c) => c.getBoundingClientRect()).sort((x, y) => x.top - y.top);
     for (let i = 1; i < cells.length; i++) if (cells[i].top < cells[i - 1].bottom - 1) out.bad.push(`投稿どうしが ${Math.round(cells[i - 1].bottom - cells[i].top)}px 重なっている`);
     // 拡張機能の帯・案内が、その投稿の枠の中に収まっている

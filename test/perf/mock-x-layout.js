@@ -35,6 +35,8 @@ article{display:flex;flex-direction:row;border-bottom:1px solid #2f3336}.in{flex
     { h: 'mio', n: 'ミオ', text: '動画です', media: video() },
     { h: 'ren', n: 'レン', text: '引用（大きい画像つき）', quote: { h: 'yui', n: 'ユイ', text: '写真', media: photo(56.25) } },
     { h: 'nao', n: 'ナオ', text: '文字だけの投稿' },
+    // リンクのカード（説明文に FF14）。X はカードが画面に見えていないと中身を外し、見えると描き直す
+    { h: 'lily_doll3', n: 'リリードール', text: '大会本番 #オーバーウォッチ', card: '夕方FF14/夜中OW多め' },
   ];
   let id = 500;
   function cell(p) {
@@ -44,9 +46,10 @@ article{display:flex;flex-direction:row;border-bottom:1px solid #2f3336}.in{flex
     const q = p.quote
       ? '<div role="link" tabindex="0" class="qt rd bd"><div class="qrow">' + (p.quote.thumb ? thumb() : '') + '<div>' + user(p.quote.h, p.quote.n, ++id) + '<div><span>' + p.quote.text + '</span></div></div></div>' + (p.quote.media || '') + '</div>'
       : '';
+    const card = p.card ? '<div data-testid="card.wrapper" class="rd bd o" style="margin-top:10px;min-height:2px"></div>' : '';
     c.innerHTML = '<article data-testid="tweet" tabindex="0"><div class="in">' + (p.repost ? '<div class="sc">🔁 ' + p.repost + '</div>' : '') +
       '<div class="row"><div class="av"></div><div class="mn">' + user(p.h, p.n, ++id) +
-      '<div data-testid="tweetText" lang="ja"><span>' + p.text + '</span></div>' + (p.media ? '<div style="margin-top:10px">' + p.media + '</div>' : '') + q +
+      '<div data-testid="tweetText" lang="ja"><span>' + p.text + '</span></div>' + card + (p.media ? '<div style="margin-top:10px">' + p.media + '</div>' : '') + q +
       '<div role="group" class="sc">💬 1　🔁 2　♡ <span>12</span></div></div></div></div></article>';
     return c;
   }
@@ -57,7 +60,21 @@ article{display:flex;flex-direction:row;border-bottom:1px solid #2f3336}.in{flex
     tl.style.height = y + 'px';
   }
   const ro = new ResizeObserver(layout);
-  function add(p) { const c = cell(p); tl.appendChild(c); ro.observe(c); }
+  // カード: 見えているときだけ中身を描く（X と同じ）
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) {
+      const w = e.target;
+      if (e.isIntersecting && !w.firstChild) w.innerHTML = '<div class="qrow"><div class="thumb r o"><div data-testid="card.layoutSmall.media" class="a i"><div class="a i ph"></div></div></div><div><div class="sc">twitch.tv</div><div>リリードール - Twitch</div><div class="sc">' + w.dataset.desc + '</div></div></div>';
+      else if (!e.isIntersecting && w.firstChild) w.textContent = '';
+    }
+  });
+  function add(p) {
+    const c = cell(p);
+    tl.appendChild(c);
+    ro.observe(c);
+    const w = c.querySelector('[data-testid="card.wrapper"]');
+    if (w) { w.dataset.desc = p.card; io.observe(w); }
+  }
   POSTS.forEach(add);
   layout();
   const S = (window.__mock = { relayouts: 0 });
