@@ -1,7 +1,9 @@
-/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8）
+/* ちらつき対策: 判定済みの印がない投稿は、判定が終わるまで描かない（仕様 2.8）。
+   以前はぼかし（filter: blur）だったが、遅い PC では新しい投稿が出るたびにぼかしの描画が重く、
+   画面の描き直しの回数が半分ほどに減っていたので、描かないだけにした（場所はそのまま取る）。
    ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
 html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
-  filter: blur(16px) !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 

@@ -34,6 +34,7 @@ const BUDGET = {
   longTasksVsBaseline: 1.5, // 50ms を超える処理の数（拡張機能なしの何倍まで）
   droppedFramesVsBaseline: 1.5, // 落ちたフレームの数（拡張機能なしの何倍まで）
   heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
+  framesVsBaselineMin: 0.8, // 描けたフレームの数（拡張機能なしの何倍以上）。描画が重いと減る
 };
 
 // 計測用の 2 ファイルを content_scripts に差し込んだ写しを作る
@@ -222,11 +223,13 @@ async function main() {
     exts.push(e);
   }
   const base = {
+    frames: median(bases.map((x) => x.frames)),
     longTasks: median(bases.map((x) => x.longTasks)),
     droppedFrames: median(bases.map((x) => x.droppedFrames)),
   };
   // 機械の都合でぶれる値は、何回か流した真ん中の値を使う
   const ext = {
+    frames: median(exts.map((x) => x.frames)),
     longTasks: median(exts.map((x) => x.longTasks)),
     droppedFrames: median(exts.map((x) => x.droppedFrames)),
     maxBatchMs: median(exts.map((x) => x.maxBatchMs)),
@@ -245,13 +248,15 @@ async function main() {
     ['50ms を超える処理（拡張機能なしとの比）', ext.longTasks / Math.max(10, base.longTasks), BUDGET.longTasksVsBaseline, '倍'],
     ['落ちたフレーム（拡張機能なしとの比）', ext.droppedFrames / Math.max(10, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
   ];
+  // 下回ったら失敗する項目（4 つ目に min を付ける）
+  checks.push(['描けたフレーム（拡張機能なしとの比）', ext.frames / Math.max(1, base.frames), BUDGET.framesVsBaselineMin, '倍', 'min']);
   if (MEM_S > 0) checks.push(['長くスクロールしたときのメモリの増え方', cur.heapGrowthMB, BUDGET.heapGrowthMB, 'MB']);
   let ok = true;
   console.log(`スクロール ${SCROLL_S} 秒 × ${ROUNDS} 回（あり・なしを交互）・メモリ ${MEM_S} 秒・CPU 4 倍遅く・投稿 300 件`);
-  for (const [name, v, max, unit] of checks) {
-    const pass = v <= max;
+  for (const [name, v, lim, unit, kind] of checks) {
+    const pass = kind === 'min' ? v >= lim : v <= lim;
     if (!pass) ok = false;
-    console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${max}${unit} まで）`);
+    console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${lim}${unit} ${kind === 'min' ? '以上' : 'まで'}）`);
   }
   console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct })) }));
   if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');

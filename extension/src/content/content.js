@@ -155,7 +155,7 @@
       html.appendChild(dynStyle);
     }
     const css = [
-      `html.sf-on :is(${sel.article}):not([data-sf-done]) { filter: blur(16px) !important; pointer-events: none !important; }`,
+      `html.sf-on :is(${sel.article}):not([data-sf-done]) { visibility: hidden !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）

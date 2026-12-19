@@ -91,7 +91,7 @@ test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち
   assert.match(block, /content: "ネタバレの可能性"/);
   for (const src of [block, js]) {
     assert.doesNotMatch(src, /backdrop-filter/, 'すりガラス（重い）を使わない');
-    assert.doesNotMatch(src.replace(/filter: blur\(16px\) !important; pointer-events: none !important;/, ''), /filter: blur/);
+    assert.doesNotMatch(src, /filter: blur/, 'ぼかし（遅い PC で重い）を使わない');
     assert.doesNotMatch(src, /animation|transition/);
   }
   assert.doesNotMatch(block, /url\((?!"data:)/, '画像ファイルを読まない');
