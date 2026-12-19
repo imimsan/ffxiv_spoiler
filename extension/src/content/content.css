@@ -98,6 +98,11 @@ html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
 [data-sf-done] {
   position: relative;
 }
+/* X の投稿（article）は横並びの flex。案内の帯を足したときは折り返して、帯を投稿の下の 1 行に置く
+   （折り返さないと帯が投稿の右に縦長の列として並んでしまう） */
+[data-sf-done]:has(> .sf-revealbar, > .sf-mediabar) {
+  flex-wrap: wrap;
+}
 
 /* ---------- 隠した投稿: 中身を消して案内だけ出す ---------- */
 [data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
@@ -117,6 +122,8 @@ html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   border: 1.5px dashed var(--sf-accent);
   cursor: default;
   flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .sf-ph-icon {
   flex: 0 0 auto;
@@ -184,6 +191,10 @@ article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid
   background: var(--sf-tint);
   border: 1.5px solid var(--sf-line);
   cursor: default;
+  /* 横並びの投稿の中でも、1 行ぶんの幅で下に置く。左右の余白と合わせて 100% を 1px 超えるので必ず折り返す */
+  box-sizing: border-box;
+  flex: 0 0 calc(100% - 87px);
+  align-self: flex-start;
 }
 .sf-mediabar svg,
 .sf-revealbar svg {

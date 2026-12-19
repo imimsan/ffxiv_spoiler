@@ -60,3 +60,12 @@ test('X 上の CSS: 色ごと・X のテーマごとの値がある', () => {
   assert.match(css, /html:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-accent: #1d9bf0/);
   assert.match(read('src/content/content.js'), /\['light', 'dark', 'blue', 'pink'\]\.includes\(palette\)/);
 });
+
+test('X 上: 「5 秒だけ見る」などの帯は、横並びの投稿の中でも下の 1 行に置く', () => {
+  const css = read('src/content/content.css');
+  assert.match(css, /\[data-sf-done\]:has\(> \.sf-revealbar, > \.sf-mediabar\) \{\s*flex-wrap: wrap;/);
+  const i = css.indexOf('.sf-mediabar,\n.sf-revealbar {');
+  const block = css.slice(i, css.indexOf('}', i));
+  assert.match(block, /flex: 0 0 calc\(100% - 87px\)/);
+  assert.match(block, /margin: 0 16px 12px 72px/);
+});
