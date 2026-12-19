@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>ネタバレフィルター</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <h1 id="title">ネタバレフィルター</h1>
+
+  <section>
+    <h2>フィルターレベル</h2>
+    <div id="levels" class="levels"></div>
+    <p class="note">クリアしたら「オフ」にするか、レベルを下げてください。</p>
+  </section>
+
+  <section>
+    <h2>登録数</h2>
+    <!-- 語そのものは表示しない（仕様 2.5） -->
+    <table class="counts">
+      <tr><th>ネタバレ確定語</th><td id="c-spoiler">-</td></tr>
+      <tr><th>FF14 関連語</th><td id="c-related">-</td></tr>
+      <tr><th>FF14 勢</th><td id="c-authors">-</td></tr>
+      <tr><th>自分の登録</th><td id="c-mine">-</td></tr>
+    </table>
+    <p class="note" id="sync-info"></p>
+    <div class="row">
+      <button id="sync" type="button">今すぐ更新</button>
+      <button id="open-site" type="button">登録ページを開く</button>
+    </div>
+    <div class="row">
+      <button id="clear-mine" type="button" class="danger">自分の登録をすべて取り消す</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>計測（この端末のみ）</h2>
+    <table class="counts" id="metrics"></table>
+    <label class="check"><input type="checkbox" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
+    <div class="row">
+      <button id="reset-metrics" type="button">計測をリセット</button>
+    </div>
+  </section>
+
+  <script src="../shared/normalize.js"></script>
+  <script src="../shared/obfuscate.js"></script>
+  <script src="../shared/config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

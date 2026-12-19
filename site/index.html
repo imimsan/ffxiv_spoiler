@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>ネタバレ語の登録 | FF14 ネタバレフィルター（仮）</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <h1>FF14 ネタバレフィルター（仮）<br /><span class="small">ネタバレ語の登録ページ</span></h1>
+
+  <p>
+    8.0 のストーリーをクリアした方へ。ネタバレになる語を登録すると、ストーリーを後から追う人の X からその語を含む投稿が隠れます。
+    登録した語は、別々の 2 人が登録すると全員に配布されます。
+  </p>
+
+  <!-- 1. 拡張機能の確認 -->
+  <div id="need-extension" class="box warn hidden">
+    <p>このページは拡張機能を入れたパソコンの Chrome（または Edge）でだけ使えます。</p>
+    <p><a id="store-link" href="#">拡張機能を入れる</a></p>
+  </div>
+
+  <!-- 2. クリアの確認（未クリアの人にネタバレを見せないため） -->
+  <div id="confirm" class="box hidden">
+    <p><strong>このページから先は、登録された語が表示されることがあります。</strong></p>
+    <p>8.0「白銀のワンダラー」のメインストーリーをクリアしましたか？</p>
+    <label><input type="checkbox" id="cleared" /> クリアした</label>
+    <p><button id="go" type="button" disabled>登録画面に進む</button></p>
+  </div>
+
+  <!-- 3. 登録 -->
+  <div id="form" class="hidden">
+    <div class="box">
+      <h2 style="margin-top:0">語を登録する</h2>
+      <p class="small">1 行に 1 語。3 文字以上。フレーズも登録できます。略称・愛称は別の行に書いてください。全角/半角・ひらがな/カタカナ・空白の違いは自動でそろえます。</p>
+      <div class="radio">
+        <label><input type="radio" name="kind" value="spoiler" checked /> ネタバレ確定語（含む投稿を隠す）</label>
+        <label><input type="radio" name="kind" value="related" /> FF14 関連語（レベル 2 以上で隠す）</label>
+      </div>
+      <textarea id="words" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前"></textarea>
+      <p><button id="submit" type="button">登録する</button></p>
+      <ul id="results" class="results"></ul>
+    </div>
+
+    <div class="box">
+      <h2 style="margin-top:0">自分が登録した語</h2>
+      <p class="small">この端末の拡張機能で登録した語です。審査なしで何度でも取り消せます。</p>
+      <ul id="mine" class="mine"></ul>
+    </div>
+
+    <p class="small">このページの URL を共有して、登録を呼びかけてください（ページを開いただけでは語は表示されません）。</p>
+  </div>
+
+  <footer><a href="privacy.html">プライバシーポリシー</a></footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

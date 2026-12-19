@@ -1,0 +1,19 @@
+name = "ffxiv-spoiler-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# しきい値はここを変えて再デプロイすれば、拡張機能を更新せずに調整できる（仕様 2.10）
+ADD_THRESHOLD = "2"      # 別々の報告者 N 人で全員に配布
+REMOVE_THRESHOLD = "5"   # 「間違い」報告 N 人で配布リストから外す
+DAILY_LIMIT = "50"       # 匿名 ID ごとの 1 日の送信上限
+
+# 秘密の値は `wrangler secret put` で設定する:
+#   ADMIN_TOKEN    開発者用 API のトークン
+#   REPORTER_SALT  匿名 ID をハッシュにするときのソルト
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ffxiv-spoiler"
+database_id = "REPLACE_WITH_DATABASE_ID"   # `wrangler d1 create ffxiv-spoiler` の結果を貼る
+migrations_dir = "migrations"

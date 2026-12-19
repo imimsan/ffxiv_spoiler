@@ -1,0 +1,88 @@
+# FF14 ネタバレフィルター（仮）
+
+X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを見ずに済むようにする Chrome 拡張機能です。
+仕様はプロジェクトの `spec_v3.md` を参照してください。拡張機能の名前は未定です（`（仮）` の箇所を置き換える）。
+
+## 構成
+
+| ディレクトリ | 中身 |
+|---|---|
+| `extension/` | Chrome 拡張機能（Manifest V3、ビルド不要） |
+| `server/` | 共有サーバー（Cloudflare Workers ＋ D1） |
+| `site/` | 外部登録サイトとプライバシーポリシー（Cloudflare Pages に置く静的ファイル） |
+| `lists/initial.json` | 開発者の初期リスト（平文）。`npm run build:lists` で拡張機能用・サーバー用を作る |
+| `test/` | 単体テスト（`npm test`） |
+
+### 拡張機能の中身
+
+- `src/shared/normalize.js` 表記をそろえる（全角/半角・ひらがな/カタカナ・空白・英字の大小）
+- `src/shared/judge.js` 判定（キャッシュ → キーワード → 投稿者、フィルターレベル 0〜5）
+- `src/content/extract.js` X の投稿から ID・本文・投稿者・引用元・画像の有無を取り出す
+- `src/content/content.js` 隠す・ぼかす・トレンド欄・文字選択で登録・投稿ごとのメニュー・計測
+- `src/background.js` 配布リストの取得（15 分おき）・登録の送信・右クリックメニュー・登録サイトとの連携
+- `src/popup/` レベル切替・登録数（件数だけ）・計測
+
+## 開発
+
+```sh
+npm install
+npm test             # 単体テスト（Node 22 以上）
+npm run build:lists  # lists/initial.json を変えたら実行
+```
+
+### 拡張機能を試す
+
+1. `chrome://extensions` で「デベロッパーモード」をオン
+2. 「パッケージ化されていない拡張機能を読み込む」で `extension/` を選ぶ
+3. x.com を開く（レベルの初期値は 3）
+
+サーバーをまだ置いていない間は、配布リストの取得と送信が失敗するだけで、手元の登録と初期リストで動きます（送れなかった登録は次の同期で送り直します）。
+
+### サーバー（Cloudflare Workers ＋ D1）
+
+```sh
+cd server
+npm install
+npx wrangler d1 create ffxiv-spoiler        # 出てきた database_id を wrangler.toml に貼る
+npm run migrate:remote
+npx wrangler secret put ADMIN_TOKEN          # 開発者用 API のトークン
+npx wrangler secret put REPORTER_SALT        # 匿名 ID をハッシュにするソルト（適当な長い文字列）
+(cd .. && npm run build:lists) && npm run seed:remote   # 初期リストを開発者登録として入れる
+npm run deploy
+```
+
+デプロイした URL を `extension/src/shared/config.js` の `API_BASE` に入れます。
+
+- しきい値（登録 2 人・削除 5 人・1 日 50 件）は `wrangler.toml` の `[vars]` で変えられます。拡張機能の更新は不要です。
+- 開発者による追加・取り消し（即時反映）:
+  ```sh
+  curl -X POST "$API/v1/admin/entries" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d '{"entries":[{"kind":"spoiler","value":"語"},{"kind":"spoiler","value":"語","remove":true}]}'
+  ```
+- 集計の確認: `GET /v1/admin/summary`（同じトークン）
+
+ローカルで動かすときは `npm run migrate:local && npm run dev`。
+
+### 登録サイト（Cloudflare Pages）
+
+`site/` をそのまま Cloudflare Pages に置きます。置いたら次を合わせます。
+
+- `site/config.js` の `EXTENSION_ID`（ストア公開後の ID。開発中は `chrome://extensions` の ID）
+- `extension/manifest.json` の `externally_connectable.matches`
+- `extension/src/shared/config.js` の `SITE_ORIGINS` / `SITE_URL`
+
+ローカルで試すときは `npx serve site -l 8788` などで `http://localhost:8788` に置けば拡張機能とつながります。
+
+## ストア公開
+
+`extension/` を zip にして Chrome ウェブストアに申請します。審査に数日かかるので、アーリーアクセス開始の 1 週間前には申請します。
+プライバシーポリシーは `site/privacy.html` です。
+
+## 終了時（発売から 1 か月後）
+
+```sh
+cd server
+npx wrangler delete                       # Worker を削除
+npx wrangler d1 delete ffxiv-spoiler      # データベースごとデータを削除
+```

@@ -1,0 +1,12 @@
+{
+  "name": "ffxiv-spoiler",
+  "private": true,
+  "description": "X で FF14 8.0 のネタバレを隠す Chrome 拡張機能・共有サーバー・登録サイト",
+  "scripts": {
+    "test": "node --test --experimental-sqlite --test-reporter=spec \"test/**/*.test.js\"",
+    "build:lists": "node tools/build-lists.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}

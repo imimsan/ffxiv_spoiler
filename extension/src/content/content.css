@@ -1,0 +1,164 @@
+/* ちらつき対策: 判定済みの印がない投稿は最初からぼかしておく（仕様 2.8） */
+html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
+  filter: blur(16px) !important;
+  pointer-events: none !important;
+}
+
+/* トレンド欄（レベル 1 以上） */
+html.sf-hide-trends [aria-label="タイムライン: トレンド"],
+html.sf-hide-trends [aria-label="Timeline: Trending now"],
+html.sf-hide-trends [aria-label="タイムライン: 話題を検索"],
+html.sf-hide-trends [aria-label="Timeline: Explore"],
+html.sf-hide-trends [data-testid="trend"] {
+  display: none !important;
+}
+
+article[data-sf-done] {
+  position: relative;
+}
+
+/* 隠した投稿: 中身を消して案内だけ出す */
+article[data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+  display: none !important;
+}
+
+/* 画像・動画だけぼかす */
+article[data-sf-action="blurMedia"] [data-testid="tweetPhoto"],
+article[data-sf-action="blurMedia"] [data-testid="videoPlayer"],
+article[data-sf-action="blurMedia"] [data-testid="videoComponent"],
+article[data-sf-action="blurMedia"] [data-testid="card.layoutLarge.media"],
+article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"] {
+  filter: blur(28px) !important;
+}
+
+.sf-ph,
+.sf-mediabar {
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color: rgb(113, 118, 123);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+.sf-ph {
+  padding: 14px 16px 14px 56px;
+}
+.sf-mediabar {
+  margin: 0 16px 10px 72px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.12);
+}
+.sf-ph .sf-msg,
+.sf-mediabar .sf-msg {
+  flex: 1 1 auto;
+}
+.sf-btn {
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid rgba(127, 127, 127, 0.4);
+  border-radius: 999px;
+  padding: 2px 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.sf-btn:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+.sf-btn.sf-primary {
+  color: rgb(29, 155, 240);
+  border-color: rgb(29, 155, 240);
+}
+
+/* 投稿ごとの小さなメニュー（アイコンの下の空きに置く） */
+.sf-menu-btn {
+  position: absolute;
+  left: 22px;
+  bottom: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgb(113, 118, 123);
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0.45;
+  z-index: 2;
+}
+.sf-menu-btn:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.15);
+}
+.sf-menu,
+.sf-pop {
+  position: absolute;
+  z-index: 2147483646;
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: #fff;
+  color: #0f1419;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+  padding: 6px 0;
+  min-width: 220px;
+}
+.sf-menu {
+  left: 22px;
+  bottom: 40px;
+}
+.sf-menu button,
+.sf-pop button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.sf-menu button:hover,
+.sf-pop button:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+/* 文字を選択したときに出るアイコン */
+.sf-sel-icon {
+  position: absolute;
+  z-index: 2147483646;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: #1d9bf0;
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.sf-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: #1d9bf0;
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  max-width: 80vw;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sf-menu,
+  .sf-pop {
+    background: #15202b;
+    color: #e7e9ea;
+  }
+}
