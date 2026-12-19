@@ -209,7 +209,7 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 
 ## 片付け（終了日のあと）
 
-仕様 5.7 のとおり、発売から 1 か月後にサーバーとデータを消します。
+仕様 5.7 のとおり、提供を終えたらサーバーとデータを消します（終了日は遠隔設定の `endDate`。初期値は発売から 1 か月後）。
 
 ```sh
 npx wrangler delete ffxiv-spoiler-api          # Worker を消す
