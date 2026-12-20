@@ -27,6 +27,30 @@ function tweet(t, i) {
     </div></div></article></div>`;
 }
 
+// 新しい X（2026 年 11 月から順に配られている、data-testid のない画面）をまねた投稿。
+// 公開されている報告（GitHub の各拡張機能の issue）にある目印で組み立てる:
+//   article（引用は投稿の中の article）、本文 id=…-text、投稿者 id=…-author、パーマリンク id=…-time、
+//   画像・動画 id=…-attachments、アイコン [data-post-avatar] img[alt=@ID]。<time> はない
+function tweetNew(t, i) {
+  const k = `_r_${i}_`;
+  const media = t.media
+    ? `<div id="${k}-attachments" class="photo" style="background:linear-gradient(135deg,${t.media})"><a aria-label="Image" data-engagement-action="media" href="/${t.handle}/status/${t.id}/photo/1"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div></a></div>`
+    : '';
+  const quote = t.quote
+    ? `<div role="link" data-href="/${t.quote.handle}/status/${t.quote.id}" data-slot="embedded-tweet-frame" class="quote"><article role="none" class="flex flex-col gap-1"><div id="${k}q-author" class="x-middot-group"><a href="/${t.quote.handle}"><div dir="auto" class="name">${t.quote.name}</div></a><span dir="ltr" class="sub">@${t.quote.handle}</span><a id="${k}q-time" href="/${t.quote.handle}/status/${t.quote.id}" class="sub">1日</a></div><span id="${k}q-text" dir="auto" class="text">${t.quote.text}</span></article></div>`
+    : '';
+  return `<li><div role="link" data-href="/${t.handle}/status/${t.id}"><article role="none" class="flex flex-col gap-1 group/post"><div class="row">
+    <div data-post-avatar="true"><a href="/${t.handle}"><img alt="@${t.handle}" class="avatar" style="background:${COLORS[i % COLORS.length]}" src="data:,"></a></div>
+    <div class="main">
+      <div id="${k}-author" class="user x-middot-group"><a href="/${t.handle}"><div dir="auto" class="name">${t.name}</div></a>
+        <span dir="ltr" class="sub">@${t.handle}</span><span class="sub">·</span>
+        <a id="${k}-time" href="/${t.handle}/status/${t.id}" class="sub">${t.time || '2時間'}</a></div>
+      <span id="${k}-text" dir="auto" class="text">${t.text}</span>
+      ${media}${quote}
+      <div id="${k}-counts" role="group" aria-label="${t.r || 3} replies, ${t.rt || 12} reposts, ${t.l || 48} likes" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span></div>
+    </div></div></article></div></li>`;
+}
+
 const DEFAULT_TWEETS = [
   { id: '101', handle: 'neko_gohan', name: 'ねこごはん', text: '今日のお昼はオムライスにしました。卵がうまく巻けた🍳' },
   { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…ヴァルドのところで泣いた', time: '5分' },
@@ -36,8 +60,9 @@ const DEFAULT_TWEETS = [
   { id: '106', handle: 'tanaka_dev', name: '田中', text: 'このツイートおもしろい', quote: { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…' } },
 ];
 
-function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = false } = {}) {
+function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = false, newX = false } = {}) {
   const c = THEMES[theme];
+  const one = newX ? tweetNew : tweet;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ホーム / X</title><style>
   body{margin:0;background-color:${c.bg};color:${c.fg};font:15px/1.4 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
   .wrap{display:flex;justify-content:center;gap:28px}
@@ -60,14 +85,14 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = 
   <div class="nav"><div>𝕏</div><div>ホーム</div><div>話題を検索</div><div>通知</div><div>プロフィール</div></div>
   <main data-testid="primaryColumn">${extras ? `<div class="head" role="tablist"><a role="tab" aria-selected="true" href="#">おすすめ</a> <a role="tab" aria-selected="false" href="#">フォロー中</a></div>
     <div class="compose"><div data-testid="tweetTextarea_0_label"><div data-testid="tweetTextarea_0" contenteditable="true" role="textbox" style="min-height:40px;border:1px solid ${c.line};padding:8px"></div></div></div>` : '<div class="head">おすすめ</div>'}
-    <section id="tl">${tweets.map(tweet).join('')}${extras ? '<div data-testid="cellInnerDiv" id="reco-cell"><div data-testid="UserCell">おすすめユーザー: @ff_fan</div></div>' : ''}</section></main>
+    <section id="tl">${newX ? `<div id="urt:home"><ul style="list-style:none;margin:0;padding:0">${tweets.map(one).join('')}</ul></div>` : tweets.map(one).join('')}${extras ? '<div data-testid="cellInnerDiv" id="reco-cell"><div data-testid="UserCell">おすすめユーザー: @ff_fan</div></div>' : ''}</section></main>
   <div data-testid="sidebarColumn"><aside><div class="box"><h2>検索</h2></div>
     <div class="box" aria-label="タイムライン: トレンド"><h2>いまどうしてる？</h2>
       <div data-testid="trend">日本のトレンド<br><b>ヴァルド</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>${extras ? '<aside id="reco-side"><div class="box"><h2>おすすめユーザー</h2><div data-testid="UserCell">@ff_fan</div></div></aside>' : ''}</div>
   </div>
   ${extras ? `<script>document.querySelectorAll('[role=tab]').forEach(t=>t.addEventListener('click',e=>{e.preventDefault();document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===t)))}))</script>` : ''}
-  ${late ? `<script>setTimeout(()=>document.getElementById('tl').insertAdjacentHTML('beforeend', ${JSON.stringify(tweet(late, 9))}), 600)</script>` : ''}
+  ${late ? `<script>setTimeout(()=>document.getElementById('tl').insertAdjacentHTML('beforeend', ${JSON.stringify(one(late, 9))}), 600)</script>` : ''}
   </body></html>`;
 }
 
-module.exports = { page, tweet, DEFAULT_TWEETS, THEMES };
+module.exports = { page, tweet, tweetNew, DEFAULT_TWEETS, THEMES };

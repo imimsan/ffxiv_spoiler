@@ -40,6 +40,7 @@ const { launch } = require('./harness.js');
     await pop.click('#cleared');
     await pop.waitForSelector('#cleared-confirm:not(.hidden)');
     assert.equal(await pop.getAttribute('#cleared', 'aria-expanded'), 'true');
+    await settled((s) => s.level === 3);
     assert.equal((await settings()).level, 3, '押しただけではオフにしない');
     await pop.click('#cleared-no');
     assert.ok(await pop.isHidden('#cleared-confirm'));
@@ -97,13 +98,47 @@ const { launch } = require('./harness.js');
     await pop.waitForTimeout(500);
     assert.equal(sent.filter((u) => u.includes('/v1/report')).length, 0, '8 秒以内に取り消した語は送らない');
 
+    // 「みんなの登録」の 4 つの数は、カーソルを乗せても、キーボードで選んでも説明が出る。Esc で閉じる
+    await pop.click('#stats-box summary');
+    const tipShown = (id) => pop.$eval(`#${id}`, (e) => getComputedStyle(e).display !== 'none');
+    for (const [label, id, re] of [
+      ['確定語', 'tip-spoiler', /ネタバレそのもの/],
+      ['関連語', 'tip-related', /強さ 2 から/],
+      ['FF14 勢', 'tip-authors', /強さ 5 では/],
+      ['自分の登録', 'tip-mine', /あなたがこの端末で/],
+    ]) {
+      const tile = `.stat[aria-describedby="${id}"]`;
+      assert.equal(await tipShown(id), false, `${label}: 最初は説明を出さない`);
+      assert.match(await pop.textContent(`#${id}`), re);
+      assert.match(await pop.$eval(tile, (e) => e.textContent), new RegExp(label));
+      await pop.hover(tile);
+      assert.equal(await tipShown(id), true, `${label}: カーソルで説明が出る`);
+      // 吹き出しがポップアップの幅（360px）からはみ出さない
+      const box = await pop.$eval(`#${id}`, (e) => e.getBoundingClientRect().toJSON());
+      assert.ok(box.left >= 0 && box.right <= 360, `${label}: はみ出し ${JSON.stringify(box)}`);
+      await pop.mouse.move(0, 0);
+      assert.equal(await tipShown(id), false);
+    }
+    await pop.focus('#stats-box summary');
+    await pop.keyboard.press('Tab');
+    assert.equal(await pop.evaluate(() => document.activeElement.getAttribute('aria-describedby')), 'tip-spoiler');
+    assert.equal(await tipShown('tip-spoiler'), true, 'キーボードで選んでも説明が出る');
+    await pop.keyboard.press('Tab');
+    assert.equal(await tipShown('tip-spoiler'), false);
+    assert.equal(await tipShown('tip-related'), true);
+    await pop.keyboard.press('Escape');
+    assert.equal(await tipShown('tip-related'), false, 'Esc で閉じる');
+    await pop.keyboard.press('Shift+Tab');
+    await pop.keyboard.press('Tab');
+    assert.equal(await tipShown('tip-related'), true, '選び直すとまた出る');
+
     // オフ（クリア後）は登録の欄が開いている
     await h.setLevel(0);
     await pop.reload();
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
     assert.ok(await pop.evaluate(() => document.getElementById('add-box').open));
     assert.equal(await pop.textContent('#status'), 'オフ');
-    console.log('OK: ポップアップ（オフは確かめてから・また守り始める・3 つの強さ・その場で登録と取り消し）');
+    console.log('OK: ポップアップ（オフは確かめてから・また守り始める・3 つの強さ・その場で登録と取り消し・4 つの数の説明）');
   } finally {
     await h.ctx.close();
   }

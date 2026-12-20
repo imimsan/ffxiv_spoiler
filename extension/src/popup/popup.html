@@ -98,11 +98,16 @@
   <details id="stats-box" class="fold card">
     <summary>みんなの登録 <span id="stats-sum" class="sum"></span></summary>
     <!-- 語そのものは表示しない（仕様 2.5） -->
+    <!-- 各タイルはカーソルを乗せるか、キーボードで選ぶと説明が出る（説明は読み上げにも渡す） -->
     <div class="stats">
-      <div><b id="c-spoiler">-</b><span>確定語</span></div>
-      <div><b id="c-related">-</b><span>関連語</span></div>
-      <div><b id="c-authors">-</b><span>FF14 勢</span></div>
-      <div><b id="c-mine">-</b><span>自分の登録</span></div>
+      <div class="stat" tabindex="0" aria-describedby="tip-spoiler"><b id="c-spoiler">-</b><span>確定語</span>
+        <span class="tip" role="tooltip" id="tip-spoiler">みんなの登録から配られている、ネタバレそのものの語の数です。この語を含む投稿は、強さ 1 から隠します。</span></div>
+      <div class="stat" tabindex="0" aria-describedby="tip-related"><b id="c-related">-</b><span>関連語</span>
+        <span class="tip" role="tooltip" id="tip-related">みんなの登録から配られている、ネタバレにつながりやすい語の数です。この語を含む投稿は、強さ 2 から隠します。</span></div>
+      <div class="stat" tabindex="0" aria-describedby="tip-authors"><b id="c-authors">-</b><span>FF14 勢</span>
+        <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。強さ 5 では、この人たちの投稿をまるごと隠します。</span></div>
+      <div class="stat" tabindex="0" aria-describedby="tip-mine"><b id="c-mine">-</b><span>自分の登録</span>
+        <span class="tip" role="tooltip" id="tip-mine">あなたがこの端末で登録した語（確定語・関連語）と、FF14 勢として登録した人の合計です。</span></div>
     </div>
     <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
   </details>

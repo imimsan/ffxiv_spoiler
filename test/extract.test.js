@@ -62,3 +62,43 @@ test('画像の説明文（alt）も判定の文字に含め、X が自動で付
   assert.ok(info.rawText.includes('ヴァルドとの決戦'));
   assert.ok(!info.rawText.includes('画像'));
 });
+
+// 新しい X（2026 年 11 月から順に配られている、data-testid のない画面）。本物の X では
+// 「article はあるのに 1 件も見つからない」状態になっていた（2026-12-20 の報告）
+test('新しい X の画面からも、投稿 ID・本文・投稿者・引用元・画像の有無を取り出す', () => {
+  const { tweetNew } = require('./e2e/fixture.js');
+  const html = tweetNew(
+    {
+      id: '777', handle: 'Hikaru_FF', name: 'ひかる@Tiamat', text: 'ついに #ＦＦ１４ 8.0 クリア', media: '#000, #fff',
+      quote: { id: '888', handle: 'FF_XIV_JP', name: '公式', text: 'お知らせです' },
+    },
+    1,
+  );
+  const dom = new JSDOM(`<ul>${html}</ul>`);
+  const doc = dom.window.document;
+  const sel = SF.DEFAULT_CONFIG.selectors;
+  // 引用の article は投稿として数えない（外側の投稿の一部）
+  assert.equal(doc.querySelectorAll(sel.article).length, 1);
+  const info = SF.extract(doc.querySelector(sel.article));
+  assert.equal(info.id, '777');
+  assert.equal(info.quotedId, '888');
+  assert.equal(info.handle, 'hikaru_ff');
+  assert.equal(info.displayName, 'ひかる@Tiamat');
+  assert.equal(info.quotedHandle, 'ff_xiv_jp');
+  assert.ok(info.text.includes('#ff14'));
+  assert.ok(info.rawText.includes('お知らせ'));
+  assert.equal(info.hasMedia, true);
+  // 同じ本文を 2 回読まない
+  assert.equal(info.rawText.split('クリア').length - 1, 1);
+});
+
+test('新しい X: パーマリンクが投稿の外（囲む要素の data-href）にしかないときも ID を取り出す', () => {
+  const dom = new JSDOM(`<div role="link" data-href="/neko/status/999"><article role="none">
+    <div data-post-avatar="true"><a href="/neko"><img alt="@Neko"></a></div>
+    <div dir="auto" class="whitespace-pre-wrap">本文だけ</div></article></div>`);
+  const a = dom.window.document.querySelector(SF.DEFAULT_CONFIG.selectors.article);
+  const info = SF.extract(a);
+  assert.equal(info.id, '999');
+  assert.equal(info.handle, 'neko');
+  assert.equal(info.rawText, '本文だけ');
+});

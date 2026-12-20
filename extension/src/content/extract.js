@@ -34,13 +34,20 @@
    */
   function extract(article, selectors) {
     const sel = selectors || SF.DEFAULT_CONFIG.selectors;
-    // <time> を囲むリンクが投稿のパーマリンク。2 つ目以降は引用元
+    // <time> を囲むリンクが投稿のパーマリンク。2 つ目以降は引用元。
+    // 新しい X には <time> がなく、id が「-time」で終わるリンクがパーマリンク
     const timeIds = [];
-    for (const t of article.querySelectorAll('time')) {
-      const id = parseStatusId(t.closest('a') && t.closest('a').getAttribute('href'));
+    for (const t of article.querySelectorAll('time, a[id$="-time"]')) {
+      const a = t.closest('a');
+      const id = parseStatusId(a && a.getAttribute('href'));
       if (id && !timeIds.includes(id)) timeIds.push(id);
     }
     let id = timeIds[0] || null;
+    if (!id) {
+      // 新しい X のタイムラインでは、投稿を囲む要素（data-href）にパーマリンクがある
+      const wrap = article.parentElement && article.parentElement.closest('[data-href*="/status/"]');
+      id = parseStatusId(wrap && wrap.getAttribute('data-href'));
+    }
     if (!id) {
       const a = article.querySelector('a[href*="/status/"]');
       id = parseStatusId(a && a.getAttribute('href'));
@@ -49,7 +56,12 @@
 
     // 本文（ハッシュタグは本文内のリンクとして含まれる）＋リンクカードの文字
     const parts = [];
-    for (const el of article.querySelectorAll(sel.text)) parts.push(el.textContent || '');
+    // 旧・新の目印が同じ本文の外側と内側に当たったときは、外側だけを使う（同じ文を 2 回読まない）
+    for (const el of article.querySelectorAll(sel.text)) {
+      const outer = el.parentElement && el.parentElement.closest(sel.text);
+      if (outer && article.contains(outer)) continue;
+      parts.push(el.textContent || '');
+    }
     for (const el of article.querySelectorAll(sel.card)) parts.push(el.textContent || '');
     // 投稿者が画像に付けた説明文（alt）。X が自動で付ける「画像」などは除く（仕様 2.16）
     for (const img of article.querySelectorAll(`:is(${sel.media}) img[alt]`)) {
@@ -60,6 +72,12 @@
 
     const users = article.querySelectorAll(sel.user);
     const main = parseUser(users[0]);
+    if (!main.handle) {
+      // 新しい X: アイコン画像の説明（alt）が「@ID」
+      const img = article.querySelector('[data-post-avatar] img[alt^="@"]');
+      const m = img && /^@([A-Za-z0-9_]{1,15})$/.exec(img.getAttribute('alt') || '');
+      if (m) main.handle = m[1].toLowerCase();
+    }
     const quoted = parseUser(users[1]);
 
     return {

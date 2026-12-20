@@ -265,7 +265,10 @@
         if (a.dataset.sfDone) done++;
         if (a.querySelector(sel.text)) withText++;
       }
-      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: document.querySelectorAll('article').length, done, withText, words: ctx ? ctx.spoilerWords.length : 0 });
+      // どの目印が画面にあるか（旧 X: data-testid、新 X: id の末尾や class）。文字や ID は送らない、数だけ
+      const n = (q) => document.querySelectorAll(q).length;
+      const hooks = `旧${n('[data-testid="tweet"]')}/${n('[data-testid="tweetText"]')} 新${n('[id$="-text"]')}/${n('.whitespace-pre-wrap')}/${n('[id$="-author"]')}/${n('[data-post-avatar]')}`;
+      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: n('article'), done, withText, words: ctx ? ctx.spoilerWords.length : 0, hooks });
     }
   });
 

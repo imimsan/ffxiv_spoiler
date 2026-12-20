@@ -118,7 +118,7 @@
         const d = document.createElement('span');
         d.className = 'diag';
         d.id = 'tab-diag';
-        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・確定語 ${r.words}・強さ ${r.level}`;
+        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・確定語 ${r.words}・強さ ${r.level}${r.hooks ? `・目印 ${r.hooks}` : ''}`;
         box.append(d);
       }
     } else {
@@ -223,6 +223,19 @@
     saveSettings({ level: 0, lastLevel: cur ? cur.level : DEFAULT_ON, clearedAt: Date.now() });
   });
   $('close-thanks').addEventListener('click', () => saveSettings({ clearGuideSeen: true }));
+  // 「みんなの登録」の数の説明。Esc で閉じ、カーソルが離れるか選び直すとまた出せる
+  for (const tile of document.querySelectorAll('.stats .stat')) {
+    const reopen = () => tile.classList.remove('tip-closed');
+    tile.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || tile.classList.contains('tip-closed')) return;
+      e.preventDefault(); // ポップアップ自体は閉じない
+      e.stopPropagation();
+      tile.classList.add('tip-closed');
+    });
+    tile.addEventListener('mouseleave', reopen);
+    tile.addEventListener('blur', reopen);
+  }
+
   $('sync').addEventListener('click', async () => {
     $('sync').disabled = true;
     const st = await send({ type: 'syncNow' });
