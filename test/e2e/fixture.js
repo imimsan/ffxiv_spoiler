@@ -12,6 +12,9 @@ const REPLY_BOX = `<div class="reply-row" style="display:flex;gap:12px;align-ite
   <div role="textbox" contenteditable="true" aria-label="返信をポスト" style="flex:1;min-height:24px;color:#71767b">返信をポスト</div>
   <span class="reply-btn" style="padding:6px 14px;border-radius:99px;background:#787a7a">返信</span></div>`;
 
+// 名前の行の右端にある X のボタン（本物は Grok のボタンと「…」）
+const HEAD_BTNS = `<span class="head-btns" style="margin-left:auto;display:flex;gap:2px"><button type="button" aria-label="Grok の操作" class="hb">✦</button><button type="button" aria-haspopup="menu" aria-label="もっと見る" class="hb caret">…</button></span>`;
+
 const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a', '#90be6d'];
 
 // 開いた投稿（詳細画面のいちばん上）。本物の X と同じ並び: 見出し（アイコン・名前・…）、全幅の本文と画像、
@@ -31,7 +34,7 @@ function focal(t, i, newX) {
       : `<div data-testid="tweetPhoto" class="photo" style="height:300px;background:linear-gradient(135deg,${t.media})"></div>`
     : '';
   const icon = (x) => `<button type="button" class="act" style="background:none;border:0;color:inherit;font:inherit;padding:4px">${x}</button>`;
-  const body = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div><button type="button" aria-label="もっと見る" style="background:none;border:0;color:inherit">…</button></div>
+  const body = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div>${HEAD_BTNS}</div>
     <div style="margin-top:12px">${text}${media}</div>
     <div class="date-row sub" style="padding:14px 0;border-bottom:1px solid #2f3336">${time} · <b>12万</b> 件の表示</div>
     <div role="group" class="actions" style="max-width:none;padding:10px 0;border-bottom:1px solid #2f3336">${icon('💬 5')}${icon('🔁 260')}${icon('♡ 1441')}${icon('🔖 143')}${icon('⇪')}</div>
@@ -55,7 +58,7 @@ function tweet(t, i) {
     <div class="main">
       <div data-testid="User-Name" class="user"><a role="link" href="/${t.handle}"><span class="name">${t.name}</span></a>
         <a href="/${t.handle}" class="sub"><span>@${t.handle}</span></a><span class="sub">·</span>
-        <a href="/${t.handle}/status/${t.id}" class="sub"><time datetime="2027-02-20T10:00:00Z">${t.time || '2時間'}</time></a></div>
+        <a href="/${t.handle}/status/${t.id}" class="sub"><time datetime="2027-02-20T10:00:00Z">${t.time || '2時間'}</time></a>${HEAD_BTNS}</div>
       <div data-testid="tweetText" class="text" lang="ja">${t.text}</div>
       ${media}${quote}
       <div role="group" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span><span>📊 ${t.v || '1.2万'}</span></div>
@@ -80,7 +83,7 @@ function tweetNew(t, i) {
     <div class="main">
       <div id="${k}-author" class="user x-middot-group"><a href="/${t.handle}"><div dir="auto" class="name">${t.name}</div></a>
         <span dir="ltr" class="sub">@${t.handle}</span><span class="sub">·</span>
-        <a id="${k}-time" href="/${t.handle}/status/${t.id}" class="sub">${t.time || '2時間'}</a></div>
+        <a id="${k}-time" href="/${t.handle}/status/${t.id}" class="sub">${t.time || '2時間'}</a>${HEAD_BTNS}</div>
       <span id="${k}-text" dir="auto" class="text">${t.text}</span>
       ${media}${quote}
       <div id="${k}-counts" role="group" aria-label="${t.r || 3} replies, ${t.rt || 12} reposts, ${t.l || 48} likes" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span></div>
@@ -113,6 +116,7 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = 
   .text{margin:2px 0 10px;white-space:pre-wrap}
   .photo-art{font-size:64px;letter-spacing:24px;display:grid;place-items:center;height:100%}.photo{height:220px;border-radius:16px;border:1px solid ${c.line};margin-bottom:10px}
   .quote{border:1px solid ${c.line};border-radius:16px;padding:10px 12px;margin-bottom:10px}
+  .hb{width:34px;height:34px;border-radius:50%;border:0;background:none;color:${c.sub};font-size:16px;cursor:pointer}
   .actions{display:flex;justify-content:space-between;color:${c.sub};max-width:420px;font-size:13px}
   aside{width:350px;padding:12px}
   .box{border:1px solid ${c.line};border-radius:16px;padding:12px 16px;margin-top:12px}

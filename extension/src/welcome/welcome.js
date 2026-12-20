@@ -68,12 +68,12 @@
     const actions = el('div', 'demo-actions');
     actions.appendChild(btn('もう一度隠す', drawHidden));
     post.appendChild(actions);
-    // 実際の X では、投稿の左下（アイコンの下）に傘のマークが出る
+    // 実際の X では、投稿の右上（名前の行の「…」の左）に傘のマークが出る
     const menu = el('div', 'demo-menu');
     const umb = btn('', drawHidden, 'demo-umb');
     umb.setAttribute('aria-label', '傘のマーク（ネタバレが見えた）');
     umb.appendChild(umbrellaIcon());
-    menu.append(umb, el('span', null, '← 実際の X では、投稿にマウスを乗せると左下に出ます。押して「ネタバレが見えた」を選ぶと隠せます'));
+    menu.append(umb, el('span', null, '← 実際の X では、投稿にマウスを乗せると右上（「…」の左）に出ます。押して「ネタバレが見えた」を選ぶと隠せます'));
     post.appendChild(menu);
     if (peek) {
       const note = el('p', 'demo-note');

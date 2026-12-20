@@ -1,6 +1,6 @@
 // 「FF14 勢から外す人」（2026-12-20 の決定。前の「FF14 勢ではない」を、手動登録とは別の欄にした）
 //   - 設定ページ: 「FF14 勢の手動登録」と「FF14 勢から外す人」は別の欄。同じ人を反対の欄に入れると移る
-//   - X の傘のメニュー: 「@… を FF14 勢から外す」で、その人の投稿がすぐ出る。ネタバレ語を含む投稿は隠したまま
+//   - X の傘のメニュー: その人の状態で「登録」「外す」「取り消す」「外すのをやめる」のどれか 1 つだけ出す。「@… を FF14 勢から外す」で、その人の投稿がすぐ出る。ネタバレ語を含む投稿は隠したまま
 //   - 外すと、みんなの登録に「この人は FF14 勢ではない」（wrong）を送る
 // サーバーなしで動く（API の受け取りはここでまねる。本番には送らない）。
 const assert = require('node:assert/strict');
@@ -10,6 +10,7 @@ const TWEETS = [
   { id: '501', handle: 'friend_ff', name: 'ともだち', text: '今日のごはん' },
   { id: '502', handle: 'friend_ff', name: 'ともだち', text: 'テストヒミツ のところで泣いた' },
   { id: '503', handle: 'other_one', name: 'ほか', text: '晴れ' },
+  { id: '504', handle: 'hikaru_t', name: 'ひかる@Tiamat', text: '今日もがんばる' },
 ];
 
 (async () => {
@@ -50,8 +51,8 @@ const TWEETS = [
     const p = await h.ctx.newPage();
     await p.goto('https://x.com/home');
     const actions = () => p.$$eval('article[data-sf-done]', (as) => as.map((a) => a.dataset.sfAction));
-    await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 3);
-    assert.deepEqual(await actions(), ['hide', 'hide', 'show']);
+    await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 4);
+    assert.deepEqual((await actions()).slice(0, 3), ['hide', 'hide', 'show']);
     // 隠れた投稿を「表示する」で見たあと、「@… を FF14 勢から外す」
     const first = p.locator('article >> nth=0');
     await first.locator('.sf-ph button:has-text("表示する")').click();
@@ -59,22 +60,40 @@ const TWEETS = [
     await p.waitForSelector('.sf-toast');
     assert.match(await p.textContent('.sf-toast'), /FF14 勢から外しました/);
     await p.reload();
-    await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 3);
-    assert.deepEqual(await actions(), ['show', 'hide', 'show'], '外した人の投稿は出る。ネタバレ語を含む投稿は隠したまま');
-    // 出ている投稿の傘のメニューは「外すのをやめる」「FF14 勢に登録」になる
-    await first.hover();
-    await first.locator('.sf-menu-btn').click();
-    await p.waitForSelector('.sf-menu');
-    assert.ok(await p.isVisible('.sf-menu >> text=@friend_ff を外すのをやめる'));
-    assert.ok(await p.isVisible('.sf-menu >> text=@friend_ff を FF14 勢に登録'));
-    assert.equal(await p.$('.sf-menu >> text=を FF14 勢から外す'), null);
-    // ほかの人のメニューには「FF14 勢から外す」がある
+    await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 4);
+    assert.deepEqual((await actions()).slice(0, 3), ['show', 'hide', 'show'], '外した人の投稿は出る。ネタバレ語を含む投稿は隠したまま');
+    // 傘のメニューは、その人のいまの状態で 1 つだけ出す（2026-12-20 の決定）
+    const menuFor = async (i) => {
+      await p.keyboard.press('Escape');
+      await p.mouse.click(5, 5);
+      const a = p.locator('article').nth(i);
+      // 通知（画面の下）に隠れないよう、投稿を画面の上に出してから
+      await a.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p.waitForTimeout(100);
+      await a.hover();
+      await a.locator(':scope > .sf-menu-btn').click();
+      await p.waitForSelector('.sf-menu');
+      return p.$$eval('.sf-menu [role="menuitem"], .sf-menu button', (ns) => ns.map((n) => n.textContent.trim()).filter((t) => t.includes('@')));
+    };
+    // 自分で外した人: 「外すのをやめる」だけ
+    assert.deepEqual(await menuFor(0), ['@friend_ff を外すのをやめる']);
+    // FF14 勢ではない人: 「FF14 勢に登録」だけ
+    assert.deepEqual(await menuFor(2), ['@other_one を FF14 勢に登録']);
+    // 自動判定（表示名の @ワールド名）で FF14 勢の人: 「FF14 勢から外す」だけ
+    assert.deepEqual(await menuFor(3), ['@hikaru_t を FF14 勢から外す']);
+    await p.click('.sf-menu >> text=@hikaru_t を FF14 勢から外す');
+    await p.waitForSelector('.sf-toast >> text=FF14 勢から外しました');
+    assert.deepEqual(await menuFor(3), ['@hikaru_t を外すのをやめる']);
+    // FF14 勢に登録した人: 「登録を取り消す」だけ
+    await p.click('.sf-menu >> text=@hikaru_t を外すのをやめる');
     await p.keyboard.press('Escape');
-    await p.mouse.click(5, 5);
-    const third = p.locator('article >> nth=2');
-    await third.hover();
-    await third.locator('.sf-menu-btn').click();
-    await p.waitForSelector('.sf-menu >> text=@other_one を FF14 勢から外す');
+    assert.deepEqual(await menuFor(2), ['@other_one を FF14 勢に登録']);
+    await p.click('.sf-menu >> text=@other_one を FF14 勢に登録');
+    await p.waitForFunction(() => document.querySelectorAll('article')[2].dataset.sfAction === 'hide');
+    // 隠れたので「表示する」で見てから、メニューを見る
+    await p.locator('article').nth(2).locator('.sf-ph button:has-text("表示する")').click();
+    assert.deepEqual(await menuFor(2), ['@other_one の登録を取り消す']);
+    await p.keyboard.press('Escape');
     // 設定ページにも出る
     await o.reload();
     await o.waitForFunction(() => /@friend_ff/.test(document.getElementById('excludes').textContent));

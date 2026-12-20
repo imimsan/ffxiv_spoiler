@@ -68,7 +68,7 @@ const ready = (p) => p.waitForFunction(() => document.querySelectorAll('article[
     await second.locator('.sf-menu-btn').waitFor({ state: 'visible' });
     const btnBox = await second.locator('.sf-menu-btn').boundingBox();
     const artBox = await second.boundingBox();
-    assert.ok(btnBox.x >= artBox.x && btnBox.y + btnBox.height <= artBox.y + artBox.height + 1, '傘のボタンは投稿の中（左下）に出る');
+    assert.ok(btnBox.x >= artBox.x && btnBox.y + btnBox.height <= artBox.y + artBox.height + 1, '傘のボタンは投稿の中に出る');
     await second.locator('.sf-menu-btn').click();
     await p.waitForSelector('.sf-menu');
     assert.equal(p.url(), 'https://x.com/home', '傘を押しても投稿は開かない');

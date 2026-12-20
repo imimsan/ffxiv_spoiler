@@ -41,7 +41,7 @@ html {
   --sf-tint: #d6ecfa; /* X 上の帯・隠した投稿の案内 */
   --sf-btn-bg: #ffffff;
   --sf-pri-shadow: 0 3px 0 var(--sf-accent);
-  --sf-mark: var(--sf-accent); /* 投稿の左下の傘の印 */
+  --sf-mark: var(--sf-accent); /* 投稿の右上の傘の印 */
   /* 選択時のアイコンと通知の色 */
   --sf-chip-bg: var(--sf-pri-bg);
   --sf-chip-fg: var(--sf-pri-fg);
@@ -323,11 +323,11 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   outline-offset: 2px;
 }
 
-/* ---------- 投稿ごとの小さなメニュー（アイコンの下の空きに置く） ---------- */
+/* ---------- 投稿ごとの小さなメニュー（名前の行の右上、X の「…」の左。content.js が測って置き直す） ---------- */
 .sf-menu-btn {
   position: absolute;
-  left: 20px;
-  bottom: 10px;
+  right: 52px;
+  top: 6px;
   width: 30px;
   height: 30px;
   padding: 0;
@@ -568,7 +568,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 
 /* ---------- 読みやすさの直し（仕様 2.23。test/perf/a11y.js の基準: アイコン・傘のボタンは背景と 3:1、文字は 4.5:1） ----------
-   淡い帯の上のアイコンと、投稿の左下の傘のボタンを一段濃くする。X ブラックでの補足文字を明るくする */
+   淡い帯の上のアイコンと、投稿の右上の傘のボタンを一段濃くする。X ブラックでの補足文字を明るくする */
 html { --sf-icon: #2f78bd; --sf-mark: #2f78bd; }
 html[data-sf-palette="pink"] { --sf-icon: #c2416f; --sf-mark: #c2416f; }
 /* 傘のボタンは X の背景の上に直接出るので、X が暗いときは明るい色にする */

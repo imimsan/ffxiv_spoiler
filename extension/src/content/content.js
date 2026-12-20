@@ -481,9 +481,6 @@
     }
     if (ctx.level > 0 && result.stage !== 'off') {
       article.appendChild(menuButton(article, info, key, result));
-      // 開いた投稿か、返信の欄を含む投稿は、傘のボタンの場所を測って決める（placeMenuButton）
-      if (isFocalPost(info) || article.querySelector(COMPOSER)) article.dataset.sfFocal = '1';
-      else delete article.dataset.sfFocal;
     }
     article.dataset.sfDone = '1';
   }
@@ -737,78 +734,54 @@
     });
   }
 
-  // 開いた投稿（詳細画面のいちばん上の投稿）では、投稿の下に「返信をポスト」の欄があり、
-  // ふだんの位置（左下）だと自分のアイコンの上に重なっていた（2026-12-20 の報告）。
-  // マウスを乗せたとき・キーボードで選んだときに、返信の欄の上（投稿の本文側）へ置き直す。
-  // タイムラインの投稿は何もしない（CSS の左下のまま。毎回測らない）
-  const COMPOSER = '[role="textbox"], textarea, [contenteditable="true"]';
+  // 傘のボタンは、名前の行の右上、X の「…」（と、その左に並ぶ Grok などのボタン）のさらに左に置く
+  // （2026-12-20 の決定。タイムラインも開いた投稿も同じ）。X のボタンの数や大きさは画面で変わるので、
+  // マウスを乗せた・キーボードで選んだときに見出しの右端のボタンを測って決める。測れないときは CSS の右上のまま
+  const HEAD_BTNS = 'button, [role="button"], [aria-haspopup]';
+  const OUR_PARTS = '.sf-menu-btn, .sf-menu, .sf-ph, .sf-mediabar, .sf-revealbar';
   function placeMenuButton(article) {
     const b = article.querySelector(':scope > .sf-menu-btn');
     if (!b) return;
-    const box = article.querySelector(COMPOSER);
-    const reply = box && (box.closest('form, [data-testid="inline_reply_offscreen"], [role="group"]') || box);
-    if (!box) {
+    const ar = article.getBoundingClientRect();
+    const cands = [];
+    for (const n of article.querySelectorAll(HEAD_BTNS)) {
+      if (n.closest(OUR_PARTS) || n.closest('article') !== article) continue;
+      const r = n.getBoundingClientRect();
+      // 見出しの行（投稿の上から 70px まで）の、右端から 160px 以内にある X のボタン
+      if (!r.width || r.top - ar.top > 70 || ar.right - r.right > 160) continue;
+      cands.push(r);
+    }
+    if (!cands.length) {
       if (b.style.cssText) b.style.cssText = '';
       return;
     }
-    const ar = article.getBoundingClientRect();
-    // 1. 日時と表示回数の行の右端（2026-12-20 の報告「まだおかしい」: 返信の欄の上の空きに置くと、どこにも寄り添わず浮いて見えた）。
-    //    開いた投稿では日時が見出しではなく、本文の下の行にあり、その行の右は空いている
-    const t = [...article.querySelectorAll('time, a[id$="-time"]')].find((n) => n.closest('article') === article);
-    const tr = t && t.getBoundingClientRect();
-    if (tr && tr.height && tr.top - ar.top > 60) {
-      b.style.cssText = `bottom:auto;left:auto;right:12px;top:${Math.round(tr.top - ar.top + tr.height / 2 - 15)}px`;
-      return;
+    cands.sort((x, y) => y.right - x.right);
+    const cy = cands[0].top + cands[0].height / 2;
+    let left = cands[0].left;
+    // 右端のボタンと同じ高さで、すき間なく並ぶボタンはひとまとまりとして、その左に置く
+    for (const r of cands.slice(1)) {
+      if (r.right >= left - 16 && Math.abs(r.top + r.height / 2 - cy) < 14) left = Math.min(left, r.left);
     }
-    // 2. 日時の行が見つからないとき: 返信の欄の行（アイコンを含む）のいちばん上を探す: 欄から article の直前の子までさかのぼる
-    let row = reply;
-    while (row && row.parentElement && row.parentElement !== article) {
-      const pr = row.parentElement.getBoundingClientRect();
-      if (pr.top < row.getBoundingClientRect().top - 24) break; // 親は投稿の本文まで含んでいる
-      row = row.parentElement;
-    }
-    const rr = row.getBoundingClientRect();
-    // 返信の欄の行と、その上の「返信・リポスト・いいね」の行のあいだの線をまたぐように置く。
-    // 横は、その高さにある X の部品（自分のアイコン・ボタン・数）に重ならない、いちばん左の空き
-    const y0 = rr.top - 15;
-    const y1 = rr.top + 15;
-    const busy = [];
-    for (const n of article.querySelectorAll('img, svg, button, a, span, [role="button"], [role="textbox"]')) {
-      if (n.closest('.sf-menu-btn')) continue;
-      const r = n.getBoundingClientRect();
-      if (r.width && r.height && r.width < ar.width * 0.6 && r.bottom > y0 && r.top < y1) busy.push(r);
-    }
-    // 自分のアイコン（四角い要素）も避ける
-    for (const n of row.querySelectorAll('div')) {
-      const r = n.getBoundingClientRect();
-      if (r.width >= 24 && r.width <= 56 && Math.abs(r.width - r.height) < 4) busy.push(r);
-    }
-    let left = 16;
-    for (let x = ar.left + 16; x < ar.right - 46; x += 6) {
-      if (!busy.some((r) => r.left < x + 34 && x - 4 < r.right)) {
-        left = Math.round(x - ar.left);
-        break;
-      }
-    }
-    b.style.cssText = `bottom:auto;left:${left}px;top:${Math.round(rr.top - ar.top - 15)}px`;
+    b.style.cssText = `left:auto;bottom:auto;right:${Math.round(ar.right - left + 4)}px;top:${Math.round(cy - ar.top - 15)}px`;
   }
   const placedAt = new WeakMap();
-  const isFocalPost = (info) => !!info.id && new RegExp(`/status/${info.id}(?:$|[/?#])`).test(location.pathname);
   document.addEventListener(
     'pointerover',
     (ev) => {
       const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
-      if (!a || !(a.dataset.sfFocal === '1' || a.querySelector(':scope > .sf-menu-btn[style]'))) return;
-      // 同じ投稿の中を動くたびに測らない（0.5 秒に 1 回まで）
+      const b = a && a.querySelector(':scope > .sf-menu-btn');
+      if (!b) return;
+      // 同じボタンは、投稿の中を動くたびに測らない（0.5 秒に 1 回まで）。
+      // 判定し直しでボタンが作り直されたら、すぐ測る（前のボタンの控えを使うと、カーソルの下でボタンが動いていた）
       const now = performance.now();
-      if (now - (placedAt.get(a) || -1e9) < 500) return;
-      placedAt.set(a, now);
+      if (now - (placedAt.get(b) || -1e9) < 500) return;
+      placedAt.set(b, now);
       placeMenuButton(a);
     },
     { passive: true }
   );
   document.addEventListener('focusin', (ev) => {
-    const a = ev.target instanceof Element && ev.target.closest('[data-sf-focal="1"]');
+    const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
     if (a) placeMenuButton(a);
   });
 
@@ -894,31 +867,45 @@
       );
     }
     if (info.handle) {
-      const manual = ctx.manualAuthors[info.handle];
-      if (manual !== true) {
-        item('userPlus', `@${info.handle} を FF14 勢に登録`, () => {
-          const h = info.handle;
-          setAuthorNow(h, true);
-          const msg = `@${h} を FF14 勢に登録しました。この人の投稿を隠します`;
-          toast(msg, {
+      // その人のいまの状態で出し分ける（2026-12-20 の決定。「登録」と「外す」が同時に出ていて分かりにくかった）
+      //   自分で登録した人 → 「登録を取り消す」だけ
+      //   自分で外した人 → 「外すのをやめる」だけ
+      //   みんなの登録・自動判定で FF14 勢になっている人 → 「FF14 勢から外す」だけ
+      //   FF14 勢ではない人 → 「FF14 勢に登録」だけ
+      const h = info.handle;
+      const manual = ctx.manualAuthors[h];
+      const status = SF.authorStatus(h, info.displayName, ctx);
+      if (manual === true) {
+        item('undo', `@${h} の登録を取り消す`, () => {
+          setAuthorNow(h, null);
+          toast(`@${h} の登録を取り消しました`);
+        });
+      } else if (manual === false) {
+        item('undo', `@${h} を外すのをやめる`, () => {
+          setAuthorNow(h, null);
+          toast(`@${h} を外すのをやめました`);
+        });
+      } else if (status) {
+        item('userMinus', `@${h} を FF14 勢から外す`, () => {
+          setAuthorNow(h, false);
+          toast(`@${h} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`, {
             ms: 8000,
-            actions: [['FF14 勢から外す', () => {
-              setAuthorNow(h, false);
-              toast(`@${h} を FF14 勢から外しました`);
+            actions: [['取り消す', () => {
+              setAuthorNow(h, null);
+              toast('取り消しました');
             }]],
           });
         });
-      }
-      if (manual !== false) {
-        item('userMinus', `@${info.handle} を FF14 勢から外す`, () => {
-          setAuthorNow(info.handle, false);
-          toast(`@${info.handle} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`);
-        });
-      }
-      if (manual === true || manual === false) {
-        item('undo', manual ? `@${info.handle} の登録を取り消す` : `@${info.handle} を外すのをやめる`, () => {
-          setAuthorNow(info.handle, null);
-          toast('登録を取り消しました');
+      } else {
+        item('userPlus', `@${h} を FF14 勢に登録`, () => {
+          setAuthorNow(h, true);
+          toast(`@${h} を FF14 勢に登録しました。この人の投稿を隠します`, {
+            ms: 8000,
+            actions: [['取り消す', () => {
+              setAuthorNow(h, null);
+              toast('取り消しました');
+            }]],
+          });
         });
       }
     }
