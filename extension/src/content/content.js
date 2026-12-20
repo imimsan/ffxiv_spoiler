@@ -1202,14 +1202,21 @@
     }
     if (r.error === 'rate_limited') return toast('今日の送信上限に達したため、この端末だけに登録しました');
     if (r.held) return toastHeld(r.word, r.kind, r.holdMs);
-    if (r.queued) return toast('ネタバレ語に追加しました（サーバーにはあとで送ります）');
-    toast('ネタバレ語に追加しました' + countText(r));
+    if (r.queued) return toast('ネタバレ語に追加しました（サーバーにはあとで送ります）' + notHiddenNote('spoiler'));
+    toast('ネタバレ語に追加しました' + countText(r) + notHiddenNote('spoiler'));
   }
 
   // 追加の直後 8 秒は、手元で取り消し・関連語への変更ができる（送信は 8 秒後。仕様 2.16）
+  // 登録しても、いまの強さではこの画面で隠れないときは、そう書き添える（「登録したのに隠れない」と迷わないように）
+  function notHiddenNote(kind) {
+    if (stopped) return '（いまは停止中なので隠しません）';
+    if (!ctx || ctx.level <= 0) return '（いまはオフなので、この画面では隠しません）';
+    if (kind === 'related' && ctx.level < 2) return '（関連語は強さ 2 から隠します）';
+    return '';
+  }
   function toastHeld(word, kind, ms) {
     const other = kind === 'spoiler' ? 'related' : 'spoiler';
-    toast(`「${word}」を${KIND_LABEL[kind]}に追加しました`, {
+    toast(`「${word}」を${KIND_LABEL[kind]}に追加しました${notHiddenNote(kind)}`, {
       ms: ms || 8000,
       actions: [
         [`${KIND_LABEL[other]}にする`, async () => {

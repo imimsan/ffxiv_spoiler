@@ -149,7 +149,9 @@
   const KIND_LABEL = { spoiler: '確定語', related: '関連語' };
   function toastHeld(word, kind, ms) {
     const other = kind === 'spoiler' ? 'related' : 'spoiler';
-    toast(`「${word}」を${KIND_LABEL[kind]}に登録しました`, {
+    // オフのときは、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
+    const note = cur && cur.level <= 0 ? '（いまはオフなので、自分の画面では隠しません）' : cur && kind === 'related' && cur.level < 2 ? '（関連語は強さ 2 から隠します）' : '';
+    toast(`「${word}」を${KIND_LABEL[kind]}に登録しました${note}`, {
       ms: ms || 8000,
       actions: [
         [`${KIND_LABEL[other]}にする`, async () => {
