@@ -479,7 +479,12 @@
       if (media.length > 1 || media.some((m) => m.closest('[role="link"]') && article.contains(m.closest('[role="link"]')))) article.dataset.sfMedia = 'many';
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
-    if (ctx.level > 0 && result.stage !== 'off') article.appendChild(menuButton(article, info, key, result));
+    if (ctx.level > 0 && result.stage !== 'off') {
+      article.appendChild(menuButton(article, info, key, result));
+      // 開いた投稿か、返信の欄を含む投稿は、傘のボタンの場所を測って決める（placeMenuButton）
+      if (isFocalPost(info) || article.querySelector(COMPOSER)) article.dataset.sfFocal = '1';
+      else delete article.dataset.sfFocal;
+    }
     article.dataset.sfDone = '1';
   }
 
@@ -731,6 +736,73 @@
       }
     });
   }
+
+  // 開いた投稿（詳細画面のいちばん上の投稿）では、投稿の下に「返信をポスト」の欄があり、
+  // ふだんの位置（左下）だと自分のアイコンの上に重なっていた（2026-12-20 の報告）。
+  // マウスを乗せたとき・キーボードで選んだときに、返信の欄の上（投稿の本文側）へ置き直す。
+  // タイムラインの投稿は何もしない（CSS の左下のまま。毎回測らない）
+  const COMPOSER = '[role="textbox"], textarea, [contenteditable="true"]';
+  function placeMenuButton(article) {
+    const b = article.querySelector(':scope > .sf-menu-btn');
+    if (!b) return;
+    const box = article.querySelector(COMPOSER);
+    const reply = box && (box.closest('form, [data-testid="inline_reply_offscreen"], [role="group"]') || box);
+    if (!box) {
+      if (b.style.cssText) b.style.cssText = '';
+      return;
+    }
+    const ar = article.getBoundingClientRect();
+    // 返信の欄の行（アイコンを含む）のいちばん上を探す: 欄から article の直前の子までさかのぼる
+    let row = reply;
+    while (row && row.parentElement && row.parentElement !== article) {
+      const pr = row.parentElement.getBoundingClientRect();
+      if (pr.top < row.getBoundingClientRect().top - 24) break; // 親は投稿の本文まで含んでいる
+      row = row.parentElement;
+    }
+    const rr = row.getBoundingClientRect();
+    // 返信の欄の行と、その上の「返信・リポスト・いいね」の行のあいだの線をまたぐように置く。
+    // 横は、その高さにある X の部品（自分のアイコン・ボタン・数）に重ならない、いちばん左の空き
+    const y0 = rr.top - 15;
+    const y1 = rr.top + 15;
+    const busy = [];
+    for (const n of article.querySelectorAll('img, svg, button, a, span, [role="button"], [role="textbox"]')) {
+      if (n.closest('.sf-menu-btn')) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width && r.height && r.width < ar.width * 0.6 && r.bottom > y0 && r.top < y1) busy.push(r);
+    }
+    // 自分のアイコン（四角い要素）も避ける
+    for (const n of row.querySelectorAll('div')) {
+      const r = n.getBoundingClientRect();
+      if (r.width >= 24 && r.width <= 56 && Math.abs(r.width - r.height) < 4) busy.push(r);
+    }
+    let left = 16;
+    for (let x = ar.left + 16; x < ar.right - 46; x += 6) {
+      if (!busy.some((r) => r.left < x + 34 && x - 4 < r.right)) {
+        left = Math.round(x - ar.left);
+        break;
+      }
+    }
+    b.style.cssText = `bottom:auto;left:${left}px;top:${Math.round(rr.top - ar.top - 15)}px`;
+  }
+  const placedAt = new WeakMap();
+  const isFocalPost = (info) => !!info.id && new RegExp(`/status/${info.id}(?:$|[/?#])`).test(location.pathname);
+  document.addEventListener(
+    'pointerover',
+    (ev) => {
+      const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
+      if (!a || !(a.dataset.sfFocal === '1' || a.querySelector(':scope > .sf-menu-btn[style]'))) return;
+      // 同じ投稿の中を動くたびに測らない（0.5 秒に 1 回まで）
+      const now = performance.now();
+      if (now - (placedAt.get(a) || -1e9) < 500) return;
+      placedAt.set(a, now);
+      placeMenuButton(a);
+    },
+    { passive: true }
+  );
+  document.addEventListener('focusin', (ev) => {
+    const a = ev.target instanceof Element && ev.target.closest('[data-sf-focal="1"]');
+    if (a) placeMenuButton(a);
+  });
 
   // 投稿ごとの傘のボタン。どの投稿にも付くので、ひな形を複製するだけにし、押したときの処理は 1 か所で受ける
   const menuState = new WeakMap(); // ボタン → { article, info, key, result }

@@ -6,6 +6,12 @@ const THEMES = {
   dark: { bg: 'rgb(0, 0, 0)', fg: '#e7e9ea', sub: '#71767b', line: '#2f3336' },
 };
 
+// 開いた投稿（詳細画面）の下にある「返信をポスト」の欄。左に自分のアイコン（本物の X と同じく投稿の中にある）
+const REPLY_BOX = `<div class="reply-row" style="display:flex;gap:12px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid #2f3336">
+  <div class="avatar me" style="background:#888;width:40px;height:40px;border-radius:50%;flex:none"></div>
+  <div role="textbox" contenteditable="true" aria-label="返信をポスト" style="flex:1;min-height:24px;color:#71767b">返信をポスト</div>
+  <span class="reply-btn" style="padding:6px 14px;border-radius:99px;background:#787a7a">返信</span></div>`;
+
 const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a', '#90be6d'];
 
 function tweet(t, i) {
@@ -24,7 +30,7 @@ function tweet(t, i) {
       <div data-testid="tweetText" class="text" lang="ja">${t.text}</div>
       ${media}${quote}
       <div role="group" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span><span>📊 ${t.v || '1.2万'}</span></div>
-    </div></div></article></div>`;
+    </div></div>${t.reply ? REPLY_BOX : ''}</article></div>`;
 }
 
 // 新しい X（2026 年 11 月から順に配られている、data-testid のない画面）をまねた投稿。
@@ -48,7 +54,7 @@ function tweetNew(t, i) {
       <span id="${k}-text" dir="auto" class="text">${t.text}</span>
       ${media}${quote}
       <div id="${k}-counts" role="group" aria-label="${t.r || 3} replies, ${t.rt || 12} reposts, ${t.l || 48} likes" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span></div>
-    </div></div></article></div></li>`;
+    </div></div>${t.reply ? REPLY_BOX : ''}</article></div></li>`;
 }
 
 const DEFAULT_TWEETS = [
