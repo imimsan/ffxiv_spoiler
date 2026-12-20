@@ -47,15 +47,15 @@ test('拡張機能の画面の CSS: パステルはいつも淡い色で、暗�
   assert.match(css.slice(darkFixed, css.indexOf('}', darkFixed)), /color-scheme: dark;[^}]*--bg: #000000/);
 });
 
-test('X 上の CSS: 色ごと・X のテーマごとの値がある', () => {
+test('X 上の CSS: 色ごとの値があり、X のテーマには合わせない（2026-12-20 の決定）', () => {
   const css = read('src/content/content.css');
   // パステル: X が暗くても自分の背景と文字の色を持つ（帯 #D6ECFA / #FBDDE7）
   assert.match(css, /html \{[^}]*--sf-fg: #1b3a5c[^}]*--sf-pri-bg: #9ad4f5[^}]*--sf-tint: #d6ecfa/);
   assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-fg: #5a2a3c[^}]*--sf-pri-bg: #f7b6cc[^}]*--sf-tint: #fbdde7/);
-  // X が暗いテーマのとき地の色を暗くするのはライト・ダークだけ（パステルは淡いまま）
-  assert.match(css, /html\[data-sf-theme="dim"\]:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #15202b/);
-  assert.match(css, /html\[data-sf-theme="dark"\]:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #000000/);
-  assert.doesNotMatch(css, /html\[data-sf-theme="(dim|dark)"\] \{/);
+  // ライトはいつも明るく、ダークはいつも暗い（X のテーマで地の色を変えない。変えるのは傘のボタンの色だけ）
+  assert.match(css, /html:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #ffffff/);
+  assert.match(css, /html\[data-sf-palette="dark"\] \{[^}]*--sf-fg: #e7e9ea[^}]*--sf-pop-bg: #000000/);
+  assert.doesNotMatch(css, /html\[data-sf-theme="(dim|dark)"\][^{]*\{[^}]*--sf-(card|pop-bg|fg):/);
   // 主なボタン・選択時のアイコン・通知はパステルの色を使う
   for (const sel of ['.sf-btn.sf-primary', '.sf-sel-icon', '.sf-toast']) {
     const want = sel === '.sf-btn.sf-primary' ? /var\(--sf-pri-bg\)/ : /var\(--sf-chip-bg\)/;

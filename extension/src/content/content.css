@@ -19,7 +19,8 @@ html.sf-hide-trends [data-testid="trend"] {
 /* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、content.js が data-sf-palette を付ける） ----------
    投稿の背景は X のまま。傘の印・案内・帯・ボタン・通知だけ色を付ける。
    パステルの 2 つは X が暗いテーマでもいつも淡い色で、背景と文字の色を自分で持つ（X の白い文字を受け継がない）。
-   ライト・ダークはパステルでない元の見た目で、X のテーマ（ライト / ダークブルー / ブラック）に合わせる */
+   ライト・ダークはパステルでない元の見た目（X の青）。X のテーマには合わせず、ライトはいつも明るく、ダークはいつも暗い
+   （2026-12-20 の決定。前は X のテーマに合わせていて、X がダークだとライト・ダークの帯が同じに見えた） */
 
 /* パステルブルー（既定。背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
 html {
@@ -60,7 +61,7 @@ html[data-sf-palette="pink"] {
   --sf-pri-fg: #5a2a3c;
   --sf-tint: #fbdde7;
 }
-/* ライト・ダーク: 元の見た目（X の青）。明るさは X のテーマに合わせる */
+/* ライト・ダーク: 元の見た目（X の青）。ライトは X のライト、ダークは X のブラックと同じ色で固定する */
 html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
   --sf-fg: #0f1419;
@@ -83,25 +84,15 @@ html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
   --sf-chip-fg: #ffffff;
   --sf-mark: var(--sf-sub);
 }
-html[data-sf-theme="dim"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
-  --sf-fg: #f7f9f9;
-  --sf-sub: #8b98a5;
-  --sf-line: #38444d;
-  --sf-card: #1e2732;
-  --sf-pop-bg: #15202b;
-  --sf-hover: rgba(247, 249, 249, 0.08);
-  --sf-warn: #f4636e;
-  --sf-shadow: 0 0 15px rgba(136, 153, 166, 0.2), 0 0 3px 1px rgba(136, 153, 166, 0.15);
-}
-html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
+html[data-sf-palette="dark"] {
   --sf-fg: #e7e9ea;
-  --sf-sub: #71767b;
+  --sf-sub: #8b98a5;
   --sf-line: #2f3336;
   --sf-card: #16181c;
   --sf-pop-bg: #000000;
   --sf-hover: rgba(231, 233, 234, 0.08);
   --sf-warn: #f4636e;
-  --sf-shadow: 0 0 15px rgba(255, 255, 255, 0.2), 0 0 3px 1px rgba(255, 255, 255, 0.15);
+  --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.35), 0 0 3px 1px rgba(101, 119, 134, 0.3);
 }
 
 /* 傘のボタンを置くための基準。X が位置の決め方を指定していればそちらを優先する（:where で強さを 0 にする） */
@@ -582,10 +573,11 @@ html { --sf-icon: #2f78bd; --sf-mark: #2f78bd; }
 html[data-sf-palette="pink"] { --sf-icon: #c2416f; --sf-mark: #c2416f; }
 /* 傘のボタンは X の背景の上に直接出るので、X が暗いときは明るい色にする */
 html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):not([data-sf-palette="light"]):not([data-sf-palette="dark"]) { --sf-mark: var(--sf-accent); }
-html:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-icon: #1a8cd8; --sf-mark: var(--sf-sub); }
-html[data-sf-theme="dim"]:is([data-sf-palette="light"], [data-sf-palette="dark"]),
-html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-icon: #1d9bf0; }
-html[data-sf-theme="dark"]:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-sub: #8b98a5; }
+html[data-sf-palette="light"] { --sf-icon: #1a8cd8; }
+html[data-sf-palette="dark"] { --sf-icon: #1d9bf0; }
+/* 傘のボタンは帯ではなく X の背景の上に出るので、色を固定したライト・ダークでも X のテーマで決める */
+html:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #536471; }
+html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #8b98a5; }
 .sf-ph-icon,
 .sf-mediabar svg,
 .sf-revealbar svg {
