@@ -1,7 +1,7 @@
 // 新しいポップアップ（仕様 2.23）の操作を確かめる（サーバーなしで動く。API はすべて 503）。
 //   - 大きな傘がスイッチ。オフは 5 秒数えてから（その間にもう一度押す・取り消す・Esc で取り消し）。オフから押すとすぐ前の強さ
 //   - 3 つの強さ（ゆるめ=1・ふつう=3・がっちり=5）と矢印キー。2・4 は「細かく」を開いて見せる
-//   - その場で語を登録 → 8 秒の間に「取り消す」（取り置き中なので何も送らない）。種類は「ネタバレの語」だけで、切り替えはない
+//   - その場で語を登録 → 8 秒の間に「取り消す」（取り置き中なので何も送らない）。種類は「ネタバレ語」だけで、切り替えはない
 //   - オフのときは登録の欄が最初から開いている
 const assert = require('node:assert/strict');
 const { launch } = require('./harness.js');
@@ -116,7 +116,7 @@ const { launch } = require('./harness.js');
     assert.match(await pop.textContent('#toast-text'), /3 文字以上/);
     await pop.fill('#add-word', 'テストノゴ');
     await pop.press('#add-word', 'Enter');
-    await pop.waitForFunction(() => /ネタバレの語に登録しました/.test(document.getElementById('toast-text').textContent));
+    await pop.waitForFunction(() => /ネタバレ語に登録しました/.test(document.getElementById('toast-text').textContent));
     assert.deepEqual(await myWords(), ['spoiler:テストノゴ']);
     assert.equal(await pop.inputValue('#add-word'), '', '登録したら欄を空にする');
     assert.deepEqual(await pop.$$eval('#toast-actions button', (bs) => bs.map((b) => b.textContent)), ['取り消す'], '種類を切り替えるボタンは出さない');
@@ -130,7 +130,7 @@ const { launch } = require('./harness.js');
     await pop.click('#stats-box summary');
     const tipShown = (id) => pop.$eval(`#${id}`, (e) => getComputedStyle(e).display !== 'none');
     for (const [label, id, re] of [
-      ['ネタバレの語', 'tip-spoiler', /ネタバレそのもの/],
+      ['ネタバレ語', 'tip-spoiler', /ネタバレそのもの/],
       ['FF14 勢', 'tip-authors', /強さ 5 では/],
       ['自分の登録', 'tip-mine', /あなたがこの端末で/],
     ]) {

@@ -205,7 +205,7 @@
         loadMine();
       });
       const state = el('span', 'state' + (w.published ? '' : ' wait'), w.published ? '全員に配布中' : '確認待ち');
-      const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレの語');
+      const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語');
       li.append(el('b', null, w.label || w.value), tag, state, btn);
       ul.appendChild(li);
     }

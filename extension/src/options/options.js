@@ -136,7 +136,7 @@
       ul.appendChild(
         li(
           maskedWord(w.label || w.value),
-          span(w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレの語', 'badge' + (w.kind === 'related' ? ' no' : '')),
+          span(w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語', 'badge' + (w.kind === 'related' ? ' no' : '')),
           span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
           btn('取り消す', async () => {
             await send({ type: 'removeMyWord', value: w.value, kind: w.kind });

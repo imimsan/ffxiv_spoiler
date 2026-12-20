@@ -15,7 +15,7 @@
     return e;
   }
   function kindTag(kind) {
-    return el('span', 'tag' + (kind === 'related' ? ' related' : ''), kind === 'related' ? 'FF14の話題の語' : 'ネタバレの語');
+    return el('span', 'tag' + (kind === 'related' ? ' related' : ''), kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語');
   }
   function stateLabel(published, text) {
     return el('span', 'state' + (published ? '' : ' wait'), text || (published ? '全員に配布中' : '確認待ち'));
@@ -145,7 +145,7 @@
       const ns = addThresholds.spoiler || addThreshold;
       document.querySelectorAll('[data-threshold]').forEach((x) => (x.textContent = String(ns)));
       const nr = addThresholds.related || addThreshold;
-      label.appendChild(el('span', 'long', ns === nr ? `（${ns} 人目の登録で配布）` : `（ネタバレの語 ${ns} 人・FF14の話題の語 ${nr} 人で配布）`));
+      label.appendChild(el('span', 'long', ns === nr ? `（${ns} 人目の登録で配布）` : `（ネタバレ語 ${ns} 人・FF14の話題の語 ${nr} 人で配布）`));
       drawRows();
     } catch (e) {
       message('一覧を読み込めませんでした。しばらくしてから再読み込みしてください。');

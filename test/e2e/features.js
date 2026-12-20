@@ -76,7 +76,7 @@ async function main() {
     console.log('サーバー（取り消した語）:', await serverHas(normalizeLike(W2)));
     assert.deepEqual(await serverHas(normalizeLike(W2)), []);
 
-    // 1 クリック登録 → 8 秒後にネタバレの語として送られる（種類の切り替えはない。2026-12-20）
+    // 1 クリック登録 → 8 秒後にネタバレ語として送られる（種類の切り替えはない。2026-12-20）
     await select(p, 0, W1);
     await p.click('.sf-sel-icon');
     await p.waitForSelector('.sf-toast');

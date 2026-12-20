@@ -147,7 +147,7 @@
     $('c-spoiler').textContent = fmt(counts.spoiler);
     $('c-authors').textContent = fmt(counts.authors);
     $('c-mine').textContent = fmt(st.mine.spoiler + st.mine.related + st.mine.ff14);
-    $('stats-sum').textContent = `ネタバレの語 ${fmt(counts.spoiler)}`;
+    $('stats-sum').textContent = `ネタバレ語 ${fmt(counts.spoiler)}`;
     $('sync-info').textContent = ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : '');
     // 発売からの日数と、節目の見直しの案内（仕様 2.21。自動ではゆるめない）
     const d = st.days || {};
@@ -216,8 +216,8 @@
     $('toast').classList.remove('hidden');
     toastTimer = setTimeout(() => $('toast').classList.add('hidden'), ms);
   }
-  // 利用者が登録するのは「ネタバレの語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
-  const KIND_LABEL = { spoiler: 'ネタバレの語', related: 'FF14の話題の語' };
+  // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
+  const KIND_LABEL = { spoiler: 'ネタバレ語', related: 'FF14の話題の語' };
   function toastHeld(word, kind, ms) {
     // オフのときは、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
     const note = cur && cur.level <= 0 ? '（いまはオフなので、自分の画面では隠しません）' : cur && kind === 'related' && cur.level < 2 ? '（FF14の話題の語は強さ 2 から隠します）' : '';
