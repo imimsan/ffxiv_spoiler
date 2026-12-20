@@ -78,7 +78,7 @@ test('X 上: 「5 秒だけ見る」などの帯は、横並びの投稿の中�
   assert.match(block, /margin: 0 16px 12px 72px/);
 });
 
-test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち、ぼかし・画像ファイル・動きを使わない。模様は水玉（既定）と斜線', () => {
+test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち、ぼかし・画像ファイル・動きを使わない。模様は水玉（斜線はやめた）', () => {
   const css = read('src/content/content.css');
   const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const block = noComments(css.slice(css.indexOf('/* ---------- 画像・動画の「傘のカバー」'), css.indexOf('.sf-mediabar,')));
@@ -86,7 +86,7 @@ test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち
   for (const p of ['pink', 'light', 'dark']) assert.match(block, new RegExp(`html\\[data-sf-palette="${p}"\\] \\{[^}]*--sf-cover-bg:`), p);
   assert.match(block, /^html \{[^}]*--sf-cover-bg: #d6ecfa;/m, 'パステルブルーは帯と同じ色');
   assert.match(block, /--sf-cover-pattern: radial-gradient/, '水玉が既定');
-  assert.match(block, /html\[data-sf-cover="lines"\] \{\s*--sf-cover-pattern: repeating-linear-gradient/, '斜線');
+  assert.doesNotMatch(block, /data-sf-cover="lines"/, '斜線の模様は使わない（2026-12-20 に水玉に決定）');
   assert.match(block, /visibility: hidden !important/, '元の画像は描かない');
   assert.match(block, /content: "ネタバレの可能性"/);
   for (const src of [block, js]) {
