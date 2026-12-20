@@ -256,7 +256,17 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.type === 'added') toastAdded(msg.result);
     // ポップアップが「このタブで隠した投稿」の数を聞く
-    if (msg && msg.type === 'tabCount') sendResponse({ count: hiddenCount });
+    if (msg && msg.type === 'tabCount') {
+      // 原因を探すための数（投稿の数・判定した数・本文を読めた数）。ポップアップに出す
+      const arts = document.querySelectorAll(sel.article);
+      let done = 0;
+      let withText = 0;
+      for (const a of arts) {
+        if (a.dataset.sfDone) done++;
+        if (a.querySelector(sel.text)) withText++;
+      }
+      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: document.querySelectorAll('article').length, done, withText, words: ctx ? ctx.spoilerWords.length : 0 });
+    }
   });
 
   // ---------- 判定と適用 ----------

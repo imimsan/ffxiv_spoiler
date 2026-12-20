@@ -113,6 +113,14 @@
       b.id = 'tabcount';
       b.textContent = String(r.count);
       box.append(b, ' 件隠しました');
+      // 見つけた投稿・判定した投稿の数（うまく隠れないときに、原因を探す手がかり）
+      if (typeof r.articles === 'number') {
+        const d = document.createElement('span');
+        d.className = 'diag';
+        d.id = 'tab-diag';
+        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・確定語 ${r.words}・強さ ${r.level}`;
+        box.append(d);
+      }
     } else {
       box.textContent = 'X を開くと、隠した数がここに出ます';
     }
