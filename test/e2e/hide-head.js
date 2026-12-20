@@ -17,6 +17,17 @@ const TWEETS = [
 ];
 const HIDE = ['951', '952', '953'];
 
+function stripHead() {
+  document.addEventListener('DOMContentLoaded', () => {
+    const a = document.querySelector('.date-row').closest('article');
+    const u = a.querySelector('[id$="-author"], [data-testid="User-Name"]');
+    u.removeAttribute('id');
+    u.removeAttribute('data-testid');
+    u.className = '';
+    u.style.cssText = 'display:flex;flex-direction:column';
+  });
+}
+
 (async () => {
   const h = await launch({
     api: (route) => {
@@ -32,10 +43,12 @@ const HIDE = ['951', '952', '953'];
     await h.sw.evaluate(() => sync());
     await h.setLevel(1);
     for (const newX of [false, true]) {
-      for (const detail of [false, true]) {
-        const tag = `${newX ? '新' : '旧'} X・${detail ? '詳細' : '一覧'}`;
+      for (const [detail, bare] of [[false, false], [true, false], [true, true]]) {
+        const tag = `${newX ? '新' : '旧'} X・${detail ? '詳細' : '一覧'}${bare ? '（名前の行に目印がなく、名前と @ が 2 行）' : ''}`;
         h.setFixture({ theme: 'light', newX, tweets: detail ? [FOCAL, ...TWEETS] : TWEETS });
         const p = await h.ctx.newPage();
+        // 本物の X の詳細ページをまねる: 先頭の投稿の名前の行に、タイムラインの目印（id=…-author・x-middot-group・User-Name）がない
+        if (bare) await p.addInitScript(stripHead);
         await p.goto('https://x.com/home');
         await p.waitForFunction((n) => document.querySelectorAll('article[data-sf-done]').length >= n, detail ? 4 : 3);
         const rows = await p.$$eval('article[data-sf-action="hide"]', (as) =>
@@ -58,8 +71,23 @@ const HIDE = ['951', '952', '953'];
           })
         );
         assert.equal(rows.length, detail ? 3 : 2, `${tag}: 隠した数`);
+        if (bare) await p.locator('article[data-sf-action="hide"]').first().screenshot({ path: `/tmp/shots/bare-${newX ? 'new' : 'old'}.png` });
         for (const r of rows) {
           assert.deepEqual(r, { head: '1', name: true, avatar: true, text: false, photo: false, quote: false, actions: false, ph: true, below: true }, `${tag}: ${JSON.stringify(r)}`);
+        }
+        // 「5 秒だけ見る」→「いま隠す」のあとも、名前の行は見える（報告の画面はこの状態だった）
+        {
+          const f = p.locator('article[data-sf-action="hide"]').first();
+          await f.locator('.sf-ph button:has-text("5 秒だけ見る")').click();
+          await p.locator('.sf-revealbar button:has-text("いま隠す")').click();
+          await p.waitForTimeout(300);
+          const again = await p.$eval('article[data-sf-action="hide"]', (a) => ({
+            head: a.dataset.sfHead,
+            name: [...a.querySelectorAll('.name')].some((n) => n.getClientRects().length),
+            text: [...a.querySelectorAll('.text')].some((n) => n.getClientRects().length),
+            fb: !!a.querySelector('.sf-ph button') && /隠す必要なかった/.test(a.querySelector('.sf-ph').textContent),
+          }));
+          assert.deepEqual(again, { head: '1', name: true, text: false, fb: true }, `${tag}: 見たあとに隠し直したとき`);
         }
         // X が本文を描き直しても（新しい要素に置き換わっても）出ない
         await p.evaluate(() => {

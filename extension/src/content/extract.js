@@ -37,10 +37,14 @@
     // <time> を囲むリンクが投稿のパーマリンク。2 つ目以降は引用元。
     // 新しい X には <time> がなく、id が「-time」で終わるリンクがパーマリンク
     const timeIds = [];
+    let permaHref = null;
     for (const t of article.querySelectorAll('time, a[id$="-time"]')) {
       const a = t.closest('a');
       const id = parseStatusId(a && a.getAttribute('href'));
-      if (id && !timeIds.includes(id)) timeIds.push(id);
+      if (id && !timeIds.includes(id)) {
+        if (!timeIds.length) permaHref = a.getAttribute('href');
+        timeIds.push(id);
+      }
     }
     let id = timeIds[0] || null;
     if (!id) {
@@ -76,6 +80,11 @@
       // 新しい X: アイコン画像の説明（alt）が「@ID」
       const img = article.querySelector('[data-post-avatar] img[alt^="@"]');
       const m = img && /^@([A-Za-z0-9_]{1,15})$/.exec(img.getAttribute('alt') || '');
+      if (m) main.handle = m[1].toLowerCase();
+    }
+    if (!main.handle && permaHref) {
+      // 名前の行に目印がないとき（新しい X の詳細ページなど）: パーマリンク「/ID/status/数字」の ID
+      const m = /^\/([A-Za-z0-9_]{1,15})\/status\/\d+/.exec(permaHref);
       if (m) main.handle = m[1].toLowerCase();
     }
     const quoted = parseUser(users[1]);

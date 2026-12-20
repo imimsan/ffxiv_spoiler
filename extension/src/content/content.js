@@ -162,7 +162,7 @@
       `html.sf-on :is(${sel.article}):not([data-sf-done]) { visibility: hidden !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
       // 隠した投稿で名前の行を残すときの念のため: 目印が付く前に X が描き直しても、本文と画像は出さない
-      `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}):not(:is(${sel.user}) *) { display: none !important; }`,
+      `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}):not(:is(${sel.user}, [data-sf-headrow]) *):not([data-sf-headrow]) { display: none !important; }`,
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `:where([data-sf-action="blurMedia"] :is(${sel.media})) { position: relative; overflow: hidden; }`,
@@ -315,6 +315,7 @@
     delete article.dataset.sfMedia;
     delete article.dataset.sfHead;
     article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
+    article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
 
   // 案内と帯（隠した投稿の案内・画像を隠した帯・開いた投稿の帯）
@@ -358,9 +359,26 @@
   // 名前の行から親をたどり、本文などを含む列の直前まで上がった要素を「名前の行」とし、その後ろの兄弟に目印を付ける。
   // 見つからないとき（X の作りが変わったときなど）は false を返し、これまでどおり投稿をまるごと隠す
   const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar)(\s|$)/;
-  function concealBody(article) {
+  // 名前の行の手がかり。いつもの目印（sel.user）がないとき（新しい X の詳細ページは、名前と @ が 2 行に分かれ、
+  // タイムラインの目印が付いていないらしい。2026-12-20 報告）は、投稿者のページへのリンク（アイコンの中のものは除く）、アイコンの順に探す
+  function findHead(article, handle) {
     const own = ownOf(article);
-    const user = [...article.querySelectorAll(sel.user)].find(own);
+    const notBody = (n) => own(n) && !n.closest(sel.text);
+    const user = [...article.querySelectorAll(sel.user)].find(notBody);
+    if (user) return user;
+    const AVATAR = '[data-post-avatar], [data-testid="Tweet-User-Avatar"]';
+    if (handle) {
+      const h = '/' + handle.toLowerCase();
+      const link = [...article.querySelectorAll('a[href]')].find(
+        (a) => notBody(a) && !a.closest(AVATAR) && (a.getAttribute('href') || '').toLowerCase() === h
+      );
+      if (link) return link;
+    }
+    return [...article.querySelectorAll(AVATAR)].find(notBody) || null;
+  }
+  function concealBody(article, handle) {
+    const own = ownOf(article);
+    const user = findHead(article, handle);
     if (!user) return null;
     const body = [...article.querySelectorAll(`${sel.text}, ${sel.media}, [role="group"]`)].find(
       (n) => own(n) && !user.contains(n) && !n.contains(user)
@@ -380,7 +398,9 @@
         n++;
       }
     }
-    return n > 0 ? row : null;
+    if (!n) return null;
+    if (row.dataset.sfHeadrow !== '1') row.dataset.sfHeadrow = '1';
+    return row;
   }
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
@@ -467,7 +487,7 @@
     if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen) && article.dataset.sfAction === result.action) {
       article.dataset.sfSig = sig;
       // X が中身を描き直したときは、新しい要素にも目印を付け直す（付けられなければまるごと隠す）
-      if (article.dataset.sfHead && !concealBody(article)) {
+      if (article.dataset.sfHead && !concealBody(article, info.handle)) {
         // 名前の行が見つからなくなったら、まるごと隠し、案内は投稿の直下に移す（列の中にあると一緒に消えるため）
         delete article.dataset.sfHead;
         const ph = [...article.querySelectorAll('.sf-ph')].find(ownOf(article));
@@ -555,7 +575,7 @@
     countHidden(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
       const ph = placeholder(article, result, info, key);
-      const row = concealBody(article);
+      const row = concealBody(article, info.handle);
       if (row) {
         // 名前の行のすぐ下（同じ列の中）に置く
         article.dataset.sfHead = '1';

@@ -102,3 +102,12 @@ test('新しい X: パーマリンクが投稿の外（囲む要素の data-href
   assert.equal(info.handle, 'neko');
   assert.equal(info.rawText, '本文だけ');
 });
+
+// 新しい X の詳細ページ（2026-12-20 報告）: 名前の行に目印がなくても、パーマリンクから投稿者の ID がわかる
+test('名前の行に目印がない投稿は、パーマリンクから投稿者の ID を取る', () => {
+  const dom = new JSDOM(`<article role="none"><div class="row"><div><a href="/Focal_User"><div>せんとう</div></a><span>@Focal_User</span></div></div>
+    <span id="_r_1_-text" dir="auto">本文</span><a id="_r_1_-time" href="/Focal_User/status/951">午後3:10</a></article>`);
+  const info = SF.extract(dom.window.document.querySelector('article'));
+  assert.equal(info.id, '951');
+  assert.equal(info.handle, 'focal_user');
+});
