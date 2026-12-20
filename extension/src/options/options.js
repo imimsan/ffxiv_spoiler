@@ -80,44 +80,49 @@
   }
   drawLevels((await SF.getSettings()).level);
 
-  // ---- FF14 勢 ----
+  // ---- FF14 勢（登録した人）と、FF14 勢から外す人。保存は同じ manualAuthors（true / false） ----
   async function drawAuthors() {
     const { authors } = await send({ type: 'listManualAuthors' });
-    const ul = $('authors');
-    ul.textContent = '';
     const entries = Object.entries(authors).sort((a, b) => a[0].localeCompare(b[0]));
-    $('author-count').textContent = `${entries.length} 人`;
-    if (!entries.length) empty(ul);
-    for (const [handle, yes] of entries) {
-      const a = document.createElement('a');
-      a.href = `https://x.com/${handle}`;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = '@' + handle;
-      const grow = document.createElement('span');
-      grow.className = 'grow';
-      grow.appendChild(a);
-      ul.appendChild(
-        li(
-          grow,
-          span(yes ? 'FF14 勢' : 'FF14 勢ではない', 'badge' + (yes ? '' : ' no')),
-          btn('取り消す', async () => {
-            await send({ type: 'setAuthor', handle, isFF14: null });
-            drawAuthors();
-          })
-        )
-      );
+    for (const [listId, countId, yes] of [['authors', 'author-count', true], ['excludes', 'exclude-count', false]]) {
+      const ul = $(listId);
+      ul.textContent = '';
+      const mine = entries.filter(([, v]) => v === yes);
+      $(countId).textContent = `${mine.length} 人`;
+      if (!mine.length) empty(ul);
+      for (const [handle] of mine) {
+        const a = document.createElement('a');
+        a.href = `https://x.com/${handle}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = '@' + handle;
+        const grow = document.createElement('span');
+        grow.className = 'grow';
+        grow.appendChild(a);
+        ul.appendChild(
+          li(
+            grow,
+            btn(yes ? '登録を取り消す' : '外すのをやめる', async () => {
+              await send({ type: 'setAuthor', handle, isFF14: null });
+              drawAuthors();
+            })
+          )
+        );
+      }
     }
   }
-  $('author-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const handle = $('author-handle').value.trim().replace(/^@/, '');
-    const r = await send({ type: 'setAuthor', handle, isFF14: $('author-kind').value === '1' });
-    if (!r || !r.ok) return msg('author-msg', 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
-    $('author-handle').value = '';
-    msg('author-msg', `@${handle.toLowerCase()} を登録しました`, true);
-    drawAuthors();
-  });
+  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は「登録」か「外す」のどちらか）
+  for (const [formId, inputId, msgId, yes] of [['author-form', 'author-handle', 'author-msg', true], ['exclude-form', 'exclude-handle', 'exclude-msg', false]]) {
+    $(formId).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const handle = $(inputId).value.trim().replace(/^@/, '');
+      const r = await send({ type: 'setAuthor', handle, isFF14: yes });
+      if (!r || !r.ok) return msg(msgId, 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
+      $(inputId).value = '';
+      msg(msgId, yes ? `@${handle.toLowerCase()} を FF14 勢に登録しました` : `@${handle.toLowerCase()} を FF14 勢から外しました`, true);
+      drawAuthors();
+    });
+  }
   drawAuthors();
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----

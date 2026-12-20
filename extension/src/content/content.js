@@ -627,7 +627,7 @@
     const handle = blamedAuthor(info);
     if (!handle) return null;
     return button(
-      `@${handle} は FF14 勢ではない`,
+      `@${handle} を FF14 勢から外す`,
       async () => {
         send({ type: 'reportOverhide' });
         if (onDone) onDone();
@@ -657,7 +657,7 @@
     return ph;
   }
 
-  // 見たあとに出す報告のボタン: 「隠す必要なかった」「@… は FF14 勢ではない」「間違った語」
+  // 見たあとに出す報告のボタン: 「隠す必要なかった」「@… を FF14 勢から外す」「間違った語」
   function feedbackButtons(article, key, variant) {
     const v = viewed.get(key);
     if (!v || feedbackDone.has(key)) return [];
@@ -808,21 +808,21 @@
           const msg = ctx.level >= 3 ? 'この人の投稿を隠します（FF14 勢に登録しました）' : 'FF14 勢に登録しました';
           toast(msg, {
             ms: 8000,
-            actions: [['FF14 勢ではない', () => {
+            actions: [['FF14 勢から外す', () => {
               setAuthorNow(h, false);
-              toast('FF14 勢ではないと登録しました');
+              toast(`@${h} を FF14 勢から外しました`);
             }]],
           });
         });
       }
       if (manual !== false) {
-        item('userMinus', `@${info.handle} は FF14 勢ではない`, () => {
+        item('userMinus', `@${info.handle} を FF14 勢から外す`, () => {
           setAuthorNow(info.handle, false);
-          toast('FF14 勢ではないと登録しました');
+          toast(`@${info.handle} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`);
         });
       }
       if (manual === true || manual === false) {
-        item('undo', `@${info.handle} の登録を取り消す`, () => {
+        item('undo', manual ? `@${info.handle} の登録を取り消す` : `@${info.handle} を外すのをやめる`, () => {
           setAuthorNow(info.handle, null);
           toast('登録を取り消しました');
         });

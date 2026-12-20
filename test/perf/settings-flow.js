@@ -145,7 +145,7 @@ const B = 'blurMedia';
     await call({ type: 'setAuthor', handle: 'taro3', isFF14: true });
     await expect('FF14 勢に登録し直すと隠れる', all({ taro2: H, taro3: H, taro4: H }));
     await call({ type: 'setAuthor', handle: 'taro4', isFF14: false });
-    await expect('「FF14 勢ではない」にすると出る', all({ taro2: H, taro3: H }));
+    await expect('「FF14 勢から外す」と出る', all({ taro2: H, taro3: H }));
     await level(4);
     await expect('レベル 4 でも同じ', all({ taro2: H, taro3: H }));
     // レベル
