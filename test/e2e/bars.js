@@ -97,6 +97,8 @@ async function check(p, tag, kind) {
           await q.goto('https://x.com/home');
           await q.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length >= 3);
           r = await check(q, `${tag}・画像を隠した帯`, '.sf-mediabar');
+          // 理由は文で言う（強さ 5 は「すべての画像を隠す設定」、FF14 勢なら「FF14をプレイしている人の投稿のため、…」）
+          assert.match(await q.textContent('.sf-mediabar .sf-msg'), /画像・動画を隠しています/);
           await q.close();
         }
       }

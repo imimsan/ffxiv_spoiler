@@ -104,6 +104,8 @@ async function main() {
 
     // 表示する → 隠した語はもう知っている → 再読み込みしても隠れない
     await p.click(`${second} >> .sf-ph button:has-text("表示する")`);
+    // 開いたあとの帯の理由は、作る側の呼び名（確定語）ではなく、何が起きたかを言う文（2026-12-20）
+    assert.match(await p.textContent(`${second} >> .sf-revealbar`), /^ネタバレとして登録された語が入っていたため、隠していました/);
     await p.click(`${second} >> .sf-revealbar button:has-text("もう知っている")`);
     await p.waitForTimeout(500);
     st = await u.storage();

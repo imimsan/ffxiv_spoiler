@@ -91,7 +91,7 @@ async function main() {
     await waitFor(pc, () => document.querySelector('article').dataset.sfAction === 'hide', null, '新しい語');
     const actions = await pc.$$eval('article', (as) => as.map((x) => [x.dataset.sfKey, x.dataset.sfAction, (x.querySelector('.sf-ph-reason') || {}).textContent]));
     console.log('C:', actions);
-    assert.deepEqual(actions[0], ['901', 'hide', '理由: 確定語']);
+    assert.deepEqual(actions[0], ['901', 'hide', '理由: ネタバレとして登録された語が入っています']);
     assert.equal(actions[1][1], 'show');
     // 画面に語そのものは出ていない（隠した投稿の中身も含めて表示されていない）
     const visible = await pc.evaluate(() => document.body.innerText);

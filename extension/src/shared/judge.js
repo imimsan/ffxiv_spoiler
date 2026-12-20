@@ -19,9 +19,10 @@
   // 「#ネタバレなし」は「#ネタバレ」までしか重ならないので当たらない
   const CARE_TAGS = Object.freeze(['ネタバレ注意', '#ネタバレアリ', '#ネタバレ有', '#ネタバレ含']);
   const REASON_LABEL = {
-    spoiler: '確定語',
-    related: 'FF14 関連語',
-    author: 'FF14 勢',
+    // 確定語・関連語・FF14 勢は作る側の呼び名なので、何が起きたかを言う文にする（2026-12-20 決定）。隠した語そのものは出さない
+    spoiler: 'ネタバレとして登録された語が入っています',
+    related: 'FF14の話題の語が入っています',
+    author: 'FF14をプレイしている人の投稿です',
     mediaAll: 'すべての画像を隠す設定',
     manual: '手動で隠した投稿',
     reported: 'ほかの人が「ネタバレが見えた」と報告',
@@ -196,7 +197,14 @@
 
   SF.ACTION = ACTION;
   SF.REASON = REASON;
+  // 「〜ため、隠していました」「〜ため、画像・動画を隠しています」につなぐ形（文の理由だけ）
+  const REASON_CAUSE = {
+    spoiler: 'ネタバレとして登録された語が入っていたため',
+    related: 'FF14の話題の語が入っていたため',
+    author: 'FF14をプレイしている人の投稿のため',
+  };
   SF.REASON_LABEL = REASON_LABEL;
+  SF.REASON_CAUSE = REASON_CAUSE;
   SF.CARE_TAGS = CARE_TAGS;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;

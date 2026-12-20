@@ -668,7 +668,8 @@
     const v = viewed.get(key);
     const reason = (why || (v && v.result) || {}).reason;
     const bar = stopClicks(el('div', 'sf-revealbar'));
-    bar.appendChild(el('span', 'sf-msg', `${SF.REASON_LABEL[reason] || ''}で隠していました`));
+    const cause = SF.REASON_CAUSE[reason];
+    bar.appendChild(el('span', 'sf-msg', cause ? `${cause}、隠していました` : `${SF.REASON_LABEL[reason] || ''}で隠していました`));
     if (why) {
       bar.appendChild(
         button('隠した語はもう知っている', async () => {
@@ -829,7 +830,8 @@
   function mediaBar(article, result, info, key) {
     const bar = stopClicks(el('div', 'sf-mediabar'));
     bar.appendChild(icon('image'));
-    bar.appendChild(el('span', 'sf-msg', `画像・動画を隠しています（${SF.REASON_LABEL[result.reason] || ''}）`));
+    const cause = SF.REASON_CAUSE[result.reason];
+    bar.appendChild(el('span', 'sf-msg', cause ? `${cause}、画像・動画を隠しています` : `画像・動画を隠しています（${SF.REASON_LABEL[result.reason] || ''}）`));
     if (result.reason === SF.REASON.AUTHOR) {
       const b = notFF14Button(article, info, key, 'small');
       if (b) bar.appendChild(b);

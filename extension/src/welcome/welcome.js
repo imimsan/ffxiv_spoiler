@@ -53,7 +53,7 @@
     const icon = el('div', 'demo-icon');
     icon.appendChild(svgIcon());
     const body = el('div', 'demo-body');
-    body.append(el('b', null, 'ネタバレの可能性があります'), el('span', null, '理由: 確定語'));
+    body.append(el('b', null, 'ネタバレの可能性があります'), el('span', null, '理由: ネタバレとして登録された語が入っています'));
     const actions = el('div', 'demo-actions');
     actions.append(btn('表示する', () => drawShown(false), 'btn primary small'), btn('5 秒だけ見る', () => drawShown(true)));
     ph.append(icon, body, actions);
