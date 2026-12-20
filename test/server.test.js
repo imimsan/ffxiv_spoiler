@@ -346,6 +346,58 @@ test('「ネタバレが見えた」の投稿: 2 人そろったら配る。ID �
   assert.equal(ent.data.entries.some((x) => x.kind === 'post'), false);
 });
 
+// 「隠す必要なかった」で投稿を外すのは、「見えた」の票と比べて大きく上回ったときだけ（2026-12-20）
+// 少人数で本物のネタバレを全員の画面に戻せないようにする。倍率と最低人数は遠隔設定で変えられる
+test('「ネタバレが見えた」の投稿: 「隠す必要なかった」が最低人数以上かつ「見えた」の倍率以上で外れる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  const posts = async () => decode((await call(e, 'GET', '/v1/list')).data.posts);
+  const id = '1870000000000000002';
+  // 「見えた」4 人
+  for (let u = 1; u <= 4; u++) await report(e, u, id, 'add', 'post');
+  assert.deepEqual(await posts(), [id]);
+  // 初期値は 2 倍・最低 5 人。「隠す必要なかった」7 人（4 の 2 倍に届かない）では外れない
+  for (let u = 11; u <= 17; u++) await report(e, u, id, 'wrong', 'post');
+  assert.deepEqual(await posts(), [id], '7 人 < 4×2 なので外さない');
+  let r = await report(e, 18, id, 'wrong', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 4, published: false }, '8 人 = 4×2 で外れる');
+  assert.deepEqual(await posts(), []);
+  // 「見えた」が増えると戻る
+  r = await report(e, 5, id, 'add', 'post');
+  assert.equal(r.data.published, true);
+  // 倍率と最低人数は遠隔設定で変えられる（小数も可）
+  r = await admin({ postRemoveRatio: 1.5, postRemoveMin: 3 });
+  assert.deepEqual(r.data.thresholds.postRemove, { ratio: 1.5, min: 3 });
+  assert.deepEqual(await posts(), [], '8 人 ≥ 5×1.5 なので外れる');
+  r = await admin({ postRemoveRatio: 3 });
+  assert.deepEqual(r.data.thresholds.postRemove, { ratio: 3, min: 3 }, '指定しなかった値は前のまま');
+  assert.deepEqual(await posts(), [id]);
+  // 「見えた」が少ない投稿でも、最低人数に届くまでは外れない
+  const id2 = '1870000000000000003';
+  await admin({ postRemoveRatio: 2, postRemoveMin: 5 });
+  for (let u = 1; u <= 2; u++) await report(e, u, id2, 'add', 'post');
+  for (let u = 21; u <= 24; u++) await report(e, u, id2, 'wrong', 'post');
+  assert.ok((await posts()).includes(id2), '4 人 < 最低 5 人なので外さない');
+  await report(e, 25, id2, 'wrong', 'post');
+  assert.ok(!(await posts()).includes(id2));
+  // おかしな値は受け付けない
+  for (const bad of [{ postRemoveRatio: 0 }, { postRemoveRatio: '2' }, { postRemoveMin: 0 }, { postRemoveMin: 1.5 }]) {
+    assert.equal((await admin(bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
+// 語は従来どおり「間違い」の人数だけで外す（投稿だけを変えた）
+test('語の外し方は変えていない（「間違い」5 人で外れる）', async () => {
+  const e = env();
+  for (let u = 1; u <= 10; u++) await report(e, u, 'ヴァルド', 'add', 'spoiler');
+  for (let u = 11; u <= 14; u++) await report(e, u, 'ヴァルド', 'wrong', 'spoiler');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.ok(decode(list.data.spoiler).includes('ヴァルド'));
+  await report(e, 15, 'ヴァルド', 'wrong', 'spoiler');
+  list = await call(e, 'GET', '/v1/list');
+  assert.ok(!decode(list.data.spoiler).includes('ヴァルド'));
+});
+
 // Workers は、入口のファイルが数や文字列を export していると起動しない（2026-12-20 に手元の wrangler dev で見つけた）
 test('入口のファイルは数・文字列を export しない（Workers が起動しなくなる）', async () => {
   const mod = await import('../server/src/index.js');

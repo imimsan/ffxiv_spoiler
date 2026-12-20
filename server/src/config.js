@@ -60,6 +60,14 @@ export function validateConfig(input) {
     } else errors.push('addThreshold');
   }
   take('removeThreshold', int(input.removeThreshold, 1, 1000));
+  // 「ネタバレが見えた」投稿を外す条件: 「隠す必要なかった」が「見えた」の何倍か（小数可）と、最低の人数
+  take(
+    'postRemoveRatio',
+    typeof input.postRemoveRatio === 'number' && Number.isFinite(input.postRemoveRatio) && input.postRemoveRatio >= 0.5 && input.postRemoveRatio <= 100
+      ? input.postRemoveRatio
+      : undefined
+  );
+  take('postRemoveMin', int(input.postRemoveMin, 1, 1000));
   take('endDate', str(input.endDate, 40) && !Number.isNaN(Date.parse(input.endDate)) ? input.endDate : undefined);
   take('releaseDate', str(input.releaseDate, 40) && !Number.isNaN(Date.parse(input.releaseDate)) ? input.releaseDate : undefined);
   take(

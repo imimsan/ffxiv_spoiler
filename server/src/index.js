@@ -42,6 +42,10 @@ export function thresholds(env, conf = {}) {
     const n = parseInt(v, 10);
     return Number.isFinite(n) && n > 0 ? n : d;
   };
+  const num = (v, d) => {
+    const n = typeof v === 'number' ? v : parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? n : d;
+  };
   const base = int(env.ADD_THRESHOLD, 2);
   const add = { spoiler: base, related: base, author: base, post: base };
   const a = conf && conf.addThreshold;
@@ -50,8 +54,19 @@ export function thresholds(env, conf = {}) {
   return {
     add,
     remove: Number.isInteger(conf && conf.removeThreshold) ? conf.removeThreshold : int(env.REMOVE_THRESHOLD, 5),
+    // 「ネタバレが見えた」投稿を配布から外す条件。「隠す必要なかった」が min 人以上、
+    // かつ「見えた」の ratio 倍以上になったときだけ外す（見えた人が多い投稿ほど外れにくい）
+    postRemove: {
+      ratio: num(conf && conf.postRemoveRatio, num(env.POST_REMOVE_RATIO, 2)),
+      min: Number.isInteger(conf && conf.postRemoveMin) ? conf.postRemoveMin : int(env.POST_REMOVE_MIN, 5),
+    },
     dailyLimit: int(env.DAILY_LIMIT, 50),
   };
+}
+
+// 投稿が「隠す必要なかった」で外れたか
+export function postRemoved(row, t) {
+  return row.wrongs >= t.postRemove.min && row.wrongs >= t.postRemove.ratio * row.adds;
 }
 
 async function loadThresholds(env) {
@@ -115,7 +130,9 @@ function isPublished(row, t, kind) {
   if (!row) return false;
   if (row.dev_removed) return false;
   if (row.dev) return true;
-  const need = t.add[kind || row.kind] ?? t.add.spoiler;
+  const k = kind || row.kind;
+  const need = t.add[k] ?? t.add.spoiler;
+  if (k === 'post') return row.adds >= need && !postRemoved(row, t);
   return row.adds >= need && row.wrongs < t.remove;
 }
 
@@ -150,10 +167,10 @@ export async function rebuildSnapshot(env, origin) {
   // 「ネタバレが見えた」投稿（ID だけ）。新しく入ったものから上限まで
   const posts = await env.DB.prepare(
     `SELECT value FROM entries
-      WHERE kind = 'post' AND dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND adds >= ?2))
-      ORDER BY rowid DESC LIMIT ?3`
+      WHERE kind = 'post' AND dev_removed = 0 AND (dev = 1 OR (adds >= ?1 AND NOT (wrongs >= ?2 AND wrongs >= ?3 * adds)))
+      ORDER BY rowid DESC LIMIT ?4`
   )
-    .bind(t.remove, t.add.post, MAX_SHARED_POSTS)
+    .bind(t.add.post, t.postRemove.min, t.postRemove.ratio, MAX_SHARED_POSTS)
     .all();
   for (const r of posts.results) lists.post.push(r.value);
   const version = Date.now();
