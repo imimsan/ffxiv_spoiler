@@ -182,14 +182,7 @@
       b.id = 'tabcount';
       b.textContent = String(r.count);
       box.append(b, ' 件隠しました');
-      // 見つけた投稿・判定した投稿の数（うまく隠れないときに、原因を探す手がかり）
-      if (typeof r.articles === 'number') {
-        const d = document.createElement('span');
-        d.className = 'diag';
-        d.id = 'tab-diag';
-        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・ネタバレの語 ${r.words}・強さ ${r.level}${r.hooks ? `・目印 ${r.hooks}` : ''}${r.reg ? `・${r.reg}` : ''}${r.outside ? `・枠外 ${r.outside}` : ''}`;
-        box.append(d);
-      }
+      // 見つけた投稿・判定の数などの診断の行は出さない（2026-12-20 決定。ふつうの人には意味のない数字のため）
     } else {
       box.textContent = 'X を開くと、隠した数がここに出ます';
     }

@@ -124,6 +124,5 @@ p.notice { margin-bottom: 10px; }
 .foot { display: flex; align-items: center; gap: 16px; padding-top: 6px; font-size: 13px; }
 .foot .foot-label { margin-left: auto; margin-right: -8px; color: var(--sub); font-size: 12px; font-weight: 700; }
 #power-cancel { margin-top: 8px; }
-.diag { display: block; margin-top: 2px; font-size: 10px; color: var(--sub); font-variant-numeric: tabular-nums; }
 .sync-msg { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--tint); font-size: 12px; font-weight: 700; }
 .sync-msg.ng { color: var(--warn, #c0392b); }
