@@ -61,15 +61,33 @@ const ready = (p) => p.waitForFunction(() => document.querySelectorAll('article[
     await ready(p);
     assert.deepEqual(await actions(p), ['hide', 'show', 'hide'], '再読み込みのあとも隠れたまま');
 
+    // 投稿にマウスを乗せると傘のボタンが出て、メニューから「FF14 勢に登録」できる
+    const second = p.locator('article[data-sf-done] >> nth=1');
+    assert.equal(await second.locator('.sf-menu-btn').isVisible(), false, 'ふだんは傘のボタンを出さない');
+    await second.hover();
+    await second.locator('.sf-menu-btn').waitFor({ state: 'visible' });
+    const btnBox = await second.locator('.sf-menu-btn').boundingBox();
+    const artBox = await second.boundingBox();
+    assert.ok(btnBox.x >= artBox.x && btnBox.y + btnBox.height <= artBox.y + artBox.height + 1, '傘のボタンは投稿の中（左下）に出る');
+    await second.locator('.sf-menu-btn').click();
+    await p.waitForSelector('.sf-menu');
+    assert.equal(p.url(), 'https://x.com/home', '傘を押しても投稿は開かない');
+    await p.click('.sf-menu >> text=@other_one を FF14 勢に登録');
+    await p.waitForSelector('.sf-toast');
+    assert.match(await p.textContent('.sf-toast'), /FF14 勢に登録しました/);
+    await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]')[1].dataset.sfAction !== 'show');
+    const manual = await h.sw.evaluate(async () => (await chrome.storage.local.get('manualAuthors')).manualAuthors);
+    assert.equal(JSON.stringify(manual).includes('other_one'), true, '手元に FF14 勢として保存する');
+
     // 強さ 5: 語を含まない投稿でも、画像・動画には傘のカバーをかける
+    await h.sw.evaluate(() => chrome.storage.local.remove(['myWords', 'manualAuthors', 'pending']));
     await h.setLevel(5);
     await p.reload();
     await ready(p);
-    const a2 = await p.$('article[data-sf-done] >> nth=1');
-    assert.equal(await a2.evaluate((a) => a.dataset.sfAction), 'blurMedia');
+    assert.deepEqual((await actions(p)).slice(0, 2), ['blurMedia', 'blurMedia'], '画像つきの 2 件にカバー');
     const cover = await p.$eval('article[data-sf-action="blurMedia"] [id$="-attachments"]', (m) => getComputedStyle(m, '::after').content);
     assert.match(cover, /ネタバレの可能性/, '画像にカバーがかかる');
-    console.log('OK: 新しい X の画面（見つける・判定・登録ですぐ隠れる・再読み込み・強さ 5 の画像カバー・ポップアップの数）');
+    console.log('OK: 新しい X の画面（見つける・判定・登録ですぐ隠れる・再読み込み・傘のボタンとメニュー・強さ 5 の画像カバー・ポップアップの数）');
     await p.close();
   } finally {
     await h.ctx.close();
