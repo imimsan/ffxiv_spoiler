@@ -66,7 +66,10 @@ async function main() {
     const post = await target.boundingBox();
     const menu = await x.locator('.sf-menu').boundingBox();
     const top = Math.min(post.y, menu.y) - 10;
-    await save(x, 'menu.jpg', { clip: { x: main.x, y: top, width: main.width, height: Math.max(post.y + post.height, menu.y + menu.height) - top + 10 } });
+    // メニューは投稿の列より右へはみ出すので、メニューの右端まで入れる（以前は列の幅で切っていて、文字が右端で切れていた）
+    const left = Math.min(main.x, menu.x - 10);
+    const right = Math.max(main.x + main.width, menu.x + menu.width + 16);
+    await save(x, 'menu.jpg', { clip: { x: left, y: top, width: right - left, height: Math.max(post.y + post.height, menu.y + menu.height) - top + 10 } });
     await x.keyboard.press('Escape');
     await x.click('.head');
 

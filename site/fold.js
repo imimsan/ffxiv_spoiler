@@ -12,11 +12,11 @@
   // 人も語もすべて架空
   const POSTS = [
     { n: 'サンプル太郎', id: '@example_taro', c: '#ffd27a', t: '今日のお昼はカレーにした。うまい。' },
-    { n: 'もぐ', id: '@example_mog', c: '#ffb3c4', t: 'クリアした！<mark>ヴァルドの正体</mark>がまさかあの人だったなんて…', why: '確定語', at: 0.10 },
+    { n: 'もぐ', id: '@example_mog', c: '#ffb3c4', t: 'クリアした！<mark>ヴァルドの正体</mark>がまさかあの人だったなんて…', why: 'ネタバレとして登録された語が入っています', at: 0.10 },
     { n: 'けい', id: '@example_kei', c: '#b9f0c9', t: '週末は天気がいいらしい。どこか出かけたいな。' },
-    { n: 'ひかり', id: '@example_hikari', c: '#a9d4ff', t: '<mark>白銀の塔</mark>のラストで泣いた。<mark>ミルシェ</mark>、ありがとう。', why: 'FF14 関連語', at: 0.34 },
+    { n: 'ひかり', id: '@example_hikari', c: '#a9d4ff', t: '<mark>白銀の塔</mark>のラストで泣いた。<mark>ミルシェ</mark>、ありがとう。', why: 'FF14の話題の語が入っています', at: 0.34 },
     { n: 'シェフ', id: '@example_chef', c: '#ffd9a8', t: '新しい包丁を買った。トマトが気持ちよく切れる。' },
-    { n: 'ねこまる', id: '@example_neko', c: '#d9c7ff', t: '<mark>エンディング</mark>のあとの一枚、スクショ撮った。', why: 'FF14 勢の画像', at: 0.56 },
+    { n: 'ねこまる', id: '@example_neko', c: '#d9c7ff', t: '<mark>エンディング</mark>のあとの一枚、スクショ撮った。', why: 'FF14をプレイしている人の投稿です', at: 0.56 },
     { n: 'あおい', id: '@example_aoi', c: '#c7ecff', t: '駅前のパン屋、今日から新作が出てる。' },
     { n: 'サンプル太郎', id: '@example_taro', c: '#ffd27a', t: 'キーボードを替えた。打ち心地がいい。' },
   ];

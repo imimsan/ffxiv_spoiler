@@ -204,7 +204,11 @@ html.night .band-level { color: #a9bdd6; }
 .np-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, calc(var(--f, 0) * .5)), transparent); }
 .np-folded { position: absolute; left: 12px; right: 12px; top: 8px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; font-size: 13.5px; color: var(--nink); background: linear-gradient(90deg, rgba(169, 212, 255, .16), rgba(169, 212, 255, .06)); border: 1px solid rgba(169, 212, 255, .28); opacity: clamp(0, calc(var(--f, 0) * 3 - 1.8), 1); transform: translateY(calc((1 - var(--f, 0)) * 12px)); }
 .np-folded svg { width: 20px; height: 20px; flex: none; }
-.np-why { color: var(--nsub); }
+.np-why { color: var(--nsub); flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.3; }
+/* 理由は文で出すので長い（2026-12-20）。「たたみました」と「表示する」は 1 行のまま、理由だけ 2 行まで折り返す */
+.np-folded > span:first-of-type { flex: none; white-space: nowrap; }
+.np-folded .np-long { display: none; }
+.np-see { flex: none; white-space: nowrap; }
 .np-see { margin-left: auto; font-weight: 800; color: var(--nsky); }
 .np-sweep { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(169, 212, 255, .35) 50%, transparent 70%); background-size: 250% 100%; background-position: calc(150% - var(--s, 0) * 200%) 0; opacity: calc(var(--s, 0) * (1 - var(--s, 0)) * 4); }
 
@@ -229,7 +233,10 @@ html.night .band-level { color: #a9bdd6; }
   .nsteps li b { font-size: 16px; }
   .ntl { height: 100%; transform: rotateX(6deg); background: rgb(9, 22, 46); }
   .np-long { display: none; }
-  .np-folded { font-size: 13px; }
+  .np-folded { font-size: 13px; gap: 8px; padding: 0 12px; }
+  /* 狭い画面では「たたみました」を省き、理由に幅を回す（理由は 2 行まで） */
+  .np-folded > span:first-of-type { display: none; }
+  .np-why { font-size: 11px; }
 }
 /* 動きを減らす設定: 降る・漂う・登場の動きを止め、仕上がりの姿だけを見せる */
 @media (prefers-reduced-motion: reduce) {
