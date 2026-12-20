@@ -1,0 +1,91 @@
+// 隠した投稿でも、だれの投稿かわかる（2026-12-20 決定）。
+//   - アイコンと名前の行はそのまま見せ、その下の本文・画像・引用・操作の行だけを消して「ネタバレの可能性があります」を出す
+//   - 名前の行の下（重ならない）に案内を置く
+//   - 旧 X・新 X、一覧・詳細ページ（先頭の投稿と返信）で同じ
+//   - X が本文を描き直しても、新しい本文は出ない
+//   - 「表示する」で全部が元に戻る
+// サーバーの代わりに差し替えで答える（本番には送らない）。配られた投稿（みんなの「見えた」）で隠す
+const assert = require('node:assert/strict');
+const { launch } = require('./harness.js');
+
+const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
+const FOCAL = { id: '951', handle: 'focal_user', name: 'せんとう', text: '詳細ページの投稿', media: '#222, #555', reply: true };
+const TWEETS = [
+  { id: '952', handle: 'a_user', name: 'いちばん', text: 'ネタバレの本文その1', media: '#123, #456' },
+  { id: '953', handle: 'b_user', name: 'にばんめ', text: 'ネタバレの本文その2', quote: { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文' } },
+  { id: '954', handle: 'c_user', name: 'さんばん', text: 'ふつうの投稿' },
+];
+const HIDE = ['951', '952', '953'];
+
+(async () => {
+  const h = await launch({
+    api: (route) => {
+      const p = new URL(route.request().url()).pathname;
+      if (p === '/v1/version') return route.fulfill({ json: { list: 9, config: 0, checkSeconds: 60 } });
+      if (p === '/v1/list') {
+        return route.fulfill({ json: { version: 9, spoiler: enc([]), related: enc([]), authors: enc([]), posts: enc(HIDE), counts: { spoiler: 0, related: 0, authors: 0, posts: 3 } } });
+      }
+      return route.fulfill({ json: { ok: true, reporters: 1, published: false } });
+    },
+  });
+  try {
+    await h.sw.evaluate(() => sync());
+    await h.setLevel(1);
+    for (const newX of [false, true]) {
+      for (const detail of [false, true]) {
+        const tag = `${newX ? '新' : '旧'} X・${detail ? '詳細' : '一覧'}`;
+        h.setFixture({ theme: 'light', newX, tweets: detail ? [FOCAL, ...TWEETS] : TWEETS });
+        const p = await h.ctx.newPage();
+        await p.goto('https://x.com/home');
+        await p.waitForFunction((n) => document.querySelectorAll('article[data-sf-done]').length >= n, detail ? 4 : 3);
+        const rows = await p.$$eval('article[data-sf-action="hide"]', (as) =>
+          as.map((a) => {
+            const vis = (q) => [...a.querySelectorAll(q)].some((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
+            const box = (q) => a.querySelector(q)?.getBoundingClientRect();
+            const name = box('.name');
+            const ph = box('.sf-ph');
+            return {
+              head: a.dataset.sfHead,
+              name: vis('.name'),
+              avatar: vis('.avatar, [data-post-avatar] img'),
+              text: vis('.text'),
+              photo: vis('.photo'),
+              quote: vis('.quote'),
+              actions: vis('.actions'),
+              ph: vis('.sf-ph'),
+              below: !!(name && ph && ph.top >= name.bottom),
+            };
+          })
+        );
+        assert.equal(rows.length, detail ? 3 : 2, `${tag}: 隠した数`);
+        for (const r of rows) {
+          assert.deepEqual(r, { head: '1', name: true, avatar: true, text: false, photo: false, quote: false, actions: false, ph: true, below: true }, `${tag}: ${JSON.stringify(r)}`);
+        }
+        // X が本文を描き直しても（新しい要素に置き換わっても）出ない
+        await p.evaluate(() => {
+          const a = document.querySelector('article[data-sf-action="hide"]');
+          const t = a.querySelector('.text');
+          const n = t.cloneNode(true);
+          delete n.dataset.sfConceal;
+          t.replaceWith(n);
+        });
+        await p.waitForTimeout(400);
+        const leaked = await p.$eval('article[data-sf-action="hide"] .text', (t) => t.getClientRects().length > 0);
+        assert.equal(leaked, false, `${tag}: 描き直した本文が見えた`);
+        // 「表示する」で元に戻る
+        const a = p.locator('article[data-sf-action="hide"]').first();
+        await a.locator('.sf-ph button:has-text("表示する")').click();
+        await p.waitForTimeout(300);
+        const back = await p.$$eval('article[data-sf-action="show"] .text', (ts) => ts.filter((t) => t.getClientRects().length).length);
+        assert.ok(back >= 2, `${tag}: 表示したあとに本文が見える`);
+        await p.close();
+      }
+    }
+    console.log('OK: 隠した投稿でもアイコンと名前の行は見せ、本文・画像・引用だけ隠す（旧 X・新 X、一覧・詳細、描き直し、表示する）');
+  } finally {
+    await h.ctx.close();
+  }
+})().catch((e) => {
+  console.error(e.stack || e);
+  process.exit(1);
+});

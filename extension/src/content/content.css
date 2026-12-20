@@ -106,9 +106,21 @@ html[data-sf-palette="dark"] {
   flex-wrap: wrap;
 }
 
-/* ---------- 隠した投稿: 中身を消して案内だけ出す ---------- */
-[data-sf-action="hide"] > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+/* ---------- 隠した投稿: 中身を消して案内だけ出す ----------
+   ふつうは、アイコンと名前の行は残し、その下（本文・画像・引用・カード・操作の行）だけを消す（content.js が data-sf-head と
+   data-sf-conceal を付ける）。名前の行が見つからないときと、判定できなかったときは、投稿をまるごと消す */
+[data-sf-action="hide"]:not([data-sf-head]) > :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
   display: none !important;
+}
+[data-sf-action="hide"][data-sf-head] [data-sf-conceal] {
+  display: none !important;
+}
+/* 名前の行の下に、本文の位置（アイコンの右）から 1 行ぶんの幅で置く */
+[data-sf-action="hide"][data-sf-head] > .sf-ph {
+  margin: 2px 16px 12px 72px;
+  box-sizing: border-box;
+  flex: 0 0 calc(100% - 88px);
+  align-self: flex-start;
 }
 
 .sf-ph {

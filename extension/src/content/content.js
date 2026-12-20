@@ -161,6 +161,8 @@
     const css = [
       `html.sf-on :is(${sel.article}):not([data-sf-done]) { visibility: hidden !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
+      // 隠した投稿で名前の行を残すときの念のため: 目印が付く前に X が描き直しても、本文と画像は出さない
+      `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}):not(:is(${sel.user}) *) { display: none !important; }`,
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `:where([data-sf-action="blurMedia"] :is(${sel.media})) { position: relative; overflow: hidden; }`,
@@ -305,6 +307,38 @@
     delete article.dataset.sfAction;
     delete article.dataset.sfBar;
     delete article.dataset.sfMedia;
+    delete article.dataset.sfHead;
+    article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
+  }
+
+  // 隠した投稿でも、だれの投稿かわかるように、アイコンと名前の行は残して、その下（本文・画像・引用・カード・操作の行）を消す
+  // （2026-12-20 決定。名前にネタバレの語を入れている人の、その語は見える）。
+  // 名前の行から親をたどり、本文などを含む列の直前まで上がった要素を「名前の行」とし、その後ろの兄弟に目印を付ける。
+  // 見つからないとき（X の作りが変わったときなど）は false を返し、これまでどおり投稿をまるごと隠す
+  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar)(\s|$)/;
+  function concealBody(article) {
+    const own = (n) => n.closest(sel.article) === article;
+    const user = [...article.querySelectorAll(sel.user)].find(own);
+    if (!user) return false;
+    const body = [...article.querySelectorAll(`${sel.text}, ${sel.media}, [role="group"]`)].find(
+      (n) => own(n) && !user.contains(n) && !n.contains(user)
+    );
+    if (!body) return false;
+    let row = user;
+    while (row.parentElement && row.parentElement !== article && !row.parentElement.contains(body)) row = row.parentElement;
+    const col = row.parentElement;
+    // 名前の行が投稿のすぐ下にあるとき（詳細ページの先頭の投稿など）は、投稿の子のうち名前の行より後ろを消す
+    if (!col || !col.contains(body)) return false;
+    let after = false;
+    let n = 0;
+    for (const c of col.children) {
+      if (c === row) after = true;
+      else if (after && !OUR_PARTS_RE.test(c.className || '')) {
+        if (c.dataset.sfConceal !== '1') c.dataset.sfConceal = '1';
+        n++;
+      }
+    }
+    return n > 0;
   }
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
@@ -393,6 +427,8 @@
     // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）
     if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen) && article.dataset.sfAction === result.action) {
       article.dataset.sfSig = sig;
+      // X が中身を描き直したときは、新しい要素にも目印を付け直す（付けられなければまるごと隠す）
+      if (article.dataset.sfHead && !concealBody(article)) delete article.dataset.sfHead;
       if (info.id) remember(info.id, Object.assign({}, before || {}, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId }));
       return;
     }
@@ -471,6 +507,10 @@
     article.dataset.sfAction = result.action;
     countHidden(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
+      if (concealBody(article)) {
+        article.dataset.sfHead = '1';
+        article.dataset.sfBar = '1';
+      }
       article.appendChild(placeholder(article, result, info, key));
       rememberForLater(info, result);
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
