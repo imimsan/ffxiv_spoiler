@@ -268,7 +268,21 @@
       // どの目印が画面にあるか（旧 X: data-testid、新 X: id の末尾や class）。文字や ID は送らない、数だけ
       const n = (q) => document.querySelectorAll(q).length;
       const hooks = `旧${n('[data-testid="tweet"]')}/${n('[data-testid="tweetText"]')} 新${n('[id$="-text"]')}/${n('.whitespace-pre-wrap')}/${n('[id$="-author"]')}/${n('[data-post-avatar]')}`;
-      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: n('article'), done, withText, words: ctx ? ctx.spoilerWords.length : 0, hooks });
+      // 最近メニューから登録した人の投稿が、いくつ画面にあって、いくつ隠しているか（ID 自体は出さない）
+      let reg = '';
+      if (lastAuthorSet) {
+        const mine = [...arts].filter((a) => a.dataset.sfH === lastAuthorSet || a.dataset.sfQh === lastAuthorSet);
+        const st = ctx ? SF.authorStatus(lastAuthorSet, '', ctx) : null;
+        reg = `登録${mine.length}/隠す${mine.filter((a) => a.dataset.sfAction === SF.ACTION.HIDE).length}/${st || '-'}`;
+      }
+      // 隠した投稿のうち、投稿を囲む枠が投稿（article）より大きく、中身が article の外にはみ出していそうな数
+      let outside = 0;
+      for (const a of arts) {
+        if (a.dataset.sfAction !== SF.ACTION.HIDE) continue;
+        const box = a.parentElement && a.parentElement.closest('[data-href], li, [data-testid="cellInnerDiv"]');
+        if (box && box.getBoundingClientRect().height > a.getBoundingClientRect().height + 60) outside++;
+      }
+      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: n('article'), done, withText, words: ctx ? ctx.spoilerWords.length : 0, hooks, reg, outside });
     }
   });
 
@@ -805,7 +819,7 @@
         item('userPlus', `@${info.handle} を FF14 勢に登録`, () => {
           const h = info.handle;
           setAuthorNow(h, true);
-          const msg = ctx.level >= 3 ? 'この人の投稿を隠します（FF14 勢に登録しました）' : 'FF14 勢に登録しました';
+          const msg = `@${h} を FF14 勢に登録しました。この人の投稿を隠します`;
           toast(msg, {
             ms: 8000,
             actions: [['FF14 勢から外す', () => {
@@ -831,12 +845,14 @@
     return m;
   }
 
+  let lastAuthorSet = null; // 診断用: いちばん最近メニューから登録・外した人
   // FF14 勢の登録・取り消しを、保存を待たずにこの画面へすぐ反映する（保存とサーバーへの報告はそのあと）
   function setAuthorNow(handle, isFF14) {
     const m = Object.assign({}, ctx.manualAuthors);
     if (isFF14 === null) delete m[handle];
     else m[handle] = isFF14;
     ctx.manualAuthors = m;
+    lastAuthorSet = handle;
     rejudgeSome(new Set([handle]), new Set());
     return send({ type: 'setAuthor', handle, isFF14 });
   }
@@ -932,7 +948,10 @@
 
   function scheduleFlush() {
     if (flushFrame || document.hidden) return;
-    flushFrame = requestAnimationFrame(flush);
+    // 持ち時間はこの処理を始めたときから数える（フレームの始まりの時刻を渡さない）。
+    // フレームの始まりから数えると、X が重いフレーム（動画の再生中など）では始める前に 8ms を使い切っていて、
+    // 1 件も判定せずに次のフレームへ回し続け、登録しても隠れないままになっていた（2026-12-20 の報告）
+    flushFrame = requestAnimationFrame(() => flush());
   }
   // start: この処理を始めた時刻（監視から呼ぶときは、変化を集めた時間も 8ms に含める）
   function flush(start) {
@@ -948,9 +967,12 @@
       if (n.isConnected) judgeSuggest(n);
     }
     // 次の 1 件で 8ms を超えそうなら、残りは次のフレームに回す（1 件にかかる時間は、これまでの平均の 2 倍で見積もる）
+    // どんなに重くても、1 回に少なくとも 1 件は判定する（先へ進まないまま回り続けないように）
+    let done = 0;
     for (const a of pending) {
       const t = performance.now();
-      if (t - start + Math.max(postCost * 2, 0.5) > BUDGET_MS) break;
+      if (done > 0 && t - start + Math.max(postCost * 2, 0.5) > BUDGET_MS) break;
+      done++;
       pending.delete(a);
       if (a.isConnected) {
         process(a);
