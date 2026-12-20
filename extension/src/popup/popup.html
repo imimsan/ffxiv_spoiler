@@ -20,18 +20,21 @@
     </button>
   </header>
 
-  <!-- 大きな傘のスイッチ。開く＝守る、閉じる＝オフ -->
+  <!-- 大きな傘のスイッチ（2026-12-20 の決定）。開く＝守る、閉じる＝オフ。
+       押すとオフまで 5 秒数える（もう一度押すか「取り消す」で守ったまま）。オフから押すとすぐ前の強さで守る -->
   <section class="hero" id="hero">
-    <div id="power" class="power" aria-hidden="true">
+    <button id="power" class="power" type="button" role="switch" aria-checked="true" aria-describedby="status-sub">
+      <span class="ring" aria-hidden="true"></span>
       <svg class="u-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z"/></svg>
       <svg class="u-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 1.5h2v2.2l2.6 10.8H13V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-4.5H8.4L11 3.7V1.5z"/></svg>
-      <span class="power-label" id="power-label">守っています</span>
-    </div>
+      <span class="sr-only">ネタバレから守る</span>
+      <span class="power-label" id="power-label">オン</span>
+    </button>
     <div class="hero-text">
       <p id="status" class="status">守っています</p>
-      <p id="status-sub" class="status-sub"></p>
+      <p id="status-sub" class="status-sub" aria-live="polite"></p>
       <p class="tabcount" id="tabcount-box">このタブで <b id="tabcount">0</b> 件隠しました</p>
-      <button id="resume" type="button" class="btn primary small hidden">また守り始める</button>
+      <button id="power-cancel" type="button" class="btn small hidden">取り消す（守ったまま）</button>
     </div>
   </section>
 
@@ -54,20 +57,9 @@
     </details>
   </section>
 
-  <section id="cleared-box">
-    <button id="cleared" type="button" class="btn wide ghost" aria-expanded="false" aria-controls="cleared-confirm">ストーリーをクリアした（オフにする）</button>
-    <!-- 押し間違いで守りが外れないよう、一度だけ確かめる（仕様 2.23） -->
-    <div id="cleared-confirm" class="notice hidden" role="group" aria-labelledby="cleared-q">
-      <p id="cleared-q"><b>ストーリーをクリアしましたか？</b> オフにすると、ネタバレを何も隠さなくなります。</p>
-      <div class="row">
-        <button id="cleared-yes" type="button" class="btn primary small">クリアした（オフにする）</button>
-        <button id="cleared-no" type="button" class="btn small">まだ</button>
-      </div>
-    </div>
-  </section>
-  <!-- クリアした直後に一度だけ出す案内（仕様 2.16） -->
+  <!-- オフにした直後に一度だけ出す案内（仕様 2.16） -->
   <section id="thanks-box" class="notice hidden">
-    <p><strong>クリアおめでとうございます！</strong>ネタバレになる語を登録すると、後から追う人を守れます。</p>
+    <p><strong>オフにしました。</strong>ストーリーをクリアしたなら、ネタバレになる語を登録すると、後から追う人を守れます。</p>
     <div class="row">
       <button id="open-site" type="button" class="btn primary small">登録ページを開く</button>
       <button id="close-thanks" type="button" class="btn small">閉じる</button>

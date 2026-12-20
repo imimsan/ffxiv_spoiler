@@ -62,7 +62,7 @@ async function main() {
   await pop.waitForTimeout(500);
   await render('2-levels.png', frame({
     title: '守りの強さは 3 つから選ぶだけ',
-    sub: 'ゆるめ・ふつう・がっちり。細かく 5 段階にもできます。クリアしたらワンクリックでオフ。',
+    sub: 'ゆるめ・ふつう・がっちり。細かく 5 段階にもできます。大きな傘でオン・オフ（オフは 5 秒の取り消し猶予つき）。',
     img: await shot(pop, { fullPage: true }),
     imgWidth: 340,
   }));

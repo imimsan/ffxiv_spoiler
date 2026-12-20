@@ -22,16 +22,39 @@ body {
   border-radius: 22px; background: var(--bg); border: 1.5px solid var(--line);
   box-shadow: 0 6px 18px -12px rgba(15, 30, 60, 0.35);
 }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 押せることが分かるように: 乗せると少し浮き上がり、傘が揺れ、外の輪が広がる。押すと沈む */
 .power {
-  flex: none; width: 84px; height: 84px; border-radius: 50%; 
+  position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; padding: 0; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: none; background: var(--pri-bg); color: var(--pri-fg); box-shadow: var(--pri-shadow), 0 0 0 6px var(--accent-soft);
+  font: inherit; transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
-.power svg { width: 38px; height: 38px; fill: currentColor; }
+.power:hover, .power:focus-visible { transform: translateY(-2px) scale(1.05); box-shadow: var(--pri-shadow), 0 0 0 10px var(--accent-soft), 0 10px 18px -8px rgba(15, 30, 60, 0.45); }
+.power:hover svg, .power:focus-visible svg { animation: sf-sway 0.9s ease-in-out infinite; }
+.power:active { transform: translateY(1px) scale(0.96); }
+.power:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+@keyframes sf-sway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-10deg); } 70% { transform: rotate(10deg); } }
+.power svg { width: 38px; height: 38px; fill: currentColor; transform-origin: 50% 85%; }
 .power .u-closed { display: none; }
 .power.off { background: var(--hover); color: var(--sub); box-shadow: inset 0 0 0 1.5px var(--line); }
+.power.off:hover, .power.off:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 8px var(--accent-soft), 0 10px 18px -8px rgba(15, 30, 60, 0.35); color: var(--accent-text); }
 .power.off .u-open { display: none; }
 .power.off .u-closed { display: block; }
+.power:disabled { cursor: default; transform: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.power:disabled svg { animation: none; }
+/* オフまでの 5 秒。外の輪が減っていき、真ん中に残りの秒数 */
+.power .ring { position: absolute; inset: -7px; border-radius: 50%; pointer-events: none; display: none;
+  background: conic-gradient(var(--accent) calc(var(--left, 1) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px); mask: radial-gradient(circle, transparent 46px, #000 47px); }
+.power.counting .ring { display: block; }
+.power.counting .power-label { font-size: 18px; }
+@media (prefers-reduced-motion: reduce) {
+  /* 動きを減らす設定の人には、揺れ・浮き上がりを止め、色と輪の太さだけで知らせる */
+  .power { transition: none; }
+  .power:hover svg, .power:focus-visible svg { animation: none; }
+  .power:hover, .power:focus-visible, .power:active { transform: none; }
+}
 .power-label { font: 700 11px/1 var(--font); }
 .hero-text { min-width: 0; }
 .status { margin: 0; font-size: 18px; font-weight: 800; }
@@ -100,8 +123,7 @@ p.notice { margin-bottom: 10px; }
 .note .link { font-size: 12px; padding: 0 2px; }
 .foot { display: flex; align-items: center; gap: 16px; padding-top: 6px; font-size: 13px; }
 .foot .foot-label { margin-left: auto; margin-right: -8px; color: var(--sub); font-size: 12px; font-weight: 700; }
-#cleared-confirm { margin-top: 8px; }
-#resume { margin-top: 8px; }
+#power-cancel { margin-top: 8px; }
 .diag { display: block; margin-top: 2px; font-size: 10px; color: var(--sub); font-variant-numeric: tabular-nums; }
 .sync-msg { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--tint); font-size: 12px; font-weight: 700; }
 .sync-msg.ng { color: var(--warn, #c0392b); }

@@ -1,5 +1,5 @@
 // 新しいポップアップ（仕様 2.23）の操作を確かめる（サーバーなしで動く。API はすべて 503）。
-//   - 大きな傘は表示だけ（押せない）。オフは「ストーリーをクリアした」を確かめてからだけ。オフから「また守り始める」で前の強さ
+//   - 大きな傘がスイッチ。オフは 5 秒数えてから（その間にもう一度押す・取り消す・Esc で取り消し）。オフから押すとすぐ前の強さ
 //   - 3 つの強さ（ゆるめ=1・ふつう=3・がっちり=5）と矢印キー。2・4 は「細かく」を開いて見せる
 //   - その場で語を登録 → 8 秒の間に「関連語にする」「取り消す」（取り置き中なので何も送らない）
 //   - オフのときは登録の欄が最初から開いている
@@ -38,34 +38,58 @@ const { launch } = require('./harness.js');
     // X 以外のタブ（ここではポップアップ自身）では、数の代わりに案内を出す
     await pop.waitForFunction(() => /X を開くと/.test(document.getElementById('tabcount-box').textContent));
 
-    // 大きな傘は表示だけ。押せる部品ではない（仕様 2.23）
+    // 大きな傘がスイッチ（2026-12-20 の決定）。押すと 5 秒数えてからオフ。数えている間にもう一度押すと取り消し
     assert.equal(await pop.textContent('#status'), '守っています');
-    assert.equal(await pop.$eval('#power', (e) => e.tagName), 'DIV');
+    assert.equal(await pop.$eval('#power', (e) => e.tagName), 'BUTTON');
+    assert.equal(await pop.getAttribute('#power', 'role'), 'switch');
+    assert.equal(await pop.getAttribute('#power', 'aria-checked'), 'true');
     assert.equal(await pop.getAttribute('.preset[aria-checked="true"]', 'data-level'), '3');
-    // 「ストーリーをクリアした」は一度確かめる。「まだ」なら何も変えない
-    await pop.click('#cleared');
-    await pop.waitForSelector('#cleared-confirm:not(.hidden)');
-    assert.equal(await pop.getAttribute('#cleared', 'aria-expanded'), 'true');
+    assert.equal(await pop.$('#cleared'), null, '「ストーリーをクリアした」ボタンはもうない');
+    // マウスを乗せると、押せることが分かるように少し浮き上がる
+    const before = await pop.$eval('#power', (e) => getComputedStyle(e).transform);
+    await pop.hover('#power');
+    await pop.waitForTimeout(300);
+    assert.notEqual(await pop.$eval('#power', (e) => getComputedStyle(e).transform), before, '乗せると動く');
+    // 押す → 数え始める。すぐにはオフにしない。もう一度押すと取り消し
+    await pop.click('#power');
+    await pop.waitForSelector('#power.counting');
+    assert.match(await pop.textContent('#status'), /^[45] 秒後にオフにします$/);
+    assert.ok(await pop.isVisible('#power-cancel'));
+    await pop.waitForTimeout(1500);
     await settled((s) => s.level === 3);
-    assert.equal((await settings()).level, 3, '押しただけではオフにしない');
-    await pop.click('#cleared-no');
-    assert.ok(await pop.isHidden('#cleared-confirm'));
-    assert.equal((await settings()).level, 3);
-    await pop.click('#cleared');
-    await pop.click('#cleared-yes');
-    await pop.waitForSelector('#power.off');
+    assert.equal((await settings()).level, 3, '数えている間はオフにしない');
+    await pop.click('#power');
+    assert.ok(!(await pop.$eval('#power', (e) => e.classList.contains('counting'))), 'もう一度押すと取り消し');
+    assert.match(await pop.textContent('#status-sub'), /取り消しました/);
+    await pop.waitForTimeout(5000);
+    assert.equal((await settings()).level, 3, '取り消したら 5 秒たってもオンのまま');
+    // 「取り消す」ボタン・Esc でも取り消せる
+    await pop.click('#power');
+    await pop.click('#power-cancel');
+    assert.ok(await pop.isHidden('#power-cancel'));
+    await pop.focus('#power');
+    await pop.keyboard.press('Enter');
+    await pop.waitForSelector('#power.counting');
+    await pop.keyboard.press('Escape');
+    assert.ok(!(await pop.$eval('#power', (e) => e.classList.contains('counting'))), 'Esc で取り消し');
+    // 押して 5 秒待つとオフ。前の強さを覚えておく
+    const t0 = Date.now();
+    await pop.click('#power');
+    await pop.waitForSelector('#power.off', { timeout: 8000 });
+    assert.ok(Date.now() - t0 >= 4800, `5 秒数えてからオフ（${Date.now() - t0} ms）`);
     await settled((x) => x.level === 0 && x.clearedAt);
     assert.equal((await settings()).level, 0);
     assert.equal((await settings()).lastLevel, 3);
     assert.ok((await settings()).clearedAt > 0);
     assert.equal(await pop.textContent('#status'), 'オフ');
+    assert.equal(await pop.getAttribute('#power', 'aria-checked'), 'false');
     assert.ok(await pop.isHidden('#strength'), 'オフのときは強さを出さない');
-    // 「また守り始める」で前の強さに戻る
-    await pop.click('#resume');
+    // オフから押すと、すぐ前の強さで守る
+    await pop.click('#power');
     await pop.waitForSelector('#power:not(.off)');
     await settled((x) => x.level === 3);
-    assert.equal((await settings()).level, 3, '前の強さに戻る');
-    assert.ok(await pop.isHidden('#resume'));
+    assert.equal((await settings()).level, 3, 'すぐ前の強さに戻る');
+    assert.ok(!(await pop.$eval('#power', (e) => e.classList.contains('counting'))), 'オンにするときは数えない');
 
     // 3 つの強さと矢印キー
     await pop.click('.preset[data-level="5"]');
@@ -156,7 +180,7 @@ const { launch } = require('./harness.js');
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
     assert.ok(await pop.evaluate(() => document.getElementById('add-box').open));
     assert.equal(await pop.textContent('#status'), 'オフ');
-    console.log('OK: ポップアップ（オフは確かめてから・また守り始める・3 つの強さ・その場で登録と取り消し・4 つの数の説明・今すぐ更新の結果）');
+    console.log('OK: ポップアップ（傘でオン・オフ・オフは 5 秒数えてから・取り消し・3 つの強さ・その場で登録と取り消し・4 つの数の説明・今すぐ更新の結果）');
   } finally {
     await h.ctx.close();
   }

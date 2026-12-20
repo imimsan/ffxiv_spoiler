@@ -1,5 +1,5 @@
 // ポップアップ（仕様 2.5 / 2.6 / 2.16 / 2.23）
-// 大きな傘は守っているかの表示だけ。オフは「ストーリーをクリアした」を確かめてから。強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
+// 大きな傘でオン・オフ（オフは 5 秒数えてから。その間にもう一度押すと取り消し）。強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
 (function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -31,6 +31,80 @@
     return p ? `${p.name}（レベル ${level}）` : `レベル ${level}`;
   }
 
+  // ---- 傘のスイッチ ----
+  const OFF_SECONDS = 5;
+  let countdown = null; // { end, timer }
+
+  function renderPower(s) {
+    const on = s.level > 0 && !s.stop;
+    const p = $('power');
+    p.classList.toggle('off', !on);
+    p.classList.remove('counting');
+    p.setAttribute('aria-checked', String(on));
+    $('power-label').textContent = s.stop ? '停止中' : on ? 'オン' : 'オフ';
+    $('status').textContent = s.stop ? '停止中' : on ? '守っています' : 'オフ';
+    const back = s.lastLevel > 0 ? s.lastLevel : DEFAULT_ON;
+    $('status-sub').textContent = s.stop
+      ? '今は何も隠しません'
+      : on
+        ? `強さ: ${levelName(s.level)}。傘を押すと 5 秒後にオフ`
+        : `何も隠していません。傘を押すと、すぐ「${(SF.LEVEL_PRESETS.find((x) => x.v === back) || { name: `レベル ${back}` }).name}」で守ります`;
+    $('power-cancel').classList.add('hidden');
+  }
+
+  function tick() {
+    const leftMs = Math.max(0, countdown.end - Date.now());
+    const sec = Math.ceil(leftMs / 1000);
+    $('power').style.setProperty('--left', String(leftMs / (OFF_SECONDS * 1000)));
+    if ($('power-label').textContent !== String(sec)) {
+      $('power-label').textContent = String(sec);
+      $('status').textContent = `${sec} 秒後にオフにします`;
+    }
+    if (leftMs <= 0) finishOff();
+  }
+
+  function startOff() {
+    countdown = { end: Date.now() + OFF_SECONDS * 1000, timer: setInterval(() => tick(), 100) };
+    $('power').classList.add('counting');
+    $('status-sub').textContent = 'もう一度傘を押すか「取り消す」で、守ったままにできます';
+    $('power-cancel').classList.remove('hidden');
+    $('power-label').textContent = '';
+    tick();
+  }
+
+  function cancelOff() {
+    if (!countdown) return;
+    clearInterval(countdown.timer);
+    countdown = null;
+    renderPower(cur);
+    $('status-sub').textContent = `取り消しました。強さ: ${levelName(cur.level)}のまま守っています`;
+  }
+
+  function finishOff() {
+    clearInterval(countdown.timer);
+    countdown = null;
+    // 前の強さを覚えておき、傘を押せばすぐそこに戻す。clearedAt は「クリアしたら読む」を開けるようにするため
+    saveSettings({ level: 0, lastLevel: cur && cur.level > 0 ? cur.level : DEFAULT_ON, clearedAt: Date.now() });
+  }
+
+  $('power').addEventListener('click', () => {
+    if (!cur || cur.stop) return;
+    if (countdown) return cancelOff();
+    if (cur.level > 0) return startOff();
+    // オフから押したときは、すぐ前の強さで守る（守る側に倒すのは待たせない）
+    chooseLevel(cur.lastLevel > 0 ? cur.lastLevel : DEFAULT_ON);
+  });
+  $('power-cancel').addEventListener('click', () => {
+    cancelOff();
+    $('power').focus();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && countdown) {
+      e.preventDefault(); // ポップアップは閉じず、オフを取り消す
+      cancelOff();
+    }
+  });
+
   function render(s) {
     cur = s;
     const on = s.level > 0 && !s.stop;
@@ -39,19 +113,15 @@
     // 2 と 4 は 3 つの中にないので「細かく」を開いて見せる
     if (s.level === 2 || s.level === 4) $('fine').open = true;
 
-    // 大きな傘は「いま守っているか」を見せるだけ。押しても守りは外れない（仕様 2.23）
-    $('power').classList.toggle('off', !on);
-    $('power-label').textContent = s.stop ? '停止中' : on ? 'オン' : 'オフ';
-    $('status').textContent = s.stop ? '停止中' : on ? '守っています' : 'オフ';
-    $('status-sub').textContent = s.stop ? '今は何も隠しません' : on ? `強さ: ${levelName(s.level)}` : 'ネタバレを何も隠していません';
-    $('resume').classList.toggle('hidden', on || !!s.stop);
+    // 大きな傘のスイッチ。数えている間は数えている表示のまま（設定が書き換わっても止めない）
+    if (!countdown) renderPower(s);
+    $('power').disabled = !!s.stop;
     // 緊急停止中・終了後はその旨を出す（仕様 2.15）
     $('stop').classList.toggle('hidden', !s.stop);
     if (s.stop) $('stop').textContent = SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '');
     // オフのときは強さを出さない（傘を押すと前の強さに戻る）
     $('strength').classList.toggle('hidden', !on);
     $('tabcount-box').classList.toggle('hidden', !on);
-    $('cleared-box').classList.toggle('hidden', !on);
     // クリア後の案内は一度だけ（閉じるか登録ページを開いたら出さない）
     $('thanks-box').classList.toggle('hidden', on || !!s.clearGuideSeen || !s.clearedAt);
     // オフ（クリア後）なら、登録の欄を最初から開いておく
@@ -204,24 +274,6 @@
     }
   });
 
-  $('resume').addEventListener('click', () => chooseLevel(cur && cur.lastLevel > 0 ? cur.lastLevel : DEFAULT_ON));
-  // 「ストーリーをクリアした」は一度確かめてからオフにする
-  const confirmBox = (open) => {
-    $('cleared-confirm').classList.toggle('hidden', !open);
-    $('cleared').setAttribute('aria-expanded', String(open));
-  };
-  $('cleared').addEventListener('click', () => {
-    confirmBox($('cleared-confirm').classList.contains('hidden'));
-    if (!$('cleared-confirm').classList.contains('hidden')) $('cleared-no').focus();
-  });
-  $('cleared-no').addEventListener('click', () => {
-    confirmBox(false);
-    $('cleared').focus();
-  });
-  $('cleared-yes').addEventListener('click', () => {
-    confirmBox(false);
-    saveSettings({ level: 0, lastLevel: cur ? cur.level : DEFAULT_ON, clearedAt: Date.now() });
-  });
   $('close-thanks').addEventListener('click', () => saveSettings({ clearGuideSeen: true }));
   // 「みんなの登録」の数の説明。Esc で閉じ、カーソルが離れるか選び直すとまた出せる
   for (const tile of document.querySelectorAll('.stats .stat')) {
