@@ -1,7 +1,7 @@
 // 新しいポップアップ（仕様 2.23）の操作を確かめる（サーバーなしで動く。API はすべて 503）。
 //   - 大きな傘がスイッチ。オフは 5 秒数えてから（その間にもう一度押す・取り消す・Esc で取り消し）。オフから押すとすぐ前の強さ
 //   - 3 つの強さ（ゆるめ=1・ふつう=3・がっちり=5）と矢印キー。2・4 は「細かく」を開いて見せる
-//   - その場で語を登録 → 8 秒の間に「関連語にする」「取り消す」（取り置き中なので何も送らない）
+//   - その場で語を登録 → 8 秒の間に「取り消す」（取り置き中なので何も送らない）。種類は「ネタバレの語」だけで、切り替えはない
 //   - オフのときは登録の欄が最初から開いている
 const assert = require('node:assert/strict');
 const { launch } = require('./harness.js');
@@ -108,7 +108,7 @@ const { launch } = require('./harness.js');
     assert.ok(await pop.evaluate(() => document.getElementById('fine').open), '2 のときは「細かく」を開いて見せる');
     assert.match(await pop.textContent('#status-sub'), /レベル 2/);
 
-    // その場で登録 → 関連語にする → 取り消す
+    // その場で登録 → 取り消す（種類の切り替えはない。2026-12-20）
     await pop.click('#add-box summary');
     await pop.fill('#add-word', 'ab');
     await pop.click('#add-go');
@@ -116,24 +116,21 @@ const { launch } = require('./harness.js');
     assert.match(await pop.textContent('#toast-text'), /3 文字以上/);
     await pop.fill('#add-word', 'テストノゴ');
     await pop.press('#add-word', 'Enter');
-    await pop.waitForFunction(() => /確定語に登録しました/.test(document.getElementById('toast-text').textContent));
+    await pop.waitForFunction(() => /ネタバレの語に登録しました/.test(document.getElementById('toast-text').textContent));
     assert.deepEqual(await myWords(), ['spoiler:テストノゴ']);
     assert.equal(await pop.inputValue('#add-word'), '', '登録したら欄を空にする');
-    await pop.click('#toast-actions button:has-text("関連語にする")');
-    await pop.waitForFunction(() => /関連語に登録しました/.test(document.getElementById('toast-text').textContent));
-    assert.deepEqual(await myWords(), ['related:テストノゴ']);
+    assert.deepEqual(await pop.$$eval('#toast-actions button', (bs) => bs.map((b) => b.textContent)), ['取り消す'], '種類を切り替えるボタンは出さない');
     await pop.click('#toast-actions button:has-text("取り消す")');
     await pop.waitForFunction(() => /取り消しました/.test(document.getElementById('toast-text').textContent));
     assert.deepEqual(await myWords(), []);
     await pop.waitForTimeout(500);
     assert.equal(sent.filter((u) => u.includes('/v1/report')).length, 0, '8 秒以内に取り消した語は送らない');
 
-    // 「みんなの登録」の 4 つの数は、カーソルを乗せても、キーボードで選んでも説明が出る。Esc で閉じる
+    // 「みんなの登録」の 3 つの数（FF14の話題の語の数は出さない）は、カーソルを乗せても、キーボードで選んでも説明が出る。Esc で閉じる
     await pop.click('#stats-box summary');
     const tipShown = (id) => pop.$eval(`#${id}`, (e) => getComputedStyle(e).display !== 'none');
     for (const [label, id, re] of [
-      ['確定語', 'tip-spoiler', /ネタバレそのもの/],
-      ['関連語', 'tip-related', /強さ 2 から/],
+      ['ネタバレの語', 'tip-spoiler', /ネタバレそのもの/],
       ['FF14 勢', 'tip-authors', /強さ 5 では/],
       ['自分の登録', 'tip-mine', /あなたがこの端末で/],
     ]) {
@@ -153,14 +150,15 @@ const { launch } = require('./harness.js');
     await pop.keyboard.press('Tab');
     assert.equal(await pop.evaluate(() => document.activeElement.getAttribute('aria-describedby')), 'tip-spoiler');
     assert.equal(await tipShown('tip-spoiler'), true, 'キーボードで選んでも説明が出る');
+    assert.equal(await pop.$$eval('.stat', (s) => s.length), 3, 'FF14の話題の語の数は出さない');
     await pop.keyboard.press('Tab');
     assert.equal(await tipShown('tip-spoiler'), false);
-    assert.equal(await tipShown('tip-related'), true);
+    assert.equal(await tipShown('tip-authors'), true);
     await pop.keyboard.press('Escape');
-    assert.equal(await tipShown('tip-related'), false, 'Esc で閉じる');
+    assert.equal(await tipShown('tip-authors'), false, 'Esc で閉じる');
     await pop.keyboard.press('Shift+Tab');
     await pop.keyboard.press('Tab');
-    assert.equal(await tipShown('tip-related'), true, '選び直すとまた出る');
+    assert.equal(await tipShown('tip-authors'), true, '選び直すとまた出る');
 
     // 「今すぐ更新」は押したら結果を出す（つながらない・受け取った・変わりなし）
     await pop.click('#sync');
@@ -180,7 +178,7 @@ const { launch } = require('./harness.js');
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
     assert.ok(await pop.evaluate(() => document.getElementById('add-box').open));
     assert.equal(await pop.textContent('#status'), 'オフ');
-    console.log('OK: ポップアップ（傘でオン・オフ・オフは 5 秒数えてから・取り消し・3 つの強さ・その場で登録と取り消し・4 つの数の説明・今すぐ更新の結果）');
+    console.log('OK: ポップアップ（傘でオン・オフ・オフは 5 秒数えてから・取り消し・3 つの強さ・その場で登録と取り消し・3 つの数の説明・今すぐ更新の結果）');
   } finally {
     await h.ctx.close();
   }

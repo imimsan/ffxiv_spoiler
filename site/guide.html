@@ -72,7 +72,7 @@
         <h2><span class="gnum">2</span>強さを選ぶ</h2>
         <div class="gsplit">
           <figure class="narrow">
-            <img src="guide/popup.jpg" width="360" height="532" alt="傘のアイコンを押すと出る画面。守っているかを表す大きな傘と、ゆるめ・ふつう・がっちりの 3 つの強さ" loading="lazy" />
+            <img src="guide/popup.jpg" width="360" height="547" alt="傘のアイコンを押すと出る画面。守っているかを表す大きな傘と、ゆるめ・ふつう・がっちりの 3 つの強さ" loading="lazy" />
             <figcaption>傘のアイコンを押すと出る画面</figcaption>
           </figure>
           <div>
@@ -82,14 +82,14 @@
               <thead><tr><th scope="col">強さ</th><th scope="col">隠すもの</th></tr></thead>
               <tbody>
                 <tr><th scope="row">オフ</th><td>何もしません（クリアした人向け）</td></tr>
-                <tr><th scope="row">1（ゆるめ）</th><td>ネタバレ確定語を含む投稿と、トレンド欄</td></tr>
-                <tr><th scope="row">2</th><td>＋ FF14 関連語を含む投稿</td></tr>
-                <tr><th scope="row">3（ふつう）</th><td>＋ FF14 勢の画像・動画</td></tr>
-                <tr><th scope="row">4</th><td>＋ FF14 勢の投稿をまるごと</td></tr>
+                <tr><th scope="row">1（ゆるめ）</th><td>ネタバレとして登録された語を含む投稿と、トレンド欄</td></tr>
+                <tr><th scope="row">2</th><td>＋ FF14の話題の語を含む投稿</td></tr>
+                <tr><th scope="row">3（ふつう）</th><td>＋ FF14をプレイしている人の画像・動画</td></tr>
+                <tr><th scope="row">4</th><td>＋ FF14をプレイしている人の投稿をまるごと</td></tr>
                 <tr><th scope="row">5（がっちり）</th><td>＋ だれの投稿でも画像・動画</td></tr>
               </tbody>
             </table>
-            <p class="small sub">「確定語」「関連語」は <a href="#words">4 章</a>、「FF14 勢」は <a href="#people">5 章</a>で説明します。「#ネタバレ注意」などのタグが付いた投稿は、強さ 1 から隠します。</p>
+            <p class="small sub">「ネタバレの語」「FF14の話題の語」は <a href="#words">4 章</a>、「FF14をプレイしている人（FF14 勢）」は <a href="#people">5 章</a>で説明します。「#ネタバレ注意」などのタグが付いた投稿は、強さ 1 から隠します。</p>
           </div>
         </div>
       </section>
@@ -103,7 +103,7 @@
           </figure>
           <div>
             <h3>投稿がたたまれたとき</h3>
-            <p>だれの投稿かわかるように、アイコンと名前の行はそのまま出ます。その下に「ネタバレの可能性があります」と出て、本文・画像・引用は見えません。<b>理由</b>（確定語、FF14 関連語、FF14 勢など）だけが出ます。語そのものは出ません。</p>
+            <p>だれの投稿かわかるように、アイコンと名前の行はそのまま出ます。その下に「ネタバレの可能性があります」と出て、本文・画像・引用は見えません。<b>理由</b>（「ネタバレとして登録された語が入っています」「FF14をプレイしている人の投稿です」など）だけが出ます。語そのものは出ません。</p>
             <dl class="gdl">
               <dt>表示する</dt><dd>その投稿を開きます。</dd>
               <dt>5 秒だけ見る</dt><dd>5 秒たつと、またたたみます。</dd>
@@ -120,30 +120,30 @@
       <section id="words" class="card gsec">
         <h2><span class="gnum">4</span>語を登録する（クリアした人向け）</h2>
         <p>あなたが登録した語は、後から追う人の傘になります。<b>別々の <span data-threshold>2</span> 人</b>が同じ語を登録すると、利用者全員に配られます。登録した語が画面に表示されることはありません。</p>
-        <h3>語は 2 種類</h3>
+        <h3>登録するのは「ネタバレの語」</h3>
         <div class="kinds">
-          <div class="kind-card"><b>ネタバレ確定語</b><span>知ってしまうと物語の驚きがなくなる語。キャラの正体、結末、ボスの名前など。</span><small>強さ 1 から隠す</small></div>
-          <div class="kind-card"><b>FF14 関連語</b><span>それだけでは物語はわからないが、FF14 の話題だとわかる語。新しい地名、コンテンツ名など。</span><small>強さ 2 から隠す</small></div>
+          <div class="kind-card"><b>ネタバレの語</b><span>知ってしまうと物語の驚きがなくなる語。キャラの正体、結末、ボスの名前など。</span><small>強さ 1 から隠す</small></div>
+          <div class="kind-card"><b>FF14の話題の語</b><span>それだけでは物語はわからないが、FF14 の話題だとわかる語。新しい地名、コンテンツ名など。こちらは運営が用意していて、登録はいりません。</span><small>強さ 2 から隠す</small></div>
         </div>
         <h3>登録のしかたは 5 つ</h3>
         <div class="ways">
           <div class="way">
             <p class="way-h"><span class="gnum s">A</span>X で文字を選ぶ（いちばん手早い）</p>
             <img src="guide/select.jpg" width="451" height="200" alt="X の投稿で語を選ぶと、すぐ上に「ネタバレに追加」ボタンが出る" loading="lazy" />
-            <p class="small">投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すと確定語として登録します。8 秒のあいだは画面下のお知らせから「関連語にする」「取り消す」を選べます。強さがオフでも出ます。</p>
+            <p class="small">投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すとネタバレの語として登録します。8 秒のあいだは画面下のお知らせから「取り消す」を選べます。強さがオフでも出ます。</p>
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">B</span>右クリック</p>
-            <p class="small">X で文字を選んで右クリック →「ネタバレに追加」。確定語として登録します。</p>
+            <p class="small">X で文字を選んで右クリック →「ネタバレに追加」。ネタバレの語として登録します。</p>
             <p class="way-h"><span class="gnum s">C</span>傘のアイコンの画面</p>
-            <p class="small">傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「関連語にする」「取り消す」を選べます。オフにしているときは、はじめから開いています。</p>
+            <p class="small">傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「取り消す」を選べます。オフにしているときは、はじめから開いています。</p>
             <p class="way-h"><span class="gnum s">D</span>拡張機能の設定ページ</p>
             <img src="guide/options-words.jpg" width="681" height="405" alt="設定ページの「自分が登録したネタバレ語」と「語を追加する」の欄" loading="lazy" />
-            <p class="small">傘のアイコン → 右上の歯車 → 左のメニューの「自分の語」→「語を追加する」。1 語ずつ、種類を選んで登録できます。登録した語の見直しと取り消しもここでできます。</p>
+            <p class="small">傘のアイコン → 右上の歯車 → 左のメニューの「自分の語」→「語を追加する」。1 語ずつ登録できます。登録した語の見直しと取り消しもここでできます。</p>
           </div>
           <div class="way wide">
             <p class="way-h"><span class="gnum s">E</span>登録ページ（まとめて登録）</p>
-            <img src="guide/register.jpg" width="650" height="618" alt="登録ページ。種類を選び、1 行に 1 語ずつ書いて登録する" loading="lazy" />
+            <img src="guide/register.jpg" width="650" height="466" alt="登録ページ。1 行に 1 語ずつ書いて登録する" loading="lazy" />
             <p class="small">傘のアイコン → いちばん下の「登録ページ」で開きます。1 行に 1 語ずつ、何語でもまとめて登録できます。短すぎる語や重複は、送る前に教えてくれます。パソコンの Chrome・Edge で、拡張機能を入れていると使えます。</p>
             <p><a class="btn pri" href="register.html">登録ページを開く</a></p>
           </div>
@@ -172,7 +172,7 @@
       <section id="compose" class="card gsec">
         <h2><span class="gnum">6</span>投稿するとき</h2>
         <figure>
-          <img src="guide/compose.jpg" width="451" height="190" alt="書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出る" loading="lazy" />
+          <img src="guide/compose.jpg" width="451" height="211" alt="書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出る" loading="lazy" />
         </figure>
         <p>書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出ます（語そのものは出しません）。「#ネタバレ注意 を付ける」でタグを足せます。送るのを止めたり、勝手に書き換えたりはしません。</p>
       </section>

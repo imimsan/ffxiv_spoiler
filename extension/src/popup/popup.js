@@ -145,10 +145,9 @@
     const counts = (st.shared && st.shared.counts) || st.initial;
     const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
     $('c-spoiler').textContent = fmt(counts.spoiler);
-    $('c-related').textContent = fmt(counts.related);
     $('c-authors').textContent = fmt(counts.authors);
     $('c-mine').textContent = fmt(st.mine.spoiler + st.mine.related + st.mine.ff14);
-    $('stats-sum').textContent = `確定語 ${fmt(counts.spoiler)}`;
+    $('stats-sum').textContent = `ネタバレの語 ${fmt(counts.spoiler)}`;
     $('sync-info').textContent = ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : '');
     // 発売からの日数と、節目の見直しの案内（仕様 2.21。自動ではゆるめない）
     const d = st.days || {};
@@ -188,7 +187,7 @@
         const d = document.createElement('span');
         d.className = 'diag';
         d.id = 'tab-diag';
-        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・確定語 ${r.words}・強さ ${r.level}${r.hooks ? `・目印 ${r.hooks}` : ''}${r.reg ? `・${r.reg}` : ''}${r.outside ? `・枠外 ${r.outside}` : ''}`;
+        d.textContent = `見つけた投稿 ${r.articles}・判定 ${r.done}・本文 ${r.withText}・article ${r.anyArticle}・ネタバレの語 ${r.words}・強さ ${r.level}${r.hooks ? `・目印 ${r.hooks}` : ''}${r.reg ? `・${r.reg}` : ''}${r.outside ? `・枠外 ${r.outside}` : ''}`;
         box.append(d);
       }
     } else {
@@ -224,19 +223,14 @@
     $('toast').classList.remove('hidden');
     toastTimer = setTimeout(() => $('toast').classList.add('hidden'), ms);
   }
-  const KIND_LABEL = { spoiler: '確定語', related: '関連語' };
+  // 利用者が登録するのは「ネタバレの語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
+  const KIND_LABEL = { spoiler: 'ネタバレの語', related: 'FF14の話題の語' };
   function toastHeld(word, kind, ms) {
-    const other = kind === 'spoiler' ? 'related' : 'spoiler';
     // オフのときは、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
-    const note = cur && cur.level <= 0 ? '（いまはオフなので、自分の画面では隠しません）' : cur && kind === 'related' && cur.level < 2 ? '（関連語は強さ 2 から隠します）' : '';
+    const note = cur && cur.level <= 0 ? '（いまはオフなので、自分の画面では隠しません）' : cur && kind === 'related' && cur.level < 2 ? '（FF14の話題の語は強さ 2 から隠します）' : '';
     toast(`「${word}」を${KIND_LABEL[kind]}に登録しました${note}`, {
       ms: ms || 8000,
       actions: [
-        [`${KIND_LABEL[other]}にする`, async () => {
-          await send({ type: 'changeHeld', value: word, kind: other });
-          toastHeld(word, other, ms);
-          refresh();
-        }],
         ['取り消す', async () => {
           await send({ type: 'changeHeld', value: word, kind: null });
           toast(`「${word}」の登録を取り消しました`);

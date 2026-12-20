@@ -122,13 +122,7 @@
       <section class="card reg-card" aria-labelledby="f-title">
         <h2 id="f-title">語を書く</h2>
 
-        <fieldset class="kind">
-          <legend>どちらとして登録しますか</legend>
-          <div class="radio">
-            <label><input type="radio" name="kind" value="spoiler" checked /><span><b>ネタバレ確定語</b><span>キャラの正体、結末、ボスの名前など。含む投稿をレベル 1 から隠します。</span></span></label>
-            <label><input type="radio" name="kind" value="related" /><span><b>FF14 関連語</b><span>新しい地名やコンテンツ名など、FF14 の話題だとわかる語。レベル 2 から隠します。</span></span></label>
-          </div>
-        </fieldset>
+        <!-- 登録するのは「ネタバレの語」だけ（2026-12-20 決定。関連語は運営のリスト） -->
 
         <label class="field" for="words">登録する語 <span class="sub">1 行に 1 語・3 文字以上</span></label>
         <textarea id="words" rows="5" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前&#10;例）その略称・愛称（別の行に）" aria-describedby="words-help"></textarea>

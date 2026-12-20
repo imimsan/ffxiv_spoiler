@@ -1414,7 +1414,8 @@
     return `（みんなからの報告: ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`;
   }
 
-  const KIND_LABEL = { spoiler: '確定語', related: '関連語' };
+  // 利用者が登録するのは「ネタバレの語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
+  const KIND_LABEL = { spoiler: 'ネタバレの語', related: 'FF14の話題の語' };
 
   function toastAdded(r) {
     if (!r) return toast('登録できませんでした（拡張機能を再読み込みしてください）');
@@ -1428,23 +1429,18 @@
     toast('ネタバレ語に追加しました' + countText(r) + notHiddenNote('spoiler'));
   }
 
-  // 追加の直後 8 秒は、手元で取り消し・関連語への変更ができる（送信は 8 秒後。仕様 2.16）
+  // 追加の直後 8 秒は、手元で取り消しができる（送信は 8 秒後。仕様 2.16）
   // 登録しても、いまの強さではこの画面で隠れないときは、そう書き添える（「登録したのに隠れない」と迷わないように）
   function notHiddenNote(kind) {
     if (stopped) return '（いまは停止中なので隠しません）';
     if (!ctx || ctx.level <= 0) return '（いまはオフなので、この画面では隠しません）';
-    if (kind === 'related' && ctx.level < 2) return '（関連語は強さ 2 から隠します）';
+    if (kind === 'related' && ctx.level < 2) return '（FF14の話題の語は強さ 2 から隠します）';
     return '';
   }
   function toastHeld(word, kind, ms) {
-    const other = kind === 'spoiler' ? 'related' : 'spoiler';
     toast(`「${word}」を${KIND_LABEL[kind]}に追加しました${notHiddenNote(kind)}`, {
       ms: ms || 8000,
       actions: [
-        [`${KIND_LABEL[other]}にする`, async () => {
-          await send({ type: 'changeHeld', value: word, kind: other });
-          toastHeld(word, other, ms);
-        }],
         ['取り消す', async () => {
           await send({ type: 'changeHeld', value: word, kind: null });
           toast(`「${word}」の追加を取り消しました`);
@@ -1563,8 +1559,8 @@
     const text = SF.normalize(box.innerText || '');
     let hit = null;
     if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
-      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = '確定語';
-      else if (SF.findWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14 関連語';
+      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレとして登録された語';
+      else if (SF.findWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14の話題の語';
     }
     if (!hit || box.dataset.sfComposeOk === text) {
       if (old) old.remove();

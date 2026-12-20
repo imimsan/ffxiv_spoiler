@@ -136,7 +136,7 @@
       ul.appendChild(
         li(
           maskedWord(w.label || w.value),
-          span(w.kind === 'related' ? '関連語' : '確定語', 'badge' + (w.kind === 'related' ? ' no' : '')),
+          span(w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレの語', 'badge' + (w.kind === 'related' ? ' no' : '')),
           span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
           btn('取り消す', async () => {
             await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
@@ -169,7 +169,7 @@
     e.preventDefault();
     const value = $('word-input').value.trim();
     if (!value) return;
-    const r = await send({ type: 'addWord', value, kind: $('word-kind').value });
+    const r = await send({ type: 'addWord', value, kind: 'spoiler' });
     if (!r || !r.ok) {
       const text = { too_short: '3 文字以上にしてください', too_long: '長すぎます' }[r && r.error] || '登録できませんでした';
       return msg('word-msg', text, false);
@@ -258,7 +258,8 @@
   );
 
   // ---- クリアしたら読む。クリアするまでは件数だけ出し、投稿は開けないようにする ----
-  const REASON = { spoiler: '確定語', related: 'FF14 関連語', author: 'FF14 勢', quote: '引用元', care: 'ネタバレ注意のタグ' };
+  // 理由は、隠した投稿のカバーと同じ言い方にそろえる（短く。2026-12-20）
+  const REASON = { spoiler: 'ネタバレとして登録された語', related: 'FF14の話題の語', author: 'FF14をプレイしている人の投稿', quote: '引用元', care: 'ネタバレ注意のタグ' };
   async function drawLater() {
     const s = await SF.getSettings();
     const { items } = await send({ type: 'listReadLater' });

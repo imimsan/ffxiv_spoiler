@@ -112,7 +112,7 @@
   function preview() {
     const ul = $('preview');
     ul.textContent = '';
-    const kind = document.querySelector('input[name="kind"]:checked').value;
+    const kind = 'spoiler';
     const have = new Set(mine.filter((w) => w.kind === kind).map((w) => key(w.label || w.value)));
     const seen = new Set();
     valid = [];
@@ -136,7 +136,6 @@
     $('submit').textContent = valid.length ? `${valid.length} 語を登録する` : '登録する';
   }
   $('words').addEventListener('input', preview);
-  document.querySelectorAll('input[name="kind"]').forEach((r) => r.addEventListener('change', preview));
   $('words').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -149,7 +148,7 @@
     const words = valid.slice();
     if (!words.length || sending) return;
     sending = true;
-    const kind = document.querySelector('input[name="kind"]:checked').value;
+    const kind = 'spoiler';
     $('submit').disabled = true;
     $('submit').textContent = '送っています…';
     const res = await EXT.call({ type: 'addWords', words, kind });
@@ -206,7 +205,7 @@
         loadMine();
       });
       const state = el('span', 'state' + (w.published ? '' : ' wait'), w.published ? '全員に配布中' : '確認待ち');
-      const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? '関連語' : '確定語');
+      const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレの語');
       li.append(el('b', null, w.label || w.value), tag, state, btn);
       ul.appendChild(li);
     }

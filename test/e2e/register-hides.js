@@ -56,7 +56,7 @@ const actions = (p) => p.$$eval('article', (as) => as.map((a) => a.dataset.sfAct
       await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 3);
       const after = await actions(p);
       assert.deepEqual(after, level > 0 ? ['hide', 'show', 'hide'] : ['show', 'show', 'show'], `強さ ${level}: 再読み込みのあとも同じ`);
-      console.log(`強さ ${level}: 登録直後 → ${after.join(', ')}（通知: ${note.replace(/関連語にする.*$/, '')}）`);
+      console.log(`強さ ${level}: 登録直後 → ${after.join(', ')}（通知: ${note.replace(/取り消す.*$/, '')}）`);
       await p.close();
     }
     console.log('OK: 語を登録すると、開いたままの画面ですぐ隠れる（オフのときは隠さないと知らせる）');
