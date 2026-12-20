@@ -276,6 +276,21 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   flex: 0 0 calc(100% - 87px);
   align-self: flex-start;
 }
+/* 操作の行（名前の行）のすぐ下、同じ列の中に置いたとき（content.js の attachBar）。列の幅に合わせる */
+.sf-mediabar.sf-in-col,
+.sf-revealbar.sf-in-col,
+.sf-ph.sf-in-col {
+  margin: 8px 0 4px;
+  flex: none;
+  width: auto;
+  align-self: stretch;
+}
+/* 投稿の中に置くと重なったときに、投稿のすぐ下（外）へ置き直したもの */
+.sf-mediabar.sf-bar-out,
+.sf-revealbar.sf-bar-out {
+  margin: 0 16px 12px 72px;
+  flex: none;
+}
 .sf-mediabar svg,
 .sf-revealbar svg {
   width: 16px;
@@ -591,6 +606,21 @@ html[data-sf-palette="dark"] { --sf-icon: #1d9bf0; }
 html:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #536471; }
 html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #8b98a5; }
 .sf-ph-icon,
+/* 操作の行（名前の行）のすぐ下、同じ列の中に置いたとき（content.js の attachBar）。列の幅に合わせる */
+.sf-mediabar.sf-in-col,
+.sf-revealbar.sf-in-col,
+.sf-ph.sf-in-col {
+  margin: 8px 0 4px;
+  flex: none;
+  width: auto;
+  align-self: stretch;
+}
+/* 投稿の中に置くと重なったときに、投稿のすぐ下（外）へ置き直したもの */
+.sf-mediabar.sf-bar-out,
+.sf-revealbar.sf-bar-out {
+  margin: 0 16px 12px 72px;
+  flex: none;
+}
 .sf-mediabar svg,
 .sf-revealbar svg {
   color: var(--sf-icon);

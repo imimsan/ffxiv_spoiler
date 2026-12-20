@@ -44,9 +44,13 @@ async function check(p, label) {
     // 拡張機能の帯・案内が、その投稿の枠の中に収まっている
     for (const a of document.querySelectorAll('article')) {
       const ar = a.getBoundingClientRect();
-      for (const n of a.querySelectorAll(':scope > .sf-mediabar, :scope > .sf-ph, :scope > .sf-revealbar')) {
+      const groups = [...a.querySelectorAll('[role="group"]')].map((g) => g.getBoundingClientRect()).filter((g) => g.height);
+      for (const n of a.querySelectorAll('.sf-mediabar, .sf-ph, .sf-revealbar')) {
+        if (n.closest('article') !== a) continue;
         const nr = n.getBoundingClientRect();
         if (nr.top < ar.top - 1 || nr.bottom > ar.bottom + 1) out.bad.push('帯が投稿の枠からはみ出している');
+        // 帯が投稿のボタンの行（返信・いいねなど）に重なっていない（2026-12-20 報告）
+        if (groups.some((g) => nr.top < g.bottom - 1 && nr.bottom > g.top + 1)) out.bad.push('帯がボタンの行に重なっている');
       }
     }
     return out;

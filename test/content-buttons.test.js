@@ -17,7 +17,7 @@ const press = (root, label) => {
 test('見る前は「表示する」「5 秒だけ見る」だけ', async () => {
   const h = await open({ n: 6 });
   await sleep(600);
-  const ph = hiddenPost(h.w.document).querySelector(':scope > .sf-ph');
+  const ph = hiddenPost(h.w.document).querySelector('.sf-ph');
   assert.deepEqual(labels(ph), ['表示する', '5 秒だけ見る']);
 });
 
@@ -27,7 +27,7 @@ test('「表示する」のあと、帯に「隠す必要なかった」「間�
   const art = hiddenPost(h.w.document);
   press(art, '表示する');
   await sleep(50);
-  const bar = art.querySelector(':scope > .sf-revealbar');
+  const bar = art.querySelector('.sf-revealbar');
   assert.ok(bar);
   const l = labels(bar);
   assert.ok(l.includes('隠す必要なかった'), l.join(','));
@@ -40,10 +40,10 @@ test('「5 秒だけ見る」のあいだと、隠し直したあとも、報告
   const art = hiddenPost(h.w.document);
   press(art, '5 秒だけ見る');
   await sleep(50);
-  const l = labels(art.querySelector(':scope > .sf-revealbar'));
+  const l = labels(art.querySelector('.sf-revealbar'));
   assert.ok(l.includes('隠す必要なかった') && l.includes('間違った語'), l.join(','));
   await sleep(5300); // 5 秒たって隠し直す
-  const ph = art.querySelector(':scope > .sf-ph');
+  const ph = art.querySelector('.sf-ph');
   assert.ok(ph, '隠し直した');
   assert.deepEqual(labels(ph), ['表示する', '5 秒だけ見る', '隠す必要なかった', '間違った語']);
 });

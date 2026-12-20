@@ -41,7 +41,7 @@ test('X 上: 「5 秒だけ見る」の数字が変わっても、投稿を判�
   assert.ok(peekBtn);
   peekBtn.click();
   await sleep(300);
-  const bar = art.querySelector(':scope > .sf-revealbar');
+  const bar = art.querySelector('.sf-revealbar');
   assert.ok(bar, '帯が出る');
   assert.equal(art.dataset.sfBar, '1', '帯がある印を付ける（CSS で折り返す）');
   const before = h.calls.extract;
