@@ -38,7 +38,7 @@
 
     <section class="card" id="sec-authors">
       <h2>FF14 勢の手動登録 <span class="count" id="author-count"></span></h2>
-      <p class="sub">自分で登録した人です。自動判定やみんなの登録より優先します。</p>
+      <p class="sub">ここに登録した人の投稿は、どの強さでも隠します（オフのときを除く）。「FF14 勢ではない」にした人は、自動判定やみんなの登録より優先して隠しません。</p>
       <ul id="authors" class="list"></ul>
       <form id="author-form" class="form">
         <input type="text" id="author-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="アカウント ID" />
@@ -99,8 +99,8 @@
     <section class="card" id="sec-data">
       <h2>この端末のデータ</h2>
       <ul class="list">
-        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn mini">すべて元に戻す</button></li>
-        <li><span class="grow">「間違った語」にして使わないようにした語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn mini">すべて元に戻す</button></li>
+        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn mini">隠した投稿を元に戻す</button></li>
+        <li><span class="grow">「間違った語」にして使わないようにした語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn mini">使わない語を元に戻す</button></li>
       </ul>
       <details class="metrics">
         <summary>計測（この端末のみ）</summary>

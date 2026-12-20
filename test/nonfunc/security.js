@@ -17,7 +17,7 @@ const EVIL = '<img src=x onerror="window.__xss=1">';
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : files.push(path.join(d, e.name))));
   walk(path.join(ROOT, 'extension'));
   // 決まった文字だけを入れている innerHTML（変数を入れていない）
-  const ALLOWED_INNER = ["scale.innerHTML = '<span>ゆるめ</span><span>がっちり</span>';"];
+  const ALLOWED_INNER = []; // 拡張機能の中では innerHTML を使わない
   for (const f of files) {
     const rel = path.relative(ROOT, f);
     const src = fs.readFileSync(f, 'utf8');

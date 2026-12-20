@@ -12,7 +12,7 @@ body {
 }
 .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
 .icon-btn:hover { background: var(--hover); color: var(--fg); }
-.icon-btn:focus-visible, .power:focus-visible, .preset:focus-visible, summary:focus-visible, .add input:focus-visible {
+.icon-btn:focus-visible, .preset:focus-visible, summary:focus-visible, .add input:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 
@@ -23,20 +23,16 @@ body {
   box-shadow: 0 6px 18px -12px rgba(15, 30, 60, 0.35);
 }
 .power {
-  flex: none; width: 84px; height: 84px; border-radius: 50%; cursor: pointer;
+  flex: none; width: 84px; height: 84px; border-radius: 50%; 
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: none; background: var(--pri-bg); color: var(--pri-fg); box-shadow: var(--pri-shadow), 0 0 0 6px var(--accent-soft);
-  transition: transform 0.12s ease, background-color 0.2s ease;
 }
-.power:active { transform: scale(0.96); }
 .power svg { width: 38px; height: 38px; fill: currentColor; }
 .power .u-closed { display: none; }
-.power[aria-pressed="false"] { background: var(--hover); color: var(--sub); box-shadow: inset 0 0 0 1.5px var(--line); }
-.power[aria-pressed="false"] .u-open { display: none; }
-.power[aria-pressed="false"] .u-closed { display: block; }
+.power.off { background: var(--hover); color: var(--sub); box-shadow: inset 0 0 0 1.5px var(--line); }
+.power.off .u-open { display: none; }
+.power.off .u-closed { display: block; }
 .power-label { font: 700 11px/1 var(--font); }
-.power:disabled { cursor: default; opacity: 0.6; }
-@media (prefers-reduced-motion: reduce) { .power { transition: none; } .power:active { transform: none; } }
 .hero-text { min-width: 0; }
 .status { margin: 0; font-size: 18px; font-weight: 800; }
 .status-sub { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
@@ -91,4 +87,6 @@ p.notice { margin-bottom: 10px; }
 .stats span { color: var(--sub); font-size: 11px; }
 .note .link { font-size: 12px; padding: 0 2px; }
 .foot { display: flex; align-items: center; gap: 16px; padding-top: 6px; font-size: 13px; }
-.foot .palette { margin-left: auto; }
+.foot .foot-label { margin-left: auto; margin-right: -8px; color: var(--sub); font-size: 12px; font-weight: 700; }
+#cleared-confirm { margin-top: 8px; }
+#resume { margin-top: 8px; }

@@ -1,5 +1,5 @@
 // ポップアップ（仕様 2.5 / 2.6 / 2.16 / 2.23）
-// 傘のスイッチでオン・オフ、強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
+// 大きな傘は守っているかの表示だけ。オフは「ストーリーをクリアした」を確かめてから。強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
 (function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -39,20 +39,12 @@
     // 2 と 4 は 3 つの中にないので「細かく」を開いて見せる
     if (s.level === 2 || s.level === 4) $('fine').open = true;
 
-    // 傘のスイッチ
-    const power = $('power');
-    power.setAttribute('aria-pressed', String(on));
-    power.disabled = !!s.stop;
-    // 名前は見えている文字（オン・オフ）。押した状態は aria-pressed で伝える
-    power.title = on ? '押すとオフ' : '押すと守り始めます';
+    // 大きな傘は「いま守っているか」を見せるだけ。押しても守りは外れない（仕様 2.23）
+    $('power').classList.toggle('off', !on);
     $('power-label').textContent = s.stop ? '停止中' : on ? 'オン' : 'オフ';
     $('status').textContent = s.stop ? '停止中' : on ? '守っています' : 'オフ';
-    $('status-sub').textContent = s.stop
-      ? '今は何も隠しません'
-      : on
-        ? `強さ: ${levelName(s.level)}`
-        : '傘を押すと、また守り始めます';
-
+    $('status-sub').textContent = s.stop ? '今は何も隠しません' : on ? `強さ: ${levelName(s.level)}` : 'ネタバレを何も隠していません';
+    $('resume').classList.toggle('hidden', on || !!s.stop);
     // 緊急停止中・終了後はその旨を出す（仕様 2.15）
     $('stop').classList.toggle('hidden', !s.stop);
     if (s.stop) $('stop').textContent = SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '');
@@ -70,7 +62,7 @@
   }
 
   function ago(t) {
-    if (!t) return 'まだ取得していません';
+    if (!t) return 'まだ受け取っていません（つながったら自動で受け取ります）';
     const min = Math.floor((Date.now() - t) / 60000);
     if (min < 1) return '最終更新 たった今';
     if (min < 60) return `最終更新 ${min} 分前`;
@@ -86,7 +78,7 @@
     $('c-related').textContent = fmt(counts.related);
     $('c-authors').textContent = fmt(counts.authors);
     $('c-mine').textContent = fmt(st.mine.spoiler + st.mine.related + st.mine.ff14);
-    $('stats-sum').textContent = `確定語 ${fmt(counts.spoiler)}・${ago(st.shared && st.shared.fetchedAt).replace('最終更新 ', '')}`;
+    $('stats-sum').textContent = `確定語 ${fmt(counts.spoiler)}`;
     $('sync-info').textContent = ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : '');
     // 発売からの日数と、節目の見直しの案内（仕様 2.21。自動ではゆるめない）
     const d = st.days || {};
@@ -202,12 +194,24 @@
     }
   });
 
-  $('power').addEventListener('click', () => {
-    if (!cur || cur.stop) return;
-    if (cur.level > 0) saveSettings({ level: 0, lastLevel: cur.level });
-    else chooseLevel(cur.lastLevel > 0 ? cur.lastLevel : DEFAULT_ON);
+  $('resume').addEventListener('click', () => chooseLevel(cur && cur.lastLevel > 0 ? cur.lastLevel : DEFAULT_ON));
+  // 「ストーリーをクリアした」は一度確かめてからオフにする
+  const confirmBox = (open) => {
+    $('cleared-confirm').classList.toggle('hidden', !open);
+    $('cleared').setAttribute('aria-expanded', String(open));
+  };
+  $('cleared').addEventListener('click', () => {
+    confirmBox($('cleared-confirm').classList.contains('hidden'));
+    if (!$('cleared-confirm').classList.contains('hidden')) $('cleared-no').focus();
   });
-  $('cleared').addEventListener('click', () => saveSettings({ level: 0, lastLevel: cur ? cur.level : DEFAULT_ON, clearedAt: Date.now() }));
+  $('cleared-no').addEventListener('click', () => {
+    confirmBox(false);
+    $('cleared').focus();
+  });
+  $('cleared-yes').addEventListener('click', () => {
+    confirmBox(false);
+    saveSettings({ level: 0, lastLevel: cur ? cur.level : DEFAULT_ON, clearedAt: Date.now() });
+  });
   $('close-thanks').addEventListener('click', () => saveSettings({ clearGuideSeen: true }));
   $('sync').addEventListener('click', async () => {
     $('sync').disabled = true;

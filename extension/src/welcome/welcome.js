@@ -23,6 +23,11 @@
   async function choose(v) {
     drawLevel((await SF.saveSettings({ level: v })).level);
   }
+  // 説明は shared/config.js の LEVELS 1 か所から（仕様 2.23）
+  document.querySelectorAll('.choice').forEach((c) => {
+    const lv = SF.LEVELS.find((l) => l.value === Number(c.dataset.level));
+    if (lv) c.querySelector('span').textContent = lv.long;
+  });
   document.querySelectorAll('.choice').forEach((c) => c.addEventListener('click', () => choose(Number(c.dataset.level))));
   drawLevel((await SF.getSettings()).level);
 
@@ -68,7 +73,7 @@
     const umb = btn('', drawHidden, 'demo-umb');
     umb.setAttribute('aria-label', '傘のマーク（ネタバレが見えた）');
     umb.appendChild(umbrellaIcon());
-    menu.append(umb, el('span', null, '← 実際の X では投稿の左下にあります。押して「ネタバレが見えた」を選ぶと隠せます'));
+    menu.append(umb, el('span', null, '← 実際の X では、投稿にマウスを乗せると左下に出ます。押して「ネタバレが見えた」を選ぶと隠せます'));
     post.appendChild(menu);
     if (peek) {
       const note = el('p', 'demo-note');

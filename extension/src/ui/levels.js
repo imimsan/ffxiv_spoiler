@@ -32,11 +32,10 @@
   };
 
   // 3 つの強さ（ゆるめ・ふつう・がっちり）。2 と 4 は「細かく」で選ぶ（ポップアップ・設定。仕様 2.23）
-  SF.LEVEL_PRESETS = [
-    { v: 1, name: 'ゆるめ', desc: 'ネタバレ確定語だけ' },
-    { v: 3, name: 'ふつう', desc: '＋関連語と FF14 勢の画像' },
-    { v: 5, name: 'がっちり', desc: '＋FF14 勢の投稿と全員の画像' },
-  ];
+  SF.LEVEL_PRESETS = [1, 3, 5].map((v) => {
+    const l = SF.LEVELS.find((x) => x.value === v);
+    return { v, name: l.name, desc: l.short };
+  });
   SF.renderLevelPresets = function (box, level, onChoose) {
     const P = SF.LEVEL_PRESETS;
     box.textContent = '';
@@ -91,12 +90,15 @@
       b.setAttribute('aria-checked', String(l.value === level));
       b.setAttribute('aria-label', l.label);
       b.textContent = l.value === 0 ? 'オフ' : String(l.value);
+      // 1・3・5 の下に「ゆるめ・ふつう・がっちり」を出す
+      if (l.value > 0 && l.name) {
+        const n = document.createElement('small');
+        n.textContent = l.name;
+        b.appendChild(n);
+      }
       b.addEventListener('click', () => onChange(l.value));
       row.appendChild(b);
     }
-    const scale = document.createElement('div');
-    scale.className = 'seg-scale';
-    scale.innerHTML = '<span>ゆるめ</span><span>がっちり</span>';
     const cur = SF.LEVELS.find((l) => l.value === level) || SF.LEVELS[0];
     const title = document.createElement('div');
     title.className = 'seg-title';
@@ -110,7 +112,7 @@
     const desc = document.createElement('p');
     desc.className = 'seg-desc';
     desc.textContent = cur.long;
-    box.append(row, scale, title, desc);
+    box.append(row, title, desc);
   };
 
   // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル）
