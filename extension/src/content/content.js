@@ -314,6 +314,7 @@
     delete article.dataset.sfBar;
     delete article.dataset.sfMedia;
     delete article.dataset.sfHead;
+    clearHighlight(article);
     article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
     article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
@@ -424,9 +425,88 @@
   function process(article, relaxLater) {
     try {
       processOne(article, relaxLater);
+      refreshHighlight(article);
     } catch (e) {
       failSafe(article, e);
     }
+  }
+
+  // ---------- 開いた投稿で、隠すもとになった語に色を付ける（2026-12-20） ----------
+  // 開く前のカバーには語を出さない。「5 秒だけ見る」「表示する」で開いたあとだけ、本文・引用・リンクのカードの中の
+  // その語に色を付けて、「隠す必要なかった」「間違った語」を決めやすくする。
+  // X の要素は書き換えず、CSS のハイライト（CSS.highlights）で色だけ付ける。文字は変わらないので、読み上げも変わらない。
+  // X が本文を描き直したら、付け直す（process のたびに、範囲が外れていないか確かめる）
+  const HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function' ? new Highlight() : null;
+  if (HL) CSS.highlights.set('sf-word', HL);
+  const hlRanges = new WeakMap();
+  function wordsFor(key) {
+    const v = viewed.get(key);
+    const res = (v && v.result) || revealedWhy.get(key);
+    return res && Array.isArray(res.matched) ? res.matched.filter(Boolean) : [];
+  }
+  function clearHighlight(article) {
+    const rs = hlRanges.get(article);
+    if (!rs) return;
+    for (const rg of rs) HL.delete(rg);
+    hlRanges.delete(article);
+  }
+  // 表記をそろえた（SF.normalize）文字列の中で語を探し、元の文字の位置に戻して範囲を作る
+  const UNIT_RE = /.[\uFF9E\uFF9F\u3099\u309A\p{M}]*/gsu;
+  function highlightWords(article, words) {
+    if (!HL) return 0;
+    clearHighlight(article);
+    // 外れた範囲（消えた投稿のもの）を片付ける
+    for (const rg of [...HL]) if (!rg.startContainer.isConnected) HL.delete(rg);
+    if (!words.length) return 0;
+    const ranges = [];
+    const boxes = [...article.querySelectorAll(`${sel.text}, ${sel.card}`)].filter(
+      (n) => !(n.parentElement && n.parentElement.closest(`${sel.text}, ${sel.card}`) && article.contains(n.parentElement.closest(`${sel.text}, ${sel.card}`)))
+    );
+    for (const box of boxes) {
+      let norm = '';
+      const src = []; // norm の 1 文字ごとの、元の文字の場所 [node, start, end]
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentElement && node.parentElement.closest('.sf-ph, .sf-revealbar, .sf-mediabar, .sf-menu, .sf-menu-btn')) continue;
+        // 濁点・半濁点（半角カナの ﾞ ﾟ など）は前の文字とひとまとめにして、表記をそろえる（ｳﾞ → ヴ）
+        for (const m of node.data.matchAll(UNIT_RE)) {
+          const n = SF.normalize(m[0]);
+          for (const ch of n) {
+            norm += ch;
+            src.push([node, m.index, m.index + m[0].length]);
+          }
+        }
+      }
+      if (!norm) continue;
+      for (const w of words) {
+        const nw = SF.normalize(w);
+        if (!nw) continue;
+        for (let at = norm.indexOf(nw); at !== -1; at = norm.indexOf(nw, at + nw.length)) {
+          const a = src[at];
+          const b = src[at + nw.length - 1];
+          if (!a || !b) break;
+          const rg = document.createRange();
+          rg.setStart(a[0], a[1]);
+          rg.setEnd(b[0], b[2]);
+          ranges.push(rg);
+          HL.add(rg);
+        }
+      }
+    }
+    hlRanges.set(article, ranges);
+    return ranges.length;
+  }
+  function refreshHighlight(article) {
+    if (!HL) return;
+    const key = article.dataset.sfKey;
+    const open = key && (peeking.has(key) || revealed.has(key));
+    const rs = hlRanges.get(article);
+    if (!open) {
+      if (rs) clearHighlight(article);
+      return;
+    }
+    if (rs && rs.every((rg) => rg.startContainer.isConnected && rg.endContainer.isConnected && !rg.collapsed)) return;
+    highlightWords(article, wordsFor(key));
   }
   function failSafe(article, err) {
     failCount++;
@@ -469,7 +549,8 @@
     if (peeking.has(key) || revealed.has(key)) {
       mark(article, key, sig, info);
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
-      const bar = peeking.has(key) ? peekBar(article, key) : knownBar(article, key);
+      const marked = highlightWords(article, wordsFor(key));
+      const bar = peeking.has(key) ? peekBar(article, key, marked) : knownBar(article, key, marked);
       if (bar) attachBar(article, bar);
       return;
     }
@@ -631,13 +712,15 @@
     }, PEEK_MS);
   }
 
-  function peekBar(article, key) {
+  // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
+  const MARK_NOTE = '隠すもとになった語に色を付けています';
+  function peekBar(article, key, marked) {
     const bar = stopClicks(el('div', 'sf-revealbar'));
     bar.setAttribute('role', 'status');
     const msg = el('span', 'sf-msg');
     const tick = () => {
       const left = Math.max(0, Math.ceil((peeking.get(key) - Date.now()) / 1000));
-      msg.textContent = `あと ${left} 秒で隠します`;
+      msg.textContent = `あと ${left} 秒で隠します${marked ? `。${MARK_NOTE}` : ''}`;
       if (left > 0 && bar.isConnected !== false) setTimeout(tick, 250);
     };
     tick();
@@ -661,7 +744,7 @@
   }
 
   // 開いた投稿に「隠した語はもう知っている」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
-  function knownBar(article, key) {
+  function knownBar(article, key, marked) {
     const why = revealedWhy.get(key);
     const fb = feedbackButtons(article, key, 'small');
     if (!why && !fb.length) return null;
@@ -669,7 +752,8 @@
     const reason = (why || (v && v.result) || {}).reason;
     const bar = stopClicks(el('div', 'sf-revealbar'));
     const cause = SF.REASON_CAUSE[reason];
-    bar.appendChild(el('span', 'sf-msg', cause ? `${cause}、隠していました` : `${SF.REASON_LABEL[reason] || ''}で隠していました`));
+    const note = marked ? `。${MARK_NOTE}` : '';
+    bar.appendChild(el('span', 'sf-msg', (cause ? `${cause}、隠していました` : `${SF.REASON_LABEL[reason] || ''}で隠していました`) + note));
     if (why) {
       bar.appendChild(
         button('隠した語はもう知っている', async () => {

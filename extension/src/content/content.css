@@ -626,3 +626,10 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   color: var(--sf-icon);
 }
 .sf-menu-btn { opacity: 0.9; }
+
+/* 開いた投稿で、隠すもとになった語（content.js の highlightWords）。X のテーマに関係なく読めるよう、文字の色も決める */
+::highlight(sf-word) {
+  background-color: #ffd84d;
+  color: #0f1419;
+  text-decoration: underline 2px #e0245e;
+}
