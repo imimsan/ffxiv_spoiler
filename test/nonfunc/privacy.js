@@ -1,5 +1,6 @@
 // 非機能: 送るデータ。拡張機能からサーバーへの通信をすべて横取りし、
 // 送るのが「語・種類・匿名 ID・操作」と「数だけの計測」だけで、投稿の本文・URL・ほかの人の名前が入らないことを確かめる。
+// 投稿の ID は、自分で「ネタバレが見えた」を押した投稿のものだけ、数字として送る（2026-12-20 追加）。
 // サーバーの代わりに、それらしい返事をするだけの差し替えを使う。本番には送らない。
 //   node test/nonfunc/privacy.js
 const assert = require('node:assert/strict');
@@ -51,6 +52,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
       await chrome.runtime.sendMessage({ type: 'setAuthor', handle: 'hikaru_tiamat', isFF14: true });
       await chrome.runtime.sendMessage({ type: 'reportWrong', words: ['しんしゅつきぼつ'] });
     });
+
     await h.sw.evaluate(async () => {
       const { settings } = await chrome.storage.local.get('settings');
       await chrome.storage.local.set({ settings: Object.assign({}, settings, { sendMetrics: true }) });
@@ -58,6 +60,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
     await h.setLevel(3);
     await x.reload();
     await x.waitForTimeout(1500);
+    // 3. 傘のメニューの「ネタバレが見えた」（1 件目の投稿）
+    await x.bringToFront();
+    const first = x.locator('article').first();
+    await first.hover();
+    await first.locator(':scope > .sf-menu-btn').click();
+    await x.click('.sf-menu >> text=ネタバレが見えた');
+    await x.waitForTimeout(500);
     await h.sw.evaluate(() => sendMetrics());
     await x.waitForTimeout(9500);
     await h.sw.evaluate(() => sync());
@@ -85,11 +94,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
     assert.deepEqual(Object.keys(r).sort(), ['action', 'kind', 'uid', 'value'], `報告に余計な項目: ${Object.keys(r)}`);
     assert.match(r.uid, UUID);
     uids.add(r.uid);
-    assert.ok(['spoiler', 'related', 'author'].includes(r.kind), r.kind);
+    assert.ok(['spoiler', 'related', 'author', 'post'].includes(r.kind), r.kind);
+    if (r.kind === 'post') {
+      // 「ネタバレが見えた」を押した投稿の ID だけ。数字だけで、URL や本文は付けない
+      assert.equal(r.value, '301', `押していない投稿の ID を送った: ${r.value}`);
+      continue;
+    }
     // 語は正規化してから送る（ひらがなはカタカナに）
     assert.ok(['ヴァルド城', 'シンシュツキボツ', 'hikaru_tiamat'].includes(r.value), `登録していない値を送った: ${r.value}`);
   }
   assert.equal(uids.size, 1, '匿名 ID は 1 つ');
+  assert.ok(reports.some((r) => r.kind === 'post' && r.value === '301'), '「ネタバレが見えた」の投稿 ID が届いていない');
   const numbersOnly = (o, at) => {
     for (const [k, v] of Object.entries(o)) {
       if (v && typeof v === 'object') numbersOnly(v, `${at}.${k}`);
@@ -105,7 +120,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   for (const t of TWEETS) {
     assert.ok(!all.includes(t.text), `投稿の本文が送られた: ${t.text}`);
     if (t.handle !== 'hikaru_tiamat') assert.ok(!all.includes(t.handle), `登録していない人の名前が送られた: ${t.handle}`);
-    assert.ok(!all.includes(`/status/${t.id}`) && !all.includes(`"${t.id}"`), `投稿の ID が送られた: ${t.id}`);
+    assert.ok(!all.includes(`/status/${t.id}`), `投稿の URL が送られた: ${t.id}`);
+    if (t.id !== '301') assert.ok(!all.includes(`"${t.id}"`), `「見えた」を押していない投稿の ID が送られた: ${t.id}`);
   }
   assert.ok(!/x\.com|twitter\.com/.test(all), 'X の URL が送られた');
   console.log(`報告 ${reports.length} 件・計測 ${metrics.length} 件、どれも語・種類・匿名 ID・操作と数だけ`);

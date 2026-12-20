@@ -76,7 +76,7 @@ test('別々の 2 人が登録すると配布リストに入る。同じ人の�
   assert.equal(list.status, 200);
   assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
   assert.equal(JSON.stringify(list.data).includes('ヴァルド'), false); // 平文で返さない
-  // 本文や投稿 ID は保存しない
+  // 本文は保存しない（投稿 ID は「ネタバレが見えた」のときだけ、value に数字として入る）
   const cols = e.DB.raw.prepare('SELECT * FROM reports LIMIT 1').get();
   assert.deepEqual(Object.keys(cols).sort(), ['created_at', 'kind', 'reporter', 'value', 'vote']);
   assert.notEqual(cols.reporter, uid(1)); // 匿名 ID はハッシュにして保存
@@ -266,7 +266,7 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   // テスト用に 1 人で配る
   let r = await admin({ addThreshold: 1 });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1, post: 1 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), ['ヒトリメノ語']);
   assert.deepEqual(decode(list.data.related), ['カンレンノ語']);
@@ -275,7 +275,7 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
 
   // 本番用に上げる: 届かなくなった語は外れる
   r = await admin({ addThreshold: { spoiler: 2, related: 5 } });
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2, post: 2 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), []);
   assert.deepEqual(decode(list.data.related), []);
@@ -283,13 +283,13 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   assert.equal(r.data.published, true);
 
   const ent = await call(e, 'GET', '/v1/entries');
-  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2 });
+  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2, post: 2 });
 
   // 不正な値は受け付けない。null で初期値（2 人）に戻る
   assert.equal((await admin({ addThreshold: 0 })).status, 400);
   assert.equal((await admin({ addThreshold: { foo: 1 } })).status, 400);
   r = await admin({ addThreshold: null });
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2, post: 2 });
 });
 
 test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.21）', async () => {
@@ -309,4 +309,47 @@ test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.
   assert.equal(c.releaseDate, '2027-02-23T00:00:00+09:00');
   assert.deepEqual(c.reviewDays, [7, 14]);
   assert.equal(c.selectors.homeTabs, '[role="tab"]');
+});
+
+// 「ネタバレが見えた」を押した投稿（2026-12-20 追加）。語と同じく、別々の人がそろったら全員に配る
+test('「ネタバレが見えた」の投稿: 2 人そろったら配る。ID は数字だけ。人数は遠隔設定で変えられる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  let r = await report(e, 1, '1870000000000000001', 'add', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), [], '1 人では配らない（いたずら対策）');
+  r = await report(e, 1, '1870000000000000001', 'add', 'post'); // 同じ人の 2 回目は 1 人のまま
+  assert.equal(r.data.reporters, 1);
+  r = await report(e, 2, '1870000000000000001', 'add', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 2, published: true });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), ['1870000000000000001']);
+  assert.equal(list.data.counts.posts, 1);
+  // 数字以外（URL・本文・アカウント）は受け付けない
+  for (const bad of ['https://x.com/a/status/1', 'abc', '12 34', '1'.repeat(26), '']) {
+    assert.equal((await report(e, 3, bad, 'add', 'post')).status, 400, bad);
+  }
+  // 「間違い」5 人で外れる・取り消しで人数が減る（語と同じ）
+  r = await report(e, 1, '1870000000000000001', 'retract', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+  // そろう人数は遠隔設定で変えられる（最初は 2。投稿だけ変えることもできる）
+  r = await admin({ addThreshold: { post: 1 } });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2, post: 1 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), ['1870000000000000001']);
+  r = await admin({ addThreshold: { post: 3 } });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), []);
+  // 投稿は語の一覧（登録サイト）には出さない
+  const ent = await call(e, 'GET', '/v1/entries');
+  assert.equal(ent.data.entries.some((x) => x.kind === 'post'), false);
+});
+
+// Workers は、入口のファイルが数や文字列を export していると起動しない（2026-12-20 に手元の wrangler dev で見つけた）
+test('入口のファイルは数・文字列を export しない（Workers が起動しなくなる）', async () => {
+  const mod = await import('../server/src/index.js');
+  for (const [k, v] of Object.entries(mod)) {
+    assert.ok(!['number', 'string', 'boolean'].includes(typeof v), `export ${k} は ${typeof v}`);
+  }
 });

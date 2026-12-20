@@ -11,6 +11,7 @@
     AUTHOR: 'author', // FF14 勢
     MEDIA_ALL: 'mediaAll', // レベル 5: すべての画像
     MANUAL: 'manual', // 「ネタバレが見えた」で手動で隠した
+    REPORTED: 'reported', // みんなが「ネタバレが見えた」と報告した投稿（2026-12-20 追加）
     QUOTE: 'quote', // 引用元・リポスト元が隠し対象
     CARE: 'care', // 書き手が付けた「#ネタバレ注意」などの配慮タグ（仕様 2.21）
   });
@@ -23,6 +24,7 @@
     author: 'FF14 勢',
     mediaAll: 'すべての画像を隠す設定',
     manual: '手動で隠した投稿',
+    reported: 'ほかの人が「ネタバレが見えた」と報告',
     quote: '引用元がネタバレの可能性あり',
     care: 'ネタバレ注意のタグ',
   };
@@ -130,6 +132,11 @@
     // 1. キャッシュ（手元のみ）。引用元・リポスト元の ID も見る
     if (info.id && ctx.manualHidden && ctx.manualHidden.has(info.id)) {
       return { action: ACTION.HIDE, reason: REASON.MANUAL, stage: 'cache' };
+    }
+    // みんなが「ネタバレが見えた」と報告した投稿（そろったものだけ配られる）。どの強さでも隠す。引用・リポストも
+    if (ctx.sharedHidden) {
+      if (info.id && ctx.sharedHidden.has(info.id)) return { action: ACTION.HIDE, reason: REASON.REPORTED, stage: 'cache' };
+      if (info.quotedId && ctx.sharedHidden.has(info.quotedId)) return { action: ACTION.HIDE, reason: REASON.QUOTE, stage: 'cache' };
     }
     if (ctx.cache) {
       if (info.id && ctx.cache.has(info.id)) {

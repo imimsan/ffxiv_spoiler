@@ -93,6 +93,8 @@
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
       manualAuthors: s.manualAuthors || {},
       manualHidden: new Set(Array.isArray(s.manualHidden) ? s.manualHidden : []), // 壊れた値でも止まらない
+      // みんなが「ネタバレが見えた」と報告した投稿の ID（そろったものだけ配られる）
+      sharedHidden: new Set(SF.decode(shared.posts, []).filter((x) => typeof x === 'string')),
       relatedPostCount: (h) => (authorStats[h] ? authorStats[h].length : 0),
       worlds: config.worlds,
       autoRelatedPosts: config.autoRelatedPosts,
@@ -137,6 +139,8 @@
     const ids = new Set();
     for (const id of prev.manualHidden) if (!next.manualHidden.has(id)) ids.add(id);
     for (const id of next.manualHidden) if (!prev.manualHidden.has(id)) ids.add(id);
+    for (const id of prev.sharedHidden) if (!next.sharedHidden.has(id)) ids.add(id);
+    for (const id of next.sharedHidden) if (!prev.sharedHidden.has(id)) ids.add(id);
     if (handles.size || ids.size) rejudgeSome(handles, ids);
   }
 
@@ -687,6 +691,8 @@
     const out = [
       button('隠す必要なかった', () => {
         send({ type: 'reportOverhide' });
+        // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）
+        if (result.reason === SF.REASON.REPORTED && info && info.id) send({ type: 'reportPostWrong', id: info.id });
         done();
         toast('報告しました。ありがとうございます');
       }, variant),

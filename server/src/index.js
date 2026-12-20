@@ -3,7 +3,7 @@
 // GET  /v1/version         版番号だけ（配布リスト・設定・確認の間隔）。30 秒キャッシュ（仕様 2.15）
 // GET  /v1/list?v=版        配布リスト（難読化済み）。版番号つきの URL ごとにキャッシュ
 // GET  /v1/config?v=版      遠隔設定（データだけ）
-// POST /v1/report          語・FF14 勢の登録 / 「間違い」報告 / 自分の登録の取り消し
+// POST /v1/report          語・FF14 勢・「ネタバレが見えた」投稿の登録 / 「間違い」報告 / 自分の登録の取り消し
 // POST /v1/metrics         匿名の計測データ（ユーザーが選んだ場合だけ）
 // POST /v1/admin/entries   開発者による登録・取り消し（即時反映。要 ADMIN_TOKEN）
 // POST /v1/admin/config    遠隔設定の変更（要 ADMIN_TOKEN）
@@ -16,7 +16,11 @@ import { normalize, MIN_USER_WORD_LENGTH, MAX_WORD_LENGTH } from './normalize.js
 import { validateConfig } from './config.js';
 import { runImport } from './importer.js';
 
-export const KINDS = ['spoiler', 'related', 'author'];
+// post: 「ネタバレが見えた」を押した投稿の ID（数字だけ。本文・URL・投稿者は受け取らない。2026-12-20 追加）
+export const KINDS = ['spoiler', 'related', 'author', 'post'];
+const POST_ID_RE = /^[0-9]{1,25}$/;
+// 配る「見えた」投稿の上限（新しい順）。配布リストが大きくなりすぎないように
+const MAX_SHARED_POSTS = 5000;
 const ACTIONS = { add: 1, wrong: -1, retract: 0 };
 const UID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE_RE = /^[a-z0-9_]{1,15}$/;
@@ -39,7 +43,7 @@ export function thresholds(env, conf = {}) {
     return Number.isFinite(n) && n > 0 ? n : d;
   };
   const base = int(env.ADD_THRESHOLD, 2);
-  const add = { spoiler: base, related: base, author: base };
+  const add = { spoiler: base, related: base, author: base, post: base };
   const a = conf && conf.addThreshold;
   if (Number.isInteger(a)) for (const k of Object.keys(add)) add[k] = a;
   else if (a && typeof a === 'object') for (const k of Object.keys(add)) if (Number.isInteger(a[k])) add[k] = a[k];
@@ -96,6 +100,10 @@ export function normalizeValue(kind, raw, { dev = false } = {}) {
     const h = raw.trim().replace(/^@/, '').toLowerCase();
     return HANDLE_RE.test(h) ? h : null;
   }
+  if (kind === 'post') {
+    const id = raw.trim();
+    return POST_ID_RE.test(id) ? id : null;
+  }
   const v = normalize(raw);
   const len = [...v].length;
   if (len === 0 || len > MAX_WORD_LENGTH) return null;
@@ -131,21 +139,31 @@ export async function rebuildSnapshot(env, origin) {
   const t = await loadThresholds(env);
   const { results } = await env.DB.prepare(
     `SELECT kind, value FROM entries
-      WHERE dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND (
+      WHERE kind IN ('spoiler', 'related', 'author') AND dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND (
         (kind = 'spoiler' AND adds >= ?2) OR (kind = 'related' AND adds >= ?3) OR (kind = 'author' AND adds >= ?4))))
       ORDER BY kind, value`
   )
     .bind(t.remove, t.add.spoiler, t.add.related, t.add.author)
     .all();
-  const lists = { spoiler: [], related: [], author: [] };
+  const lists = { spoiler: [], related: [], author: [], post: [] };
   for (const r of results) lists[r.kind]?.push(r.value);
+  // 「ネタバレが見えた」投稿（ID だけ）。新しく入ったものから上限まで
+  const posts = await env.DB.prepare(
+    `SELECT value FROM entries
+      WHERE kind = 'post' AND dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND adds >= ?2))
+      ORDER BY rowid DESC LIMIT ?3`
+  )
+    .bind(t.remove, t.add.post, MAX_SHARED_POSTS)
+    .all();
+  for (const r of posts.results) lists.post.push(r.value);
   const version = Date.now();
   const body = JSON.stringify({
     version,
     spoiler: obfuscate(lists.spoiler),
     related: obfuscate(lists.related),
     authors: obfuscate(lists.author),
-    counts: { spoiler: lists.spoiler.length, related: lists.related.length, authors: lists.author.length },
+    posts: obfuscate(lists.post),
+    counts: { spoiler: lists.spoiler.length, related: lists.related.length, authors: lists.author.length, posts: lists.post.length },
     config: { dailyLimit: t.dailyLimit },
   });
   await env.DB.prepare(

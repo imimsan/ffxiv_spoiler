@@ -45,14 +45,14 @@ export function validateConfig(input) {
       out.selectors = sel;
     }
   }
-  // 全員に配る人数（仕様 2.18）。数 1 つなら全種類に同じ値、種類ごとなら { spoiler, related, author }
+  // 全員に配る人数（仕様 2.18）。数 1 つなら全種類に同じ値、種類ごとなら { spoiler, related, author, post }
   if ('addThreshold' in input) {
     const a = input.addThreshold;
     if (int(a, 1, 100) !== undefined) out.addThreshold = a;
     else if (a && typeof a === 'object' && !Array.isArray(a)) {
       const t = {};
       for (const [k, v] of Object.entries(a)) {
-        if (!['spoiler', 'related', 'author'].includes(k) || int(v, 1, 100) === undefined) errors.push('addThreshold.' + k);
+        if (!['spoiler', 'related', 'author', 'post'].includes(k) || int(v, 1, 100) === undefined) errors.push('addThreshold.' + k);
         else t[k] = v;
       }
       if (!Object.keys(t).length) errors.push('addThreshold');

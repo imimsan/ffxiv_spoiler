@@ -167,6 +167,7 @@ async function doSync() {
           spoiler: data.spoiler,
           related: data.related,
           authors: data.authors,
+          posts: data.posts, // 「ネタバレが見えた」が 2 人以上そろった投稿の ID（2026-12-20 追加）
           counts: data.counts,
         },
       });
@@ -500,7 +501,10 @@ function capAuthorStats(s) {
 
 // ---------- 手動で隠す（「ネタバレが見えた」） ----------
 
+// 手元ではすぐに隠し、サーバーには投稿の ID（数字だけ）を送る。別々の人がそろったら全員に配られる
+// （そろう人数はサーバーの設定。最初は 2 人。2026-12-20 追加）。本文・URL・投稿者は送らない
 async function hidePost(id) {
+  let res = null;
   if (id) {
     await serial(async () => {
       const { manualHidden } = await store.get('manualHidden');
@@ -508,9 +512,10 @@ async function hidePost(id) {
       list.push(id);
       await store.set({ manualHidden: list.slice(-MAX_MANUAL_HIDDEN) });
     });
+    if (/^[0-9]{1,25}$/.test(String(id)) && (await takeDailyQuota())) res = await report('post', String(id), 'add');
   }
   await addMetrics({ reports: { leak: 1 } });
-  return { ok: true };
+  return { ok: true, reporters: res && res.reporters, published: res && res.published, queued: res && res.queued };
 }
 
 // ---------- 計測 ----------
@@ -645,6 +650,10 @@ const handlers = {
   setAuthor: (m) => setAuthor(m.handle, m.isFF14),
   hidePost: (m) => hidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
+  reportPostWrong: async (m) => {
+    if (!/^[0-9]{1,25}$/.test(String(m.id || '')) || !(await takeDailyQuota())) return { ok: false };
+    return report('post', String(m.id), 'wrong');
+  },
   relatedPost: (m) => relatedPost(m.handle, m.id).then(() => ({ ok: true })),
   // content.js が 2 秒ぶんまとめて送る形
   relatedPosts: async (m) => {
