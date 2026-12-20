@@ -236,11 +236,24 @@
     tile.addEventListener('blur', reopen);
   }
 
+  // 押したら「更新しています…」→ 結果（受け取った・変わりなし・つながらない）を出す
   $('sync').addEventListener('click', async () => {
+    const msg = $('sync-msg');
     $('sync').disabled = true;
+    $('sync').textContent = '更新しています…';
+    msg.classList.add('hidden');
     const st = await send({ type: 'syncNow' });
     $('sync').disabled = false;
+    $('sync').textContent = '今すぐ更新';
     if (st) renderStatus(st);
+    const r = (st && st.syncResult) || {};
+    msg.textContent = !r.ok
+      ? 'つながりませんでした。あとで自動でもう一度受け取ります'
+      : r.changed
+        ? '更新しました。新しい登録を受け取りました'
+        : '更新しました。新しい登録はありませんでした';
+    msg.classList.toggle('ng', !r.ok);
+    msg.classList.remove('hidden');
   });
   // 登録ページを開く。#ext= で自分の ID を渡すので、ストアの ID が決まる前や手元で読み込んだ版でもサイトとつながる（仕様 2.22）
   const openSite = () =>

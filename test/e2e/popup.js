@@ -8,9 +8,15 @@ const { launch } = require('./harness.js');
 
 (async () => {
   const sent = [];
+  let online = false; // true の間だけ、版番号と配布リストに答える（「今すぐ更新」の確認用）
   const h = await launch({
     api: (r) => {
-      sent.push(r.request().url());
+      const u = r.request().url();
+      sent.push(u);
+      if (online && u.includes('/v1/version')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ list: 'v-test', config: null }) });
+      if (online && u.includes('/v1/list')) {
+        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 'v-test', spoiler: [], related: [], authors: [], counts: { spoiler: 0, related: 0, authors: 0 } }) });
+      }
       return r.fulfill({ status: 503, body: '' });
     },
   });
@@ -132,13 +138,25 @@ const { launch } = require('./harness.js');
     await pop.keyboard.press('Tab');
     assert.equal(await tipShown('tip-related'), true, '選び直すとまた出る');
 
+    // 「今すぐ更新」は押したら結果を出す（つながらない・受け取った・変わりなし）
+    await pop.click('#sync');
+    await pop.waitForSelector('#sync-msg:not(.hidden)');
+    assert.match(await pop.textContent('#sync-msg'), /つながりませんでした/);
+    online = true;
+    await pop.click('#sync');
+    await pop.waitForFunction(() => /新しい登録を受け取りました/.test(document.getElementById('sync-msg').textContent));
+    await pop.click('#sync');
+    await pop.waitForFunction(() => /新しい登録はありませんでした/.test(document.getElementById('sync-msg').textContent));
+    assert.equal(await pop.getAttribute('#sync-msg', 'role'), 'status', '読み上げにも伝わる');
+    online = false;
+
     // オフ（クリア後）は登録の欄が開いている
     await h.setLevel(0);
     await pop.reload();
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
     assert.ok(await pop.evaluate(() => document.getElementById('add-box').open));
     assert.equal(await pop.textContent('#status'), 'オフ');
-    console.log('OK: ポップアップ（オフは確かめてから・また守り始める・3 つの強さ・その場で登録と取り消し・4 つの数の説明）');
+    console.log('OK: ポップアップ（オフは確かめてから・また守り始める・3 つの強さ・その場で登録と取り消し・4 つの数の説明・今すぐ更新の結果）');
   } finally {
     await h.ctx.close();
   }

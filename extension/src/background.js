@@ -151,11 +151,14 @@ function sync() {
   return syncing;
 }
 
+// 結果を返す: { ok: つながったか, changed: 新しい配布リストを受け取ったか }（ポップアップの「今すぐ更新」に出す）
 async function doSync() {
+  const result = { ok: false, changed: false };
   try {
     const v = await getJson('/v1/version');
     const { shared, remoteConfig } = await store.get(['shared', 'remoteConfig']);
     if (!shared || shared.version !== v.list) {
+      result.changed = true;
       // 版番号つきの URL にして、古いキャッシュを使わない
       const data = await getJson(`/v1/list?v=${encodeURIComponent(v.list)}`);
       await store.set({
@@ -179,10 +182,12 @@ async function doSync() {
     }
     // 最終確認の時刻は別のキーに置く（判定に使うキーを毎回書き換えないため）
     await store.set({ syncInfo: { checkedAt: Date.now() } });
+    result.ok = true;
   } catch (e) {
     console.warn('[spoiler-umbrella] sync failed', e);
   }
   await flushPending();
+  return result;
 }
 
 // X を表示している間の確認。短い間隔で何度も頼まれても、サーバーへは 25 秒に 1 回まで
@@ -648,7 +653,10 @@ const handlers = {
   },
   metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
-  syncNow: () => sync().then(getStatus),
+  syncNow: async () => {
+    const syncResult = await sync();
+    return Object.assign(await getStatus(), { syncResult });
+  },
   check: () => check(),
   // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）。
   // 状態は配布リストに入っているかを手元で調べる（件数は出さない。仕様 2.16）
