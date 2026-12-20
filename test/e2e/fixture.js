@@ -14,7 +14,36 @@ const REPLY_BOX = `<div class="reply-row" style="display:flex;gap:12px;align-ite
 
 const COLORS = ['#f4a261', '#2a9d8f', '#e76f51', '#8ecae6', '#b5838d', '#6d597a', '#90be6d'];
 
+// 開いた投稿（詳細画面のいちばん上）。本物の X と同じ並び: 見出し（アイコン・名前・…）、全幅の本文と画像、
+// 日時と表示回数の行、返信・リポスト・いいね・ブックマーク・共有の行、「関連性が高い」「引用を表示」の行、区切り線、返信の欄
+function focal(t, i, newX) {
+  const k = `_r_${i}_`;
+  const time = newX
+    ? `<a id="${k}-time" href="/${t.handle}/status/${t.id}" class="sub">午後3:10 · 2026年12月20日</a>`
+    : `<a href="/${t.handle}/status/${t.id}" class="sub"><time datetime="2026-12-20T06:10:00Z">午後3:10 · 2026年12月20日</time></a>`;
+  const user = newX
+    ? `<div id="${k}-author" class="x-middot-group"><a href="/${t.handle}"><div dir="auto" class="name">${t.name}</div></a><span dir="ltr" class="sub">@${t.handle}</span></div>`
+    : `<div data-testid="User-Name"><a role="link" href="/${t.handle}"><span class="name">${t.name}</span></a><a href="/${t.handle}" class="sub"><span>@${t.handle}</span></a></div>`;
+  const text = newX ? `<span id="${k}-text" dir="auto" class="text" style="font-size:17px">${t.text}</span>` : `<div data-testid="tweetText" class="text" lang="ja" style="font-size:17px">${t.text}</div>`;
+  const media = t.media
+    ? newX
+      ? `<div id="${k}-attachments" class="photo" style="height:300px;background:linear-gradient(135deg,${t.media})"></div>`
+      : `<div data-testid="tweetPhoto" class="photo" style="height:300px;background:linear-gradient(135deg,${t.media})"></div>`
+    : '';
+  const icon = (x) => `<button type="button" class="act" style="background:none;border:0;color:inherit;font:inherit;padding:4px">${x}</button>`;
+  const body = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div><button type="button" aria-label="もっと見る" style="background:none;border:0;color:inherit">…</button></div>
+    <div style="margin-top:12px">${text}${media}</div>
+    <div class="date-row sub" style="padding:14px 0;border-bottom:1px solid #2f3336">${time} · <b>12万</b> 件の表示</div>
+    <div role="group" class="actions" style="max-width:none;padding:10px 0;border-bottom:1px solid #2f3336">${icon('💬 5')}${icon('🔁 260')}${icon('♡ 1441')}${icon('🔖 143')}${icon('⇪')}</div>
+    <div class="sort-row" style="display:flex;justify-content:space-between;padding:12px 0"><button type="button" style="background:none;border:0;color:inherit;font:inherit;font-weight:700">関連性が高い ⌄</button><a href="/${t.handle}/status/${t.id}/quotes" class="sub">引用を表示</a></div>
+    ${REPLY_BOX}`;
+  return newX
+    ? `<li><article role="none" class="flex flex-col gap-1 group/post" style="cursor:default">${body}</article></li>`
+    : `<div data-testid="cellInnerDiv"><article data-testid="tweet" tabindex="-1" style="cursor:default">${body}</article></div>`;
+}
+
 function tweet(t, i) {
+  if (t.reply) return focal(t, i, false);
   const media = t.media
     ? `<div aria-labelledby="m${i}"><div data-testid="tweetPhoto" class="photo" style="background:linear-gradient(135deg,${t.media})"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div>${t.alt ? `<img alt="${t.alt}" src="data:," style="display:none">` : ''}</div></div>`
     : '';
@@ -30,7 +59,7 @@ function tweet(t, i) {
       <div data-testid="tweetText" class="text" lang="ja">${t.text}</div>
       ${media}${quote}
       <div role="group" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span><span>📊 ${t.v || '1.2万'}</span></div>
-    </div></div>${t.reply ? REPLY_BOX : ''}</article></div>`;
+    </div></div></article></div>`;
 }
 
 // 新しい X（2026 年 11 月から順に配られている、data-testid のない画面）をまねた投稿。
@@ -38,6 +67,7 @@ function tweet(t, i) {
 //   article（引用は投稿の中の article）、本文 id=…-text、投稿者 id=…-author、パーマリンク id=…-time、
 //   画像・動画 id=…-attachments、アイコン [data-post-avatar] img[alt=@ID]。<time> はない
 function tweetNew(t, i) {
+  if (t.reply) return focal(t, i, true);
   const k = `_r_${i}_`;
   const media = t.media
     ? `<div id="${k}-attachments" class="photo" style="background:linear-gradient(135deg,${t.media})"><a aria-label="Image" data-engagement-action="media" href="/${t.handle}/status/${t.id}/photo/1"><div class="photo-art">${t.art || '🏔️ 🌲 ☁️'}</div></a></div>`
@@ -54,7 +84,7 @@ function tweetNew(t, i) {
       <span id="${k}-text" dir="auto" class="text">${t.text}</span>
       ${media}${quote}
       <div id="${k}-counts" role="group" aria-label="${t.r || 3} replies, ${t.rt || 12} reposts, ${t.l || 48} likes" class="actions"><span>💬 ${t.r || 3}</span><span>🔁 ${t.rt || 12}</span><span>♡ ${t.l || 48}</span></div>
-    </div></div>${t.reply ? REPLY_BOX : ''}</article></div></li>`;
+    </div></div></article></div></li>`;
 }
 
 const DEFAULT_TWEETS = [

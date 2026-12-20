@@ -752,7 +752,15 @@
       return;
     }
     const ar = article.getBoundingClientRect();
-    // 返信の欄の行（アイコンを含む）のいちばん上を探す: 欄から article の直前の子までさかのぼる
+    // 1. 日時と表示回数の行の右端（2026-12-20 の報告「まだおかしい」: 返信の欄の上の空きに置くと、どこにも寄り添わず浮いて見えた）。
+    //    開いた投稿では日時が見出しではなく、本文の下の行にあり、その行の右は空いている
+    const t = [...article.querySelectorAll('time, a[id$="-time"]')].find((n) => n.closest('article') === article);
+    const tr = t && t.getBoundingClientRect();
+    if (tr && tr.height && tr.top - ar.top > 60) {
+      b.style.cssText = `bottom:auto;left:auto;right:12px;top:${Math.round(tr.top - ar.top + tr.height / 2 - 15)}px`;
+      return;
+    }
+    // 2. 日時の行が見つからないとき: 返信の欄の行（アイコンを含む）のいちばん上を探す: 欄から article の直前の子までさかのぼる
     let row = reply;
     while (row && row.parentElement && row.parentElement !== article) {
       const pr = row.parentElement.getBoundingClientRect();
