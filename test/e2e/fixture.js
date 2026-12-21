@@ -27,7 +27,15 @@ function focal(t, i, newX) {
   const user = newX
     ? `<div id="${k}-author" class="x-middot-group"><a href="/${t.handle}"><div dir="auto" class="name">${t.name}</div></a><span dir="ltr" class="sub">@${t.handle}</span></div>`
     : `<div data-testid="User-Name"><a role="link" href="/${t.handle}"><span class="name">${t.name}</span></a><a href="/${t.handle}" class="sub"><span>@${t.handle}</span></a></div>`;
-  const text = newX ? `<span id="${k}-text" dir="auto" class="text" style="font-size:17px">${t.text}</span>` : `<div data-testid="tweetText" class="text" lang="ja" style="font-size:17px">${t.text}</div>`;
+  // 本文のない引用（引用だけの投稿）は、本文の要素そのものがない
+  const text = !t.text ? '' : newX ? `<span id="${k}-text" dir="auto" class="text" style="font-size:17px">${t.text}</span>` : `<div data-testid="tweetText" class="text" lang="ja" style="font-size:17px">${t.text}</div>`;
+  // 引用された投稿。本物の X と同じく、外側の日時の行より前にあり、名前の行・日時・本文・画像を持つ
+  const q = t.quote;
+  const quote = !q
+    ? ''
+    : newX
+      ? `<div role="link" data-href="/${q.handle}/status/${q.id}" data-slot="embedded-tweet-frame" class="quote"><article role="none" class="flex flex-col gap-1"><div id="${k}q-author" class="x-middot-group"><a href="/${q.handle}"><div dir="auto" class="qname">${q.name}</div></a><span dir="ltr" class="sub">@${q.handle}</span><a id="${k}q-time" href="/${q.handle}/status/${q.id}" class="sub">11時間</a></div><span id="${k}q-text" dir="auto" class="qtext">${q.text}</span>${q.media ? `<div id="${k}q-attachments" class="photo qphoto" style="background:linear-gradient(135deg,${q.media})"></div>` : ''}</article></div>`
+      : `<div role="link" tabindex="0" class="quote"><div data-testid="User-Name"><a role="link" href="/${q.handle}"><span class="qname">${q.name}</span></a><span class="sub">@${q.handle}</span><a href="/${q.handle}/status/${q.id}"><time>11時間</time></a></div><div data-testid="tweetText" class="qtext">${q.text}</div>${q.media ? `<div data-testid="tweetPhoto" class="photo qphoto" style="background:linear-gradient(135deg,${q.media})"></div>` : ''}</div>`;
   const media = t.media
     ? newX
       ? `<div id="${k}-attachments" class="photo" style="height:300px;background:linear-gradient(135deg,${t.media})"></div>`
@@ -35,7 +43,7 @@ function focal(t, i, newX) {
     : '';
   const icon = (x) => `<button type="button" class="act" style="background:none;border:0;color:inherit;font:inherit;padding:4px">${x}</button>`;
   const body = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div>${HEAD_BTNS}</div>
-    <div style="margin-top:12px">${text}${media}</div>
+    <div style="margin-top:12px">${text}${media}${quote}</div>
     <div class="date-row sub" style="padding:14px 0;border-bottom:1px solid #2f3336">${time} · <b>12万</b> 件の表示</div>
     <div role="group" class="actions" style="max-width:none;padding:10px 0;border-bottom:1px solid #2f3336">${icon('💬 5')}${icon('🔁 260')}${icon('♡ 1441')}${icon('🔖 143')}${icon('⇪')}</div>
     <div class="sort-row" style="display:flex;justify-content:space-between;padding:12px 0"><button type="button" style="background:none;border:0;color:inherit;font:inherit;font-weight:700">関連性が高い ⌄</button><a href="/${t.handle}/status/${t.id}/quotes" class="sub">引用を表示</a></div>

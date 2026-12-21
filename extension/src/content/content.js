@@ -364,7 +364,9 @@
   // タイムラインの目印が付いていないらしい。2026-12-20 報告）は、投稿者のページへのリンク（アイコンの中のものは除く）、アイコンの順に探す
   function findHead(article, handle) {
     const own = ownOf(article);
-    const notBody = (n) => own(n) && !n.closest(sel.text);
+    // 引用された投稿の名前の行・リンク・アイコンは、手がかりにしない。投稿を開いたページでは外側の名前の行に目印がなく、
+    // 引用の名前の行を「残す行」と取り違えて、引用の本文と画像がそのまま見えていた（2026-12-21 報告）
+    const notBody = (n) => own(n) && !n.closest(sel.text) && !SF.inQuote(n, article);
     const user = [...article.querySelectorAll(sel.user)].find(notBody);
     if (user) return user;
     const AVATAR = '[data-post-avatar], [data-testid="Tweet-User-Avatar"]';

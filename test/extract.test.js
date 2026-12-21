@@ -111,3 +111,49 @@ test('名前の行に目印がない投稿は、パーマリンクから投稿�
   assert.equal(info.id, '951');
   assert.equal(info.handle, 'focal_user');
 });
+
+// 投稿を開いたページで、その投稿がほかの投稿を引用しているとき（2026-12-21 報告）。
+// 外側の投稿の日時は引用より後ろにあり、名前の行には目印がないことがある。
+// 「最初に見つかった名前の行・日時」を外側のものとすると、引用された側と取り違える
+function focalWithQuote({ marker }) {
+  const head = marker
+    ? '<div data-testid="User-Name"><a role="link" href="/Focal_User"><span>せんとう</span></a><a href="/Focal_User"><span>@Focal_User</span></a></div>'
+    : '<div><a href="/Focal_User"><div>せんとう</div></a><span>@Focal_User</span></div>';
+  const dom = new JSDOM(`<article data-testid="tweet"><div class="row">${head}</div>
+    <div><div role="link" tabindex="0"><div data-testid="User-Name"><a role="link" href="/Quoted_One"><span>いんよう</span></a><span>@Quoted_One</span>
+      <a href="/Quoted_One/status/700"><time>11時間</time></a></div><div data-testid="tweetText">引用の本文</div></div></div>
+    <div><a href="/Focal_User/status/951"><time datetime="2026-12-21">午後3:10</time></a></div>
+    <div role="group"></div></article>`);
+  return dom.window.document.querySelector('article');
+}
+
+test('開いたページの引用つきの投稿: 名前の行に目印がなくても、投稿者と ID を引用された側と取り違えない', () => {
+  const info = SF.extract(focalWithQuote({ marker: false }));
+  assert.equal(info.id, '951');
+  assert.equal(info.quotedId, '700');
+  assert.equal(info.handle, 'focal_user');
+  assert.equal(info.quotedHandle, 'quoted_one');
+  assert.equal(info.quotedDisplayName, 'いんよう');
+  assert.ok(info.rawText.includes('引用の本文'));
+});
+
+test('開いたページの引用つきの投稿: 名前の行に目印があるときも、日時が引用より後ろにある投稿の ID を取り違えない', () => {
+  const info = SF.extract(focalWithQuote({ marker: true }));
+  assert.equal(info.id, '951');
+  assert.equal(info.quotedId, '700');
+  assert.equal(info.handle, 'focal_user');
+  assert.equal(info.displayName, 'せんとう');
+  assert.equal(info.quotedHandle, 'quoted_one');
+});
+
+test('引用の枠の中かどうかを見分ける（旧 X は role="link" の枠、新しい X は投稿の中の article）', () => {
+  const a = focalWithQuote({ marker: true });
+  const users = a.querySelectorAll('[data-testid="User-Name"]');
+  assert.equal(SF.inQuote(users[0], a), false);
+  assert.equal(SF.inQuote(users[1], a), true);
+  // 新しい X: 外側の投稿を囲む role="link" は引用ではない
+  const dom = new JSDOM('<div role="link" data-href="/a/status/1"><article role="none"><div id="x-author">a</div><div role="link"><article role="none"><div id="xq-author">q</div></article></div></article></div>');
+  const outer = dom.window.document.querySelector('article');
+  assert.equal(SF.inQuote(dom.window.document.querySelector('#x-author'), outer), false);
+  assert.equal(SF.inQuote(dom.window.document.querySelector('#xq-author'), outer), true);
+});

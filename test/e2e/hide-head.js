@@ -109,7 +109,54 @@ function stripHead() {
         await p.close();
       }
     }
-    console.log('OK: 隠した投稿でもアイコンと名前の行は見せ、本文・画像・引用だけ隠す（旧 X・新 X、一覧・詳細、描き直し、表示する）');
+    // 開いたページの投稿が、ほかの投稿を引用しているとき（2026-12-21 報告）。
+    // 外側の名前の行に目印がないと、引用された側の名前の行を「残す行」と取り違えて、引用の本文と画像がそのまま見えていた
+    for (const newX of [false, true]) {
+      for (const [bare, withText] of [[true, true], [true, false], [false, true], [false, false]]) {
+        const tag = `${newX ? '新' : '旧'} X・詳細・引用つき（${bare ? '名前の行に目印なし' : '目印あり'}・${withText ? '本文あり' : '本文なし'}）`;
+        const focal = { id: '951', handle: 'focal_user', name: 'せんとう', text: withText ? '詳細ページの投稿' : '', reply: true, quote: { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文', media: '#333, #777' } };
+        h.setFixture({ theme: 'dark', newX, tweets: [focal, ...TWEETS] });
+        const p = await h.ctx.newPage();
+        if (bare) await p.addInitScript(stripHead);
+        await p.goto('https://x.com/home');
+        await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length >= 4);
+        const look = () =>
+          p.$eval('.date-row', (d) => {
+            const a = d.closest('article');
+            const vis = (q) => [...a.querySelectorAll(q)].some((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
+            const name = a.querySelector('.name')?.getBoundingClientRect();
+            const ph = a.querySelector('.sf-ph')?.getBoundingClientRect();
+            return {
+              action: a.dataset.sfAction,
+              author: a.dataset.sfH,
+              head: a.dataset.sfHead,
+              name: vis('.name'),
+              text: vis('.text'),
+              quote: vis('.quote'),
+              quoteName: vis('.qname'),
+              quoteText: vis('.qtext'),
+              quotePhoto: vis('.qphoto'),
+              date: vis('.date-row'),
+              ph: vis('.sf-ph'),
+              below: !!(name && ph && ph.top >= name.bottom),
+            };
+          });
+        assert.deepEqual(
+          await look(),
+          { action: 'hide', author: 'focal_user', head: '1', name: true, text: false, quote: false, quoteName: false, quoteText: false, quotePhoto: false, date: false, ph: true, below: true },
+          `${tag}: 隠したとき`
+        );
+        if (bare && !withText) await p.locator('.date-row').locator('xpath=ancestor::article').screenshot({ path: `/tmp/shots/quote-${newX ? 'new' : 'old'}.png` }).catch(() => {});
+        // 「表示する」で、引用もいっしょに元に戻る
+        await p.locator('.date-row').locator('xpath=ancestor::article').locator('.sf-ph button:has-text("表示する")').click();
+        await p.waitForTimeout(300);
+        const back = await look();
+        assert.equal(back.action, 'show', `${tag}: 表示したあと`);
+        assert.ok(back.quote && back.quoteText && back.quotePhoto && back.date, `${tag}: 表示したあとに引用が見える ${JSON.stringify(back)}`);
+        await p.close();
+      }
+    }
+    console.log('OK: 隠した投稿でもアイコンと名前の行は見せ、本文・画像・引用だけ隠す（旧 X・新 X、一覧・詳細、描き直し、表示する、開いたページの引用）');
   } finally {
     await h.ctx.close();
   }
