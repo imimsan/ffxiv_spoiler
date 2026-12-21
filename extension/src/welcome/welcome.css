@@ -37,7 +37,7 @@
 .pin-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
 .pin-steps li { display: flex; flex-direction: column; gap: 8px; font-size: 13px; counter-increment: pin; }
 .pin-steps li > span::before { content: counter(pin) ". "; font-weight: 600; }
-.pin-steps li > span { text-wrap: balance; }
+.pin-steps li > span { word-break: auto-phrase; }
 /* flex-direction と margin は、共通の .list（語の一覧）の指定が .pin-shot.list に当たらないよう、ここで決める */
 .pin-shot { height: 60px; margin: 0; border-radius: 14px; border: 1px solid var(--edge); background: var(--track); display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 0 12px; overflow: hidden; }
 .pin-shot.list { background: var(--hover); }
