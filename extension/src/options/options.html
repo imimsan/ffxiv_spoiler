@@ -8,11 +8,11 @@
   <script src="../ui/palette.js"></script>
 </head>
 <body>
-  <!-- 新しいデザイン（仕様 2.23）: 左にメニュー、右に 1 項目ずつのカード。狭い画面ではメニューを上に横並び -->
+  <!-- ガラスのデザイン（2026-12-21）: 左にメニュー、右に 1 項目ずつのすりガラスのカード。狭い画面ではメニューを上に横並び -->
   <div class="settings">
     <aside class="side">
       <div class="brand">
-        <img src="../../icons/icon48.png" alt="" width="32" height="32" />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
         <div><b id="brand-name"></b><span>設定</span></div>
       </div>
       <nav class="toc" aria-label="設定の項目">
@@ -51,7 +51,7 @@
     <!-- 「FF14 勢ではない」を、手動登録とは別の欄にした（2026-12-20 の決定。中身は同じ） -->
     <section class="card" id="sec-exclude">
       <h2>FF14 勢から外す人 <span class="count" id="exclude-count"></span></h2>
-      <p class="sub">自動判定やみんなの登録で FF14 勢になっても、ここにいる人は FF14 勢として扱いません（画像も投稿も、その人だからという理由では隠しません）。ネタバレ語・関連語を含む投稿は、ほかの人と同じように隠します。「がっちり」では、だれの画像・動画も隠します。</p>
+      <p class="sub">自動判定やみんなの登録で FF14 勢になっても、ここにいる人は FF14 勢として扱いません（画像も投稿も、その人だからという理由では隠しません）。ネタバレ語・FF14の話題の語を含む投稿は、ほかの人と同じように隠します。「がっちり」では、だれの画像・動画も隠します。</p>
       <p class="sub">外すと、みんなの登録に「この人は FF14 勢ではない」と知らせます。まちがって FF14 勢になった人を、みんなのリストから減らすためです。</p>
       <ul id="excludes" class="list"></ul>
       <form id="exclude-form" class="form">

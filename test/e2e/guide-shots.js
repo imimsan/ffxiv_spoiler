@@ -44,7 +44,7 @@ async function main() {
     await wel.close();
 
     // 2. ポップアップ
-    const pop = await newPage(360, 300);
+    const pop = await newPage(380, 600);
     await pop.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
     await pop.waitForTimeout(600);
     await save(pop, 'popup.jpg', { fullPage: true });
@@ -112,7 +112,7 @@ async function main() {
     await h.sw.evaluate(() =>
       chrome.storage.local.set({ readLater: [{ id: '206', handle: 'yasashii_hito', reason: 'care', t: Date.now() }] })
     );
-    const pop2 = await newPage(360, 300);
+    const pop2 = await newPage(380, 600);
     await pop2.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
     await pop2.waitForTimeout(600);
     await save(pop2, 'popup-off.jpg', { fullPage: true });

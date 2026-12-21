@@ -30,41 +30,58 @@ test('ポップアップ・設定・ようこそが palette.js を <head> で読
   assert.match(read('src/popup/popup.html'), /id="palette"/);
 });
 
-test('拡張機能の画面の CSS: パステルはいつも淡い色で、暗くなるのはダークだけ', () => {
+test('拡張機能の画面の CSS: ガラスのデザインの 4 色。パステルはいつも淡い色で、暗くなるのはダークだけ', () => {
   const css = read('src/ui/base.css');
-  // 決めた色（パステルブルー: 背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C）
-  assert.match(css, /:root \{\s*color-scheme: light;[^}]*--bg: #ffffff[^}]*--card: #eaf6ff[^}]*--fg: #1b3a5c[^}]*--pri-bg: #9ad4f5/);
-  // パステルピンク: 背景 #FFF0F5・ボタン #F7B6CC・文字 #5A2A3C
-  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--card: #fff0f5[^}]*--fg: #5a2a3c[^}]*--pri-bg: #f7b6cc/);
+  // ガラスのデザイン（2026-12-21）で決めた色。色ごとに情景の絵も持つ
+  assert.match(css, /:root \{\s*color-scheme: light;[^}]*--img: url\(img\/scene-blue\.webp\)[^}]*--base: #B6D8FB[^}]*--fg: #12305E/);
+  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--img: url\(img\/scene-pink\.webp\)[^}]*--base: #FAC8D6[^}]*--fg: #4A1F3D/);
+  for (const p of ['blue', 'pink', 'light', 'dark']) assert.ok(fs.existsSync(path.join(ext, `src/ui/img/scene-${p}.webp`)), `情景の絵 ${p}`);
   // パソコンのダークモードには合わせない
   for (const f of ['src/ui/base.css', 'src/ui/page.css', 'src/popup/popup.css', 'src/welcome/welcome.css']) {
     assert.doesNotMatch(read(f), /prefers-color-scheme/, f);
   }
-  // ライト・ダークはパソコンの設定に関係なく固定する（ダークの指定より後ろに置く）
+  // ライト・ダークはパソコンの設定に関係なく固定する
   const light = css.lastIndexOf('html[data-palette="light"] {');
   const darkFixed = css.lastIndexOf('html[data-palette="dark"] {');
-  assert.match(css.slice(light, css.indexOf('}', light)), /color-scheme: light;[^}]*--bg: #ffffff/);
-  assert.match(css.slice(darkFixed, css.indexOf('}', darkFixed)), /color-scheme: dark;[^}]*--bg: #000000/);
+  assert.match(css.slice(light, css.indexOf('}', light)), /color-scheme: light;[^}]*--base: #E4E9F3[^}]*--fg: #1B2340/);
+  assert.match(css.slice(darkFixed, css.indexOf('}', darkFixed)), /color-scheme: dark;[^}]*--base: #141833[^}]*--fg: #FFFFFF/);
+  // 書体は同梱したものだけ（外のサーバーから読まない）
+  for (const f of ['src/ui/base.css', 'src/ui/page.css', 'src/popup/popup.css', 'src/welcome/welcome.css']) {
+    assert.doesNotMatch(read(f), /url\(\s*["']?https?:/, f);
+  }
+  for (const f of ['inter.woff2', 'zenkaku-400.woff2', 'zenkaku-500.woff2', 'zenkaku-700.woff2']) assert.ok(fs.existsSync(path.join(ext, 'src/ui/fonts', f)), f);
+  // 動きを減らす設定の人には、雨を止める
+  assert.match(read('src/popup/popup.css'), /prefers-reduced-motion: reduce\) \{[^}]*\.rain line \{ animation: none; \}/);
 });
 
 test('X 上の CSS: 色ごとの値があり、X のテーマには合わせない（2026-12-20 の決定）', () => {
   const css = read('src/content/content.css');
-  // パステル: X が暗くても自分の背景と文字の色を持つ（帯 #D6ECFA / #FBDDE7）
-  assert.match(css, /html \{[^}]*--sf-fg: #1b3a5c[^}]*--sf-pri-bg: #9ad4f5[^}]*--sf-tint: #d6ecfa/);
-  assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-fg: #5a2a3c[^}]*--sf-pri-bg: #f7b6cc[^}]*--sf-tint: #fbdde7/);
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  // どの色も、自分の面の色と文字の色を持つ（X の白い文字を受け継がない）
+  assert.match(css, /html \{[^}]*--sf-fg: #12305e[^}]*--sf-base: #d2e7fd[^}]*--sf-pri-bg: #12305e/);
+  assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-fg: #4a1f3d[^}]*--sf-base: #fcdde6[^}]*--sf-pri-bg: #4a1f3d/);
   // ライトはいつも明るく、ダークはいつも暗い（X のテーマで地の色を変えない。変えるのは傘のボタンの色だけ）
-  assert.match(css, /html:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-pop-bg: #ffffff/);
-  assert.match(css, /html\[data-sf-palette="dark"\] \{[^}]*--sf-fg: #e7e9ea[^}]*--sf-pop-bg: #000000/);
-  assert.doesNotMatch(css, /html\[data-sf-theme="(dim|dark)"\][^{]*\{[^}]*--sf-(card|pop-bg|fg):/);
-  // 主なボタン・選択時のアイコン・通知はパステルの色を使う
+  assert.match(css, /html\[data-sf-palette="light"\] \{[^}]*--sf-fg: #1b2340[^}]*--sf-base: #eef1f8/);
+  assert.match(css, /html\[data-sf-palette="dark"\] \{[^}]*--sf-fg: #ffffff[^}]*--sf-base: #1c1d27/);
+  assert.doesNotMatch(noComments, /data-sf-theme[^{]*\{[^}]*--sf-(base|glass|fg|cover-bg):/);
+  // 面は透かさない: ガラスの面には、下に敷く色（--sf-base）を必ず重ねる（X が白でも黒でも同じに見える。読みやすさの試験もこの色で測る）
+  for (const sel of ['\n.sf-ph {', '.sf-mediabar,\n.sf-revealbar {', '\n.sf-compose {']) {
+    const i = css.indexOf(sel);
+    assert.ok(i >= 0, sel);
+    assert.match(css.slice(i, css.indexOf('}', i)), /background: var\(--sf-glass\) var\(--sf-base\);/, sel);
+  }
+  // 主なボタン・選択時のアイコン・通知は、色ごとの濃い色を使う
   for (const sel of ['.sf-btn.sf-primary', '.sf-sel-icon', '.sf-toast']) {
     const want = sel === '.sf-btn.sf-primary' ? /var\(--sf-pri-bg\)/ : /var\(--sf-chip-bg\)/;
     const i = css.indexOf(sel + ' {');
     assert.ok(i >= 0, sel);
     assert.match(css.slice(i, css.indexOf('}', i)), want, sel);
   }
-  // ライト・ダークは元の青。X の背景には合わせたまま
-  assert.match(css, /html:is\(\[data-sf-palette="light"\], \[data-sf-palette="dark"\]\) \{[^}]*--sf-accent: #1d9bf0/);
+  // X の上では、すりガラス・ぼかしを使わない（重くなる。spoiler-filter の守り）。試験が色を読めるよう color-mix も使わない
+  assert.doesNotMatch(noComments, /backdrop-filter/, 'すりガラス（重い）を使わない');
+  assert.doesNotMatch(noComments, /[^-]filter\s*:/, 'ぼかしなどの filter を使わない');
+  assert.doesNotMatch(noComments, /color-mix\(/);
+  assert.doesNotMatch(noComments, /@font-face|url\((?!"data:)/, '書体や画像のファイルを X のページに読み込まない');
   assert.match(read('src/content/content.js'), /\['light', 'dark', 'blue', 'pink'\]\.includes\(palette\)/);
 });
 
@@ -78,15 +95,14 @@ test('X 上: 「5 秒だけ見る」などの帯は、横並びの投稿の中�
   assert.match(block, /margin: 0 16px 12px 72px/);
 });
 
-test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち、ぼかし・画像ファイル・動きを使わない。模様は水玉（斜線はやめた）', () => {
+test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち、ぼかし・画像ファイル・動きを使わない。ガラスの面（グラデーションだけ）', () => {
   const css = read('src/content/content.css');
   const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const block = noComments(css.slice(css.indexOf('/* ---------- 画像・動画の「傘のカバー」'), css.indexOf('.sf-mediabar,')));
   const js = noComments(read('src/content/content.js'));
-  for (const p of ['pink', 'light', 'dark']) assert.match(block, new RegExp(`html\\[data-sf-palette="${p}"\\] \\{[^}]*--sf-cover-bg:`), p);
-  assert.match(block, /^html \{[^}]*--sf-cover-bg: #d6ecfa;/m, 'パステルブルーは帯と同じ色');
-  assert.match(block, /--sf-cover-pattern: radial-gradient/, '水玉が既定');
-  assert.doesNotMatch(block, /data-sf-cover="lines"/, '斜線の模様は使わない（2026-12-20 に水玉に決定）');
+  for (const p of ['pink', 'light', 'dark']) assert.match(css, new RegExp(`html\\[data-sf-palette="${p}"\\] \\{[^}]*--sf-cover-bg: linear-gradient\\([^;]*\\) #[0-9a-f]{6};`), p);
+  assert.match(css, /^html \{[^}]*--sf-cover-bg: linear-gradient\(160deg, #e9f3fe 0%, #d2e7fd 100%\) #d2e7fd;/m, 'パステルブルーは案内と同じ面');
+  assert.doesNotMatch(css, /radial-gradient|data-sf-cover="lines"/, '水玉・斜線の模様は使わない（2026-12-21 にガラスの面に決定）');
   assert.match(block, /visibility: hidden !important/, '元の画像は描かない');
   assert.match(block, /content: "ネタバレの可能性"/);
   for (const src of [block, js]) {

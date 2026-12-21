@@ -34,37 +34,33 @@
 
   // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
   const MASK = '●●●●●●';
-  const EYE = 'M12 5c4.5 0 8.3 2.9 10 7-1.7 4.1-5.5 7-10 7s-8.3-2.9-10-7c1.7-4.1 5.5-7 10-7zm0 2c-3.3 0-6.2 2-7.8 5 1.6 3 4.5 5 7.8 5s6.2-2 7.8-5c-1.6-3-4.5-5-7.8-5zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z';
+  // 伏せた語（左）と、目のボタン（右のボタンの並びに入れる）を返す
+  const EYE_PATHS = ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'];
   function maskedWord(text) {
-    const wrap = document.createElement('span');
-    wrap.className = 'grow';
-    const label = span(MASK, 'mask');
+    const label = span(MASK, 'grow mask');
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'eye';
+    b.className = 'btn eye';
     b.setAttribute('aria-label', '語を表示する（ネタバレ注意）');
     b.setAttribute('aria-pressed', 'false');
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', EYE);
-    svg.appendChild(path);
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of EYE_PATHS) {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    }
     b.appendChild(svg);
     b.addEventListener('click', () => {
       const show = label.textContent === MASK;
       label.textContent = show ? text : MASK;
-      label.className = show ? '' : 'mask';
+      label.className = show ? 'grow' : 'grow mask';
       b.setAttribute('aria-pressed', String(show));
       b.setAttribute('aria-label', show ? '語を伏せる' : '語を表示する（ネタバレ注意）');
     });
-    const row = document.createElement('span');
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
-    row.style.gap = '6px';
-    row.append(b, label);
-    wrap.appendChild(row);
-    return wrap;
+    return [label, b];
   }
   function empty(ul) {
     const e = li(span('まだありません'));
@@ -133,11 +129,14 @@
     ul.textContent = '';
     if (!words.length) empty(ul);
     for (const w of words.sort((a, b) => b.t - a.t)) {
+      const [word, eye] = maskedWord(w.label || w.value);
       ul.appendChild(
         li(
-          maskedWord(w.label || w.value),
-          span(w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語', 'badge' + (w.kind === 'related' ? ' no' : '')),
+          word,
+          // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
+          ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
           span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
+          eye,
           btn('取り消す', async () => {
             await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
             drawWords();
@@ -153,9 +152,11 @@
     ul.textContent = '';
     if (!words.length) empty(ul);
     for (const w of words.sort((a, b) => b.t - a.t)) {
+      const [word, eye] = maskedWord(w.v);
       ul.appendChild(
         li(
-          maskedWord(w.v),
+          word,
+          eye,
           btn('戻す', async () => {
             await send({ type: 'unmarkKnown', value: w.v });
             drawKnown();

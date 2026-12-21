@@ -1,128 +1,165 @@
-/* ポップアップ（仕様 2.23）。幅 360px。ふだんの状態は高さ 600px 以内に収める */
-body {
-  width: 360px; padding: 12px 14px 10px;
-  background-color: var(--page-bg);
-  background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px;
-}
-.head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.head h1 { font-size: 15px; flex: 1; }
+/* ポップアップ（ガラスのデザイン。2026-12-21）。幅 380px・高さ 600px。
+   後ろに情景の絵と雨、前にすりガラスのカード 1 枚。中身が多いとき（オフのあとの案内など）は、カードの中だけを送る */
+html, body { width: 380px; height: 600px; }
+body { position: relative; overflow: hidden; font-size: 13px; line-height: 1.55; background-image: var(--img); background-size: cover; background-position: center; }
+.rain { position: absolute; inset: 0; stroke: var(--rain); pointer-events: none; }
+.rain line { stroke-dasharray: 10 26; animation: fall 0.9s linear infinite; }
+@keyframes fall { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -36; } }
+.wrap { position: relative; height: 100%; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+
+/* 上の行: 傘の印・名前・発売までの日数・使い方・設定 */
+.head { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; }
+.head .logo { flex: none; }
+.head-text { margin-right: auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.head h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
+.days { font-size: 11px; color: var(--soft); white-space: nowrap; }
 .icon-btn {
-  width: 34px; height: 34px; border-radius: 50%; border: none; background: transparent; color: var(--sub);
-  display: grid; place-items: center; cursor: pointer;
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border-radius: 50%;
+  border: 1px solid var(--edge); background: var(--track); color: var(--fg); cursor: pointer;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
-.icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
-.icon-btn:hover { background: var(--hover); color: var(--fg); }
-.icon-btn:focus-visible, .preset:focus-visible, summary:focus-visible, .add input:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+.icon-btn:hover { background: var(--hover); }
+
+/* すりガラスのカード */
+.panel {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 18px;
+  border-radius: 28px; background: var(--pop-glass); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--hi), 0 24px 48px var(--shadow);
+  backdrop-filter: blur(12px) saturate(160%); -webkit-backdrop-filter: blur(12px) saturate(160%);
+  overflow-y: auto; scrollbar-width: none;
 }
+.panel > * { flex: none; }
 
 /* 傘のスイッチ */
-.hero {
-  display: flex; align-items: center; gap: 14px; padding: 14px; margin-bottom: 10px;
-  border-radius: 22px; background: var(--bg); border: 1.5px solid var(--line);
-  box-shadow: 0 6px 18px -12px rgba(15, 30, 60, 0.35);
-}
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* 押せることが分かるように: 乗せると少し浮き上がり、傘が揺れ、外の輪が広がる。押すと沈む */
+.hero { display: flex; align-items: center; gap: 16px; }
+/* 押せることが分かるように: 乗せると少し浮き上がる。押すと沈む */
 .power {
-  position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; padding: 0; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border: none; background: var(--pri-bg); color: var(--pri-fg); box-shadow: var(--pri-shadow), 0 0 0 6px var(--accent-soft);
-  font: inherit; transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  position: relative; flex: none; width: 112px; height: 112px; display: grid; place-items: center; padding: 0;
+  border-radius: 50%; border: 1px solid var(--edge); background: var(--pow); color: var(--fg); cursor: pointer; font: inherit;
+  box-shadow: 0 0 0 8px var(--track), 0 0 36px var(--glow), inset 0 1px 0 var(--hi);
+  transition: transform 0.18s ease;
 }
-.power:hover, .power:focus-visible { transform: translateY(-2px) scale(1.05); box-shadow: var(--pri-shadow), 0 0 0 10px var(--accent-soft), 0 10px 18px -8px rgba(15, 30, 60, 0.45); }
-.power:hover svg, .power:focus-visible svg { animation: sf-sway 0.9s ease-in-out infinite; }
-.power:active { transform: translateY(1px) scale(0.96); }
-.power:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-@keyframes sf-sway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-10deg); } 70% { transform: rotate(10deg); } }
-.power svg { width: 38px; height: 38px; fill: currentColor; transform-origin: 50% 85%; }
+.power:hover, .power:focus-visible { transform: translateY(-2px) scale(1.03); }
+.power:active { transform: translateY(1px) scale(0.97); }
+.power:focus-visible { outline-offset: 10px; }
+.power svg { grid-area: 1 / 1; }
+.power .canopy { fill: var(--umb); stroke: var(--umbline); }
+.power .shaft { stroke: var(--fg); }
+.power .furled { fill: var(--track); stroke: var(--fg); }
 .power .u-closed { display: none; }
-.power.off { background: var(--hover); color: var(--sub); box-shadow: inset 0 0 0 1.5px var(--line); }
-.power.off:hover, .power.off:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 8px var(--accent-soft), 0 10px 18px -8px rgba(15, 30, 60, 0.35); color: var(--accent-text); }
+.power.off { background: var(--track); box-shadow: none; }
 .power.off .u-open { display: none; }
 .power.off .u-closed { display: block; }
-.power:disabled { cursor: default; transform: none; box-shadow: inset 0 0 0 1.5px var(--line); }
-.power:disabled svg { animation: none; }
-/* オフまでの 5 秒。外の輪が減っていき、真ん中に残りの秒数 */
-.power .ring { position: absolute; inset: -7px; border-radius: 50%; pointer-events: none; display: none;
-  background: conic-gradient(var(--accent) calc(var(--left, 1) * 360deg), transparent 0);
-  -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px); mask: radial-gradient(circle, transparent 46px, #000 47px); }
+.power:disabled { cursor: default; transform: none; background: var(--track); box-shadow: none; opacity: 0.7; }
+/* オフまでの 5 秒: 外の輪が減っていき、真ん中に残りの秒数を出す（傘は薄くする） */
+.power .ring {
+  position: absolute; inset: -9px; border-radius: 50%; pointer-events: none; display: none;
+  background: conic-gradient(var(--fg) calc(var(--left, 1) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 61px, #000 62px); mask: radial-gradient(circle, transparent 61px, #000 62px);
+}
+.power-label { display: none; grid-area: 1 / 1; font-size: 48px; font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
+.power.counting { box-shadow: inset 0 1px 0 var(--hi); }
 .power.counting .ring { display: block; }
-.power.counting .power-label { font-size: 18px; }
+.power.counting .power-label { display: block; }
+.power.counting svg { opacity: 0.22; }
 @media (prefers-reduced-motion: reduce) {
-  /* 動きを減らす設定の人には、揺れ・浮き上がりを止め、色と輪の太さだけで知らせる */
+  .rain line { animation: none; }
   .power { transition: none; }
-  .power:hover svg, .power:focus-visible svg { animation: none; }
   .power:hover, .power:focus-visible, .power:active { transform: none; }
 }
-.power-label { font: 700 11px/1 var(--font); }
-.hero-text { min-width: 0; }
-.status { margin: 0; font-size: 18px; font-weight: 800; }
-.status-sub { margin: 2px 0 0; font-size: 12px; color: var(--sub); }
-.tabcount { margin: 6px 0 0; font-size: 13px; }
-.tabcount b { font-size: 20px; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.hero-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.status { margin: 0; font-size: 26px; font-weight: 300; line-height: 1.2; letter-spacing: 0.02em; }
+.counting + .hero-text .status { font-size: 19px; font-weight: 500; }
+.status-sub, .tabcount { margin: 0; font-size: 12px; color: var(--soft); }
+.tabcount b { font-size: 15px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.counting + .hero-text .tabcount { display: none; }
+#power-cancel { margin-top: 4px; border-radius: 999px; }
 
 /* 強さ */
-section { margin-bottom: 10px; }
-h2 { font-size: 12px; color: var(--sub); margin-bottom: 6px; font-weight: 700; }
-/* たたむ部分 */
-.fold { margin-top: 6px; }
+#strength { position: relative; display: flex; flex-direction: column; gap: 8px; }
+#strength h2 { font-size: 11px; font-weight: 500; letter-spacing: 0.16em; color: var(--soft); line-height: 25px; }
+.fine > summary {
+  position: absolute; top: 0; right: 0; list-style: none; cursor: pointer; padding: 4px 0;
+  font-size: 11px; color: var(--soft); text-decoration: underline; border-radius: 4px;
+}
+.fine > summary::-webkit-details-marker { display: none; }
+.fine .when-open, .fine[open] .when-closed { display: none; }
+.fine[open] .when-open { display: inline; }
+#strength:has(.fine[open]) #presets { display: none; }
+/* 3 つの強さは、名前だけの切り替えボタンにする（説明は下に 1 つだけ出す） */
+#presets { flex-wrap: nowrap; gap: 2px; padding: 4px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
+#presets .preset {
+  flex: 1; min-width: 0; height: 40px; padding: 0; border: none; border-radius: 12px; background: transparent;
+  align-items: center; justify-content: center;
+}
+#presets .preset:hover { background: var(--hover); }
+#presets .preset b { font-size: 13px; font-weight: 600; }
+#presets .preset span { display: none; }
+#presets .preset[aria-checked="true"], #levels .seg-btn.on { background: var(--selbg); color: var(--selfg); box-shadow: 0 2px 8px var(--shadow); }
+/* 細かく選ぶ: 1〜5（オフは傘のスイッチで） */
+#levels .seg-btn { height: 40px; font-size: 13px; }
+#levels .seg-btn[data-level="0"], #levels .seg-desc { display: none; }
+.level-desc { margin: 0; min-height: 60px; font-size: 12px; color: var(--soft); }
+/* たたんだ行を開いている間は、説明を出さない（高さ 600px に収めるため） */
+.panel:has(.fold[open]) .level-desc { display: none; }
+
+/* たたむ行（ネタバレ語を登録する・みんなの登録） */
+.folds { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.fold + .fold { border-top: 1px solid var(--line); }
 .fold > summary {
-  cursor: pointer; list-style: none; font-size: 13px; font-weight: 700; color: var(--accent-text);
-  padding: 6px 2px; border-radius: 8px; display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 8px; height: 44px; cursor: pointer; list-style: none;
+  font-weight: 500; border-radius: 8px;
 }
 .fold > summary::-webkit-details-marker { display: none; }
-.fold > summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform 0.15s; margin: 0 3px; }
-.fold[open] > summary::before { transform: rotate(45deg); }
-.fold #levels { padding-top: 6px; }
-.card { background: var(--bg); border: 1.5px solid var(--line); border-radius: 16px; padding: 4px 12px; margin-bottom: 8px; }
-.card[open] { padding-bottom: 10px; }
-.sum { margin-left: auto; font-weight: 400; color: var(--sub); font-size: 12px; }
-
-/* 登録 */
-.add { display: flex; gap: 6px; margin-top: 4px; }
-.add input {
-  flex: 1; min-width: 0; font: 14px/1.2 var(--font); color: var(--fg); background: var(--tint);
-  border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px;
-}
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* お知らせ */
-.notice { margin: 0 0 10px; padding: 10px 12px; border-radius: 16px; background: var(--tint); border: 1.5px dashed var(--accent); font-size: 13px; }
-.notice p { margin: 0 0 8px; }
-p.notice { margin-bottom: 10px; }
-.days { margin: -4px 4px 8px; font-size: 12px; color: var(--sub); }
-.toast { margin: 0 0 8px; padding: 10px 12px; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 13px; }
-.toast p { margin: 0 0 6px; }
-.toast .btn { color: var(--bg); border-color: currentColor; }
-.toast .row:empty { display: none; }
-.toast p:only-child, .toast p:has(+ .row:empty) { margin: 0; }
-.row { display: flex; gap: 6px; flex-wrap: wrap; }
-.btn.small { font-size: 13px; padding: 7px 12px; }
-.btn.ghost { color: var(--sub); font-weight: 700; border-style: dashed; }
-
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
-.stats .stat {
-  position: relative; cursor: help;
-  border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 4px; text-align: center; background: var(--tint);
-  display: flex; flex-direction: column;
-}
-.stats .stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 説明の吹き出し。カーソルを乗せる・キーボードで選ぶと出る。ポップアップの下端で切れないようタイルの上に出す。吹き出しにカーソルを移しても消えない。Esc で閉じる */
+.fold > summary svg { flex: none; margin-left: auto; }
+.fold[open] .ic-plus .v { opacity: 0; }
+.fold[open] .ic-chev { transform: rotate(180deg); }
+.sum { font-size: 11px; font-weight: 400; color: var(--soft); }
+.fold[open] .sum { display: none; }
+.fold-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+#stats-box .fold-body { padding-bottom: 4px; }
+.fold .note { font-size: 11px; }
+.add { display: flex; gap: 8px; }
+.add input { flex: 1; height: 40px; }
+.add .btn { min-height: 40px; padding: 0 18px; font-size: 13px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stats .stat { position: relative; display: flex; flex-direction: column; padding: 6px 12px; border-radius: 12px; background: var(--track); line-height: 1.3; cursor: help; }
+.stats b { font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.stats .stat > span:not(.tip) { font-size: 11px; color: var(--soft); }
+/* 説明の吹き出し。カーソルを乗せる・キーボードで選ぶと出る。カードの下端で切れないようタイルの上に出す。Esc で閉じる */
 .stats .tip {
   display: none; position: absolute; z-index: 5; bottom: calc(100% + 6px); left: 0; width: 210px;
-  padding: 8px 10px; border-radius: 12px; background: var(--fg); color: var(--bg);
-  font-size: 12px; line-height: 1.5; text-align: left; font-weight: 400; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  padding: 8px 10px; border-radius: 12px; background: var(--base); color: var(--fg); border: 1px solid var(--edge);
+  font-size: 12px; line-height: 1.5; font-weight: 400; box-shadow: 0 8px 20px var(--shadow);
 }
 .stats .tip::before { content: ""; position: absolute; bottom: -8px; left: 0; right: 0; height: 8px; }
 .stats .stat:nth-child(n + 3) .tip { left: auto; right: 0; }
 .stats .stat:hover .tip, .stats .stat:focus-visible .tip { display: block; }
 .stats .stat.tip-closed .tip { display: none; }
-.stats b { font-size: 15px; font-variant-numeric: tabular-nums; }
-.stats .stat > span:not(.tip) { color: var(--sub); font-size: 11px; }
-.note .link { font-size: 12px; padding: 0 2px; }
-.foot { display: flex; align-items: center; gap: 16px; padding-top: 6px; font-size: 13px; }
-.foot .foot-label { margin-left: auto; margin-right: -8px; color: var(--sub); font-size: 12px; font-weight: 700; }
-#power-cancel { margin-top: 8px; }
-.sync-msg { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--tint); font-size: 12px; font-weight: 700; }
-.sync-msg.ng { color: var(--warn, #c0392b); }
+.note .link { font-size: 11px; }
+.sync-msg { margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--track); font-size: 12px; font-weight: 600; }
+.sync-msg.ng { color: var(--warn); }
+
+/* お知らせ（停止中・節目の見直し・オフにしたあと・クリアしたら読む） */
+.notice { margin: 0; padding: 12px 14px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); font-size: 12px; }
+.notice p { margin: 0 0 8px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.notice .btn, .toast .btn { border-radius: 999px; }
+
+/* 下の行: 登録ページ・色 */
+.foot { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; }
+.site-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; margin-right: auto;
+  border-radius: 999px; border: none; background: var(--selbg); color: var(--selfg); font: 600 13px/1 var(--font); cursor: pointer;
+}
+.foot-label { font-size: 11px; color: var(--soft); }
+
+/* その場のお知らせ（登録した・取り消した）。カードの下に重ねて出す */
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
+  background: var(--selbg); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
+}
+.toast p { margin: 0 0 8px; }
+.toast .btn { border-color: currentColor; background: transparent; color: inherit; }
+.toast .row:empty { display: none; }
+.toast p:only-child, .toast p:has(+ .row:empty) { margin: 0; }

@@ -4,60 +4,58 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="dark" />
   <title>使い方ガイド</title>
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="reg-page guide-page">
-  <!-- 使い方ガイド（仕様 2.22）。画面写真は test/e2e/guide-shots.js で撮り直せる。語・人の名前はすべて架空 -->
+<body class="guide-page">
+  <!-- 使い方ガイド（仕様 2.22）。ガラスのデザイン（2026-12-21）。画面写真は test/e2e/guide-shots.js で撮り直せる。語・人の名前はすべて架空 -->
   <header class="top">
     <a class="brand" href="./">
-      <span class="logo" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+      <svg class="ic" aria-hidden="true"><use href="#umbrella" /></svg>
       <span class="brand-name"><b data-brand></b><small data-brand-en></small></span>
     </a>
     <button type="button" class="btn menu-btn" id="menu-btn" aria-label="メニュー" aria-expanded="false" aria-controls="nav">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
     <nav id="nav" class="nav">
       <a href="./#how">しくみ</a>
       <a href="guide.html" aria-current="page">使い方</a>
       <a href="./#list">ネタバレ語の一覧</a>
       <a href="register.html">語を登録する</a>
+      <a class="btn pri" data-store href="#">拡張機能を入れる</a>
     </nav>
   </header>
 
-  <section class="rhero" aria-labelledby="g-title">
-    <svg class="rhero-umb" aria-hidden="true"><use href="#umbrella" /></svg>
-    <div class="rhero-in">
-      <p class="rkicker">はじめての人へ</p>
-      <h1 id="g-title">使い方ガイド</h1>
-      <p class="rlead">入れた直後にすること、強さの選び方、隠れた投稿の見方、クリアしたあとの語の登録まで。<br class="pc-only" />困ったときは、いちばん下の「困ったとき」を見てください。</p>
+  <main class="main guide-main">
+    <div class="page-head">
+      <p class="eyebrow">ガイド</p>
+      <h1 id="g-title" class="h-page">使い方</h1>
+      <p class="rlead">入れた直後にすること、強さの選び方、隠れた投稿の見方、クリアしたあとの語の登録まで。困ったときは、いちばん下の「困ったとき」を見てください。</p>
     </div>
-  </section>
 
-  <div class="guide-wrap">
-    <nav class="toc" aria-label="もくじ">
-      <p class="toc-title">もくじ</p>
-      <ol>
-        <li><a href="#start">入れたらすること</a></li>
-        <li><a href="#level">強さを選ぶ</a></li>
-        <li><a href="#hidden">隠れた投稿と画像</a></li>
-        <li><a href="#words">語を登録する</a></li>
-        <li><a href="#people">人を登録する</a></li>
-        <li><a href="#compose">投稿するとき</a></li>
-        <li><a href="#settings">設定ページと便利機能</a></li>
-        <li><a href="#color">色</a></li>
-        <li><a href="#clear">クリアしたら</a></li>
-        <li><a href="#help">困ったとき</a></li>
-      </ol>
-    </nav>
+    <div class="guide-wrap">
+      <nav class="toc glass" aria-label="もくじ">
+        <ol>
+          <li><a href="#start">入れたらすること</a></li>
+          <li><a href="#level">強さを選ぶ</a></li>
+          <li><a href="#hidden">隠れた投稿と画像</a></li>
+          <li><a href="#words">語を登録する</a></li>
+          <li><a href="#people">人を登録する</a></li>
+          <li><a href="#compose">投稿するとき</a></li>
+          <li><a href="#settings">設定ページと便利機能</a></li>
+          <li><a href="#color">色</a></li>
+          <li><a href="#clear">クリアしたら</a></li>
+          <li><a href="#help">困ったとき</a></li>
+        </ol>
+      </nav>
 
-    <main class="guide-main">
+      <div class="chapters">
       <section id="start" class="card gsec">
         <h2><span class="gnum">1</span>入れたらすること</h2>
         <p><b>傘のアイコンをツールバーに出しておきましょう。</b>強さの切り替えや登録ページは、すべてこのアイコンから開きます。</p>
-        <figure>
+        <figure class="w560">
           <img src="guide/pin.jpg" width="554" height="111" alt="ピン留めの 3 つの手順。パズルのマーク、一覧のピン、傘のアイコン" loading="lazy" />
           <figcaption>右上のパズルのマーク → 一覧の「ネタバレよけ傘」のピン → ツールバーに傘のアイコンが出ます。</figcaption>
         </figure>
@@ -71,14 +69,14 @@
       <section id="level" class="card gsec">
         <h2><span class="gnum">2</span>強さを選ぶ</h2>
         <div class="gsplit">
-          <figure class="narrow">
+          <figure class="popup">
             <img src="guide/popup.jpg" width="360" height="547" alt="傘のアイコンを押すと出る画面。守っているかを表す大きな傘と、ゆるめ・ふつう・がっちりの 3 つの強さ" loading="lazy" />
             <figcaption>傘のアイコンを押すと出る画面</figcaption>
           </figure>
           <div>
             <p>傘のアイコンを押して、「守りの強さ」を <b>ゆるめ・ふつう・がっちり</b> の 3 つから選びます。迷ったら <b>ふつう</b>がおすすめです。2 と 4 は「細かく選ぶ（1〜5）」の中にあります。</p>
             <p>いちばん上の大きな傘がオン・オフのスイッチです（開いた傘＝守っている、閉じた傘＝オフ）。押すと 5 秒数えてからオフになり、数えている間にもう一度押すか「取り消す」で、守ったままにできます。オフのときに押すと、すぐ前の強さで守ります。</p>
-            <table class="gtable">
+            <div class="gtable-wrap"><table class="gtable">
               <thead><tr><th scope="col">強さ</th><th scope="col">隠すもの</th></tr></thead>
               <tbody>
                 <tr><th scope="row">オフ</th><td>何もしません（クリアした人向け）</td></tr>
@@ -88,8 +86,8 @@
                 <tr><th scope="row">4</th><td>＋ FF14をプレイしている人の投稿をまるごと</td></tr>
                 <tr><th scope="row">5（がっちり）</th><td>＋ だれの投稿でも画像・動画</td></tr>
               </tbody>
-            </table>
-            <p class="small sub">「ネタバレ語」「FF14の話題の語」は <a href="#words">4 章</a>、「FF14をプレイしている人（FF14 勢）」は <a href="#people">5 章</a>で説明します。「#ネタバレ注意」などのタグが付いた投稿は、強さ 1 から隠します。</p>
+            </table></div>
+            <p class="gnote">「ネタバレ語」「FF14の話題の語」は <a href="#words">4 章</a>、「FF14をプレイしている人（FF14 勢）」は <a href="#people">5 章</a>で説明します。「#ネタバレ注意」などのタグが付いた投稿は、強さ 1 から隠します。</p>
           </div>
         </div>
       </section>
@@ -97,7 +95,7 @@
       <section id="hidden" class="card gsec">
         <h2><span class="gnum">3</span>隠れた投稿と画像の見方</h2>
         <div class="gsplit">
-          <figure class="narrow">
+          <figure class="tall">
             <img src="guide/timeline.jpg" width="451" height="760" alt="X のタイムライン。ネタバレの可能性がある投稿が折りたたまれ、FF14 勢の画像が傘の模様のカバーで覆われている" loading="lazy" />
             <figcaption>上: たたまれた投稿　下: カバーで覆った画像</figcaption>
           </figure>
@@ -130,22 +128,26 @@
           <div class="way">
             <p class="way-h"><span class="gnum s">A</span>X で文字を選ぶ（いちばん手早い）</p>
             <img src="guide/select.jpg" width="451" height="200" alt="X の投稿で語を選ぶと、すぐ上に「ネタバレに追加」ボタンが出る" loading="lazy" />
-            <p class="small">投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すとネタバレ語として登録します。8 秒のあいだは画面下のお知らせから「取り消す」を選べます。強さがオフでも出ます。</p>
+            <p>投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すとネタバレ語として登録します。8 秒のあいだは画面下のお知らせから「取り消す」を選べます。強さがオフでも出ます。</p>
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">B</span>右クリック</p>
-            <p class="small">X で文字を選んで右クリック →「ネタバレに追加」。ネタバレ語として登録します。</p>
+            <p>X で文字を選んで右クリック →「ネタバレに追加」。ネタバレ語として登録します。</p>
+          </div>
+          <div class="way">
             <p class="way-h"><span class="gnum s">C</span>傘のアイコンの画面</p>
-            <p class="small">傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「取り消す」を選べます。オフにしているときは、はじめから開いています。</p>
+            <p>傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「取り消す」を選べます。オフにしているときは、はじめから開いています。</p>
+          </div>
+          <div class="way">
             <p class="way-h"><span class="gnum s">D</span>拡張機能の設定ページ</p>
             <img src="guide/options-words.jpg" width="681" height="405" alt="設定ページの「自分が登録したネタバレ語」と「語を追加する」の欄" loading="lazy" />
-            <p class="small">傘のアイコン → 右上の歯車 → 左のメニューの「自分の語」→「語を追加する」。1 語ずつ登録できます。登録した語の見直しと取り消しもここでできます。</p>
+            <p>傘のアイコン → 右上の歯車 → 左のメニューの「自分の語」→「語を追加する」。1 語ずつ登録できます。登録した語の見直しと取り消しもここでできます。</p>
           </div>
-          <div class="way wide">
+          <div class="way">
             <p class="way-h"><span class="gnum s">E</span>登録ページ（まとめて登録）</p>
             <img src="guide/register.jpg" width="650" height="466" alt="登録ページ。1 行に 1 語ずつ書いて登録する" loading="lazy" />
-            <p class="small">傘のアイコン → いちばん下の「登録ページ」で開きます。1 行に 1 語ずつ、何語でもまとめて登録できます。短すぎる語や重複は、送る前に教えてくれます。パソコンの Chrome・Edge で、拡張機能を入れていると使えます。</p>
-            <p><a class="btn pri" href="register.html">登録ページを開く</a></p>
+            <p>傘のアイコン → いちばん下の「登録ページ」で開きます。1 行に 1 語ずつ、何語でもまとめて登録できます。短すぎる語や重複は、送る前に教えてくれます。パソコンの Chrome・Edge で、拡張機能を入れていると使えます。</p>
+            <a class="btn pri" href="register.html">登録ページを開く</a>
           </div>
         </div>
       </section>
@@ -153,7 +155,7 @@
       <section id="people" class="card gsec">
         <h2><span class="gnum">5</span>人を登録する（FF14 勢）</h2>
         <div class="gsplit">
-          <figure class="narrow">
+          <figure>
             <img src="guide/menu.jpg" width="669" height="191" alt="投稿にマウスを乗せると右上に出る傘のマークを押したときのメニュー" loading="lazy" />
             <figcaption>投稿にマウスを乗せると、右上（「…」の左）に傘のマークが出ます</figcaption>
           </figure>
@@ -171,7 +173,7 @@
 
       <section id="compose" class="card gsec">
         <h2><span class="gnum">6</span>投稿するとき</h2>
-        <figure>
+        <figure class="w460">
           <img src="guide/compose.jpg" width="451" height="211" alt="書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出る" loading="lazy" />
         </figure>
         <p>書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出ます（語そのものは出しません）。「#ネタバレ注意 を付ける」でタグを足せます。送るのを止めたり、勝手に書き換えたりはしません。</p>
@@ -181,7 +183,7 @@
         <h2><span class="gnum">7</span>設定ページと便利機能</h2>
         <p><b>設定ページの開き方:</b> 傘のアイコン → 右上の歯車。または、傘のアイコンを右クリック →「オプション」。</p>
         <p>設定ページは、左のメニューから項目を選べます。登録した語・人の見直し、便利機能のオンとオフ、色、データの消去ができます。</p>
-        <figure>
+        <figure class="w680">
           <img src="guide/options-extra.jpg" width="681" height="391" alt="設定ページの便利機能。4 つのスイッチ" loading="lazy" />
           <figcaption>便利機能（はじめはすべてオン）</figcaption>
         </figure>
@@ -202,7 +204,7 @@
       <section id="clear" class="card gsec">
         <h2><span class="gnum">9</span>クリアしたら</h2>
         <div class="gsplit">
-          <figure class="narrow">
+          <figure class="tall">
             <img src="guide/popup-off.jpg" width="360" height="542" alt="オフにした画面。隠していた投稿の一覧を見るボタンと、語の登録欄が出ている" loading="lazy" />
             <figcaption>オフにすると「一覧を見る」が出ます</figcaption>
           </figure>
@@ -213,7 +215,7 @@
               <li>隠していた投稿があれば「一覧を見る」から、まとめて読めます（投稿の ID と投稿者だけを、このパソコンに最大 300 件控えています）。</li>
               <li>登録ページでまとめて登録することもできます（<a href="#words">4 章</a>）。後から追う人を守れます。</li>
             </ol>
-            <p class="small sub">ポップアップには「発売から何日目」が出ます。発売から 7・14・21 日目には、強さを見直すお知らせが出ます。</p>
+            <p class="gnote">ポップアップには「発売から何日目」が出ます。発売から 7・14・21 日目には、強さを見直すお知らせが出ます。</p>
           </div>
         </div>
       </section>
@@ -231,8 +233,9 @@
           <details><summary>送られるデータが気になる</summary><p>サーバーに送るのは、登録した語・種類・ランダムな匿名 ID だけです。投稿の本文や閲覧履歴は送りません。くわしくは <a href="privacy.html">プライバシーポリシー</a> を見てください。</p></details>
         </div>
       </section>
-    </main>
-  </div>
+      </div>
+    </div>
+  </main>
 
   <footer class="foot">
     <span class="sub">FF14 8.0 用・一定期間後に終了します</span>
@@ -240,7 +243,7 @@
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="umbrella" viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 1 9 8.5c-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0A9 9 0 0 1 12 4z" /><path d="M12 12.5V19a2 2 0 0 0 4 0" /><path d="M12 2.5V4" /></symbol>
+    <symbol id="umbrella" viewBox="0 0 24 24"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" stroke="none" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></symbol>
   </svg>
 
   <script src="brand.js"></script>

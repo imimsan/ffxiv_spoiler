@@ -17,83 +17,106 @@ html.sf-hide-trends [data-testid="trend"] {
 }
 
 /* ---------- 色（ライト・ダーク・パステルブルー・パステルピンク。設定の「色」で切り替え、content.js が data-sf-palette を付ける） ----------
-   投稿の背景は X のまま。傘の印・案内・帯・ボタン・通知だけ色を付ける。
-   パステルの 2 つは X が暗いテーマでもいつも淡い色で、背景と文字の色を自分で持つ（X の白い文字を受け継がない）。
-   ライト・ダークはパステルでない元の見た目（X の青）。X のテーマには合わせず、ライトはいつも明るく、ダークはいつも暗い
-   （2026-12-20 の決定。前は X のテーマに合わせていて、X がダークだとライト・ダークの帯が同じに見えた） */
+   ガラスのデザイン（2026-12-21）。投稿の背景は X のまま。案内・帯・カバー・ボタン・通知を、色ごとのガラスの面にする。
+   X の上では、すりガラス（backdrop-filter）・ぼかし（filter）・動きを足さない（重くなるため。spec の守り）。
+   ガラスの見た目は、斜めの淡いグラデーションと細い縁、上の縁の明るい線だけで作る。
+   面は透かさない（デザインの絵は X のブラックの上に置いた色。X が白でも同じに見えるよう、その色をそのまま塗る）。
+   色は X のテーマには合わせない（ライトはいつも明るく、ダークはいつも暗い。2026-12-20 の決定）。
+   文字の色は rgb / rgba で書く（読みやすさの試験 test/perf/a11y.js が読める形にするため） */
 
-/* パステルブルー（既定。背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
+/* パステルブルー（既定） */
 html {
-  --sf-font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  --sf-fg: #1b3a5c;
-  --sf-sub: #4a6580;
-  --sf-line: #c9dff0;
-  --sf-card: #eaf6ff;
-  --sf-pop-bg: #ffffff;
-  --sf-hover: rgba(27, 58, 92, 0.07);
-  --sf-warn: #c9182b;
-  --sf-shadow: 0 6px 24px rgba(27, 58, 92, 0.22), 0 0 2px rgba(27, 58, 92, 0.2);
-  --sf-accent: #3d8fd6;
-  --sf-accent-text: #1b3a5c;
-  --sf-accent-soft: #d6ecfa;
-  --sf-pri-bg: #9ad4f5;
-  --sf-pri-fg: #1b3a5c;
-  --sf-tint: #d6ecfa; /* X 上の帯・隠した投稿の案内 */
-  --sf-btn-bg: #ffffff;
-  --sf-pri-shadow: 0 3px 0 var(--sf-accent);
-  --sf-mark: var(--sf-accent); /* 投稿の右上の傘の印 */
-  /* 選択時のアイコンと通知の色 */
+  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --sf-fg: #12305e;
+  --sf-sub: rgba(18, 48, 94, 0.8);
+  --sf-line: rgba(18, 48, 94, 0.16);
+  --sf-edge: rgba(18, 48, 94, 0.22);   /* ガラスの縁 */
+  --sf-hi: rgba(255, 255, 255, 0.95);  /* 上の縁の明るい線 */
+  --sf-base: #d2e7fd;                  /* ガラスの面のいちばん濃いところ（下に敷く色） */
+  --sf-glass: linear-gradient(160deg, #e9f3fe 0%, #d2e7fd 100%);
+  --sf-hover: rgba(18, 48, 94, 0.08);
+  --sf-warn: #b3202c;
+  --sf-shadow: 0 16px 36px rgba(40, 90, 170, 0.24), 0 0 2px rgba(18, 48, 94, 0.2);
+  --sf-accent: #12305e;                /* フォーカスの輪 */
+  --sf-btn-line: rgba(18, 48, 94, 0.4);
+  --sf-pri-bg: #12305e;                /* 主なボタン・選択時のアイコン・通知 */
+  --sf-pri-fg: #ffffff;
   --sf-chip-bg: var(--sf-pri-bg);
   --sf-chip-fg: var(--sf-pri-fg);
+  --sf-icon: var(--sf-fg);
+  /* 投稿の右上の傘の印。ガラスの面ではなく X の背景の上に直接出るので、X のテーマで決める（下の「傘の印」） */
+  --sf-mark: #2f78bd;
+  /* 画像・動画のカバー */
+  --sf-cover-bg: linear-gradient(160deg, #e9f3fe 0%, #d2e7fd 100%) #d2e7fd;
+  --sf-cover-fg: #12305e;
+  --sf-cover-line: rgba(18, 48, 94, 0.22);
+  --sf-cover-pattern: linear-gradient(var(--sf-hi), var(--sf-hi)) 0 0 / 100% 1px no-repeat;
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2312305e' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%2312305e' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
 }
-/* パステルピンク（背景 #FFF0F5・パネル #FFFFFF・ボタン #F7B6CC・文字 #5A2A3C・帯 #FBDDE7） */
+/* パステルピンク */
 html[data-sf-palette="pink"] {
-  --sf-fg: #5a2a3c;
-  --sf-sub: #7a5262;
-  --sf-line: #f0cfdb;
-  --sf-card: #fff0f5;
-  --sf-hover: rgba(90, 42, 60, 0.07);
-  --sf-shadow: 0 6px 24px rgba(90, 42, 60, 0.22), 0 0 2px rgba(90, 42, 60, 0.2);
-  --sf-accent: #e8679b;
-  --sf-accent-text: #5a2a3c;
-  --sf-accent-soft: #fbdde7;
-  --sf-pri-bg: #f7b6cc;
-  --sf-pri-fg: #5a2a3c;
-  --sf-tint: #fbdde7;
+  --sf-fg: #4a1f3d;
+  --sf-sub: rgba(74, 31, 61, 0.8);
+  --sf-line: rgba(74, 31, 61, 0.16);
+  --sf-edge: rgba(74, 31, 61, 0.22);
+  --sf-base: #fcdde6;
+  --sf-glass: linear-gradient(160deg, #feeff3 0%, #fcdde6 100%);
+  --sf-hover: rgba(74, 31, 61, 0.08);
+  --sf-shadow: 0 16px 36px rgba(160, 70, 120, 0.24), 0 0 2px rgba(74, 31, 61, 0.2);
+  --sf-accent: #4a1f3d;
+  --sf-btn-line: rgba(74, 31, 61, 0.4);
+  --sf-pri-bg: #4a1f3d;
+  --sf-mark: #c2416f;
+  --sf-cover-bg: linear-gradient(160deg, #feeff3 0%, #fcdde6 100%) #fcdde6;
+  --sf-cover-fg: #4a1f3d;
+  --sf-cover-line: rgba(74, 31, 61, 0.22);
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234a1f3d' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%234a1f3d' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
 }
-/* ライト・ダーク: 元の見た目（X の青）。ライトは X のライト、ダークは X のブラックと同じ色で固定する */
-html:is([data-sf-palette="light"], [data-sf-palette="dark"]) {
-  --sf-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  --sf-fg: #0f1419;
-  --sf-sub: #536471;
-  --sf-line: #eff3f4;
-  --sf-card: #f7f9f9;
-  --sf-pop-bg: #ffffff;
-  --sf-hover: rgba(15, 20, 25, 0.06);
-  --sf-warn: #c9182b;
-  --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.2), 0 0 3px 1px rgba(101, 119, 134, 0.15);
-  --sf-accent: #1d9bf0;
-  --sf-accent-text: #1d9bf0;
-  --sf-accent-soft: rgba(29, 155, 240, 0.12);
-  --sf-pri-bg: var(--sf-fg);
-  --sf-pri-fg: var(--sf-pop-bg);
-  --sf-pri-shadow: none;
-  --sf-tint: var(--sf-card);
-  --sf-btn-bg: transparent;
-  --sf-chip-bg: #1d9bf0;
-  --sf-chip-fg: #ffffff;
-  --sf-mark: var(--sf-sub);
+/* ライト */
+html[data-sf-palette="light"] {
+  --sf-fg: #1b2340;
+  --sf-sub: rgba(27, 35, 64, 0.8);
+  --sf-line: rgba(27, 35, 64, 0.16);
+  --sf-edge: rgba(27, 35, 64, 0.22);
+  --sf-base: #eef1f8;
+  --sf-glass: linear-gradient(160deg, #f7f8fb 0%, #eef1f8 100%);
+  --sf-hover: rgba(27, 35, 64, 0.08);
+  --sf-shadow: 0 16px 36px rgba(60, 76, 120, 0.22), 0 0 2px rgba(27, 35, 64, 0.2);
+  --sf-accent: #1b2340;
+  --sf-btn-line: rgba(27, 35, 64, 0.4);
+  --sf-pri-bg: #1b2340;
+  --sf-mark: #536471;
+  --sf-cover-bg: linear-gradient(160deg, #f7f8fb 0%, #eef1f8 100%) #eef1f8;
+  --sf-cover-fg: #1b2340;
+  --sf-cover-line: rgba(27, 35, 64, 0.22);
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231b2340' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%231b2340' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
 }
+/* ダーク（デザインの絵の色。白 18% と青紫 14% を X のブラックの上に重ねた色） */
 html[data-sf-palette="dark"] {
-  --sf-fg: #e7e9ea;
-  --sf-sub: #8b98a5;
-  --sf-line: #2f3336;
-  --sf-card: #16181c;
-  --sf-pop-bg: #000000;
-  --sf-hover: rgba(231, 233, 234, 0.08);
-  --sf-warn: #f4636e;
-  --sf-shadow: 0 0 15px rgba(101, 119, 134, 0.35), 0 0 3px 1px rgba(101, 119, 134, 0.3);
+  --sf-fg: #ffffff;
+  --sf-sub: rgba(255, 255, 255, 0.84);
+  --sf-line: rgba(255, 255, 255, 0.16);
+  --sf-edge: rgba(255, 255, 255, 0.26);
+  --sf-hi: rgba(255, 255, 255, 0.35);
+  --sf-base: #1c1d27;
+  --sf-glass: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%);
+  --sf-hover: rgba(255, 255, 255, 0.12);
+  --sf-warn: #ffb0b6;
+  --sf-shadow: 0 16px 36px rgba(4, 6, 22, 0.5), 0 0 2px rgba(255, 255, 255, 0.3);
+  --sf-accent: #ffffff;
+  --sf-btn-line: rgba(255, 255, 255, 0.4);
+  --sf-pri-bg: #ffffff;
+  --sf-pri-fg: #141833;
+  --sf-mark: #536471;
+  --sf-cover-bg: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%) #1c1d27;
+  --sf-cover-fg: #ffffff;
+  --sf-cover-line: rgba(255, 255, 255, 0.26);
+  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
 }
+/* 傘の印: X が暗いテーマのときは明るい色にする（X の背景に対して 3:1 以上。test/perf/a11y.js） */
+html:is([data-sf-theme="dim"], [data-sf-theme="dark"]) { --sf-mark: #6cb3ee; }
+html:is([data-sf-theme="dim"], [data-sf-theme="dark"])[data-sf-palette="pink"] { --sf-mark: #e8679b; }
+html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #8b98a5; }
 
 /* 傘のボタンを置くための基準。X が位置の決め方を指定していればそちらを優先する（:where で強さを 0 にする） */
 :where([data-sf-done]) {
@@ -123,17 +146,19 @@ html[data-sf-palette="dark"] {
   align-self: flex-start;
 }
 
+/* ガラスの面: 傘の印と見出し・理由が 1 段目、ボタンが 2 段目 */
 .sf-ph {
-  font: 15px/1.45 var(--sf-font);
+  font: 15px/1.5 var(--sf-font);
   color: var(--sf-fg);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px 10px;
   margin: 10px 16px;
-  padding: 12px 14px;
+  padding: 18px;
   border-radius: 20px;
-  background: var(--sf-tint);
-  border: 1.5px dashed var(--sf-accent);
+  background: var(--sf-glass) var(--sf-base);
+  border: 1px solid var(--sf-edge);
+  box-shadow: inset 0 1px 0 var(--sf-hi);
   cursor: default;
   flex-wrap: wrap;
   flex: 1 1 auto;
@@ -141,11 +166,9 @@ html[data-sf-palette="dark"] {
 }
 .sf-ph-icon {
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--sf-accent-soft);
-  color: var(--sf-accent);
+  width: 22px;
+  height: 22px;
+  color: var(--sf-fg);
   display: grid;
   place-items: center;
 }
@@ -157,18 +180,23 @@ html[data-sf-palette="dark"] {
   height: 20px;
   fill: currentColor;
 }
+.sf-ph-icon svg {
+  width: 22px;
+  height: 22px;
+}
 .sf-ph-body {
-  flex: 1 1 200px;
+  flex: 1 1 calc(100% - 40px);
   min-width: 0;
 }
 .sf-ph-title {
-  font-weight: 700;
+  font-weight: 600;
 }
 .sf-ph-reason {
   color: var(--sf-sub);
   font-size: 13px;
 }
 .sf-ph-actions {
+  flex: 1 1 100%;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -176,38 +204,9 @@ html[data-sf-palette="dark"] {
 
 /* ---------- 画像・動画の「傘のカバー」 ----------
    元の画像は描かず（visibility: hidden）、色の付いたカバーで覆って、傘の印と「ネタバレの可能性」を真ん中に出す。
-   カバーの色は X のテーマではなく、設定の「色」で決まる（ライト=淡い灰色・ダーク=濃い紺・パステル=帯と同じ淡い色）。
-   重くならないように、ぼかし（filter / backdrop-filter）・画像ファイル・動きは使わない。模様は CSS のグラデーションだけ。
-   模様は水玉（2026-12-20 に決定。斜線の案はやめた） */
-html {
-  --sf-cover-bg: #d6ecfa;
-  --sf-cover-fg: #1b3a5c;
-  --sf-cover-dot: rgba(27, 58, 92, 0.10);
-  --sf-cover-line: #b9d9ef;
-  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231b3a5c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
-  --sf-cover-pattern: radial-gradient(circle, var(--sf-cover-dot) 1.6px, transparent 2.2px) 0 0 / 14px 14px;
-}
-html[data-sf-palette="pink"] {
-  --sf-cover-bg: #fbdde7;
-  --sf-cover-fg: #5a2a3c;
-  --sf-cover-dot: rgba(90, 42, 60, 0.10);
-  --sf-cover-line: #efc3d3;
-  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235a2a3c' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
-}
-html[data-sf-palette="light"] {
-  --sf-cover-bg: #eef1f4;
-  --sf-cover-fg: #4b5560;
-  --sf-cover-dot: rgba(75, 85, 96, 0.10);
-  --sf-cover-line: #d5dbe1;
-  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234b5560' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
-}
-html[data-sf-palette="dark"] {
-  --sf-cover-bg: #1b2838;
-  --sf-cover-fg: #d6dde5;
-  --sf-cover-dot: rgba(214, 221, 229, 0.10);
-  --sf-cover-line: #2f4256;
-  --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d6dde5' d='M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'/%3E%3C/svg%3E");
-}
+   カバーの色は X のテーマではなく、設定の「色」で決まる（上の --sf-cover-*）。
+   重くならないように、ぼかし（filter / backdrop-filter）・画像ファイル・動きは使わない。
+   ガラスの面（斜めのグラデーション・細い縁・上の縁の明るい線）だけにした（2026-12-21。水玉はやめた） */
 /* カバーを重ねる基準。X は画像を絶対位置で全面に置いているので、その指定を上書きしない
    （以前は上書きしていて、画像の高さが 0 になり、空の枠が残ったり、投稿どうしが重なったりしていた）。
    :where で強さを 0 にし、X が何も指定していないときだけ効かせる */
@@ -260,16 +259,17 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-mediabar,
 .sf-revealbar {
   font: 13px/1.45 var(--sf-font);
-  color: var(--sf-sub);
+  color: var(--sf-fg);
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0 16px 12px 72px;
-  padding: 6px 8px 6px 12px;
+  padding: 8px 10px 8px 14px;
   border-radius: 20px;
   flex-wrap: wrap;
-  background: var(--sf-tint);
-  border: 1.5px solid var(--sf-line);
+  background: var(--sf-glass) var(--sf-base);
+  border: 1px solid var(--sf-edge);
+  box-shadow: inset 0 1px 0 var(--sf-hi);
   cursor: default;
   /* 横並びの投稿の中でも、1 行ぶんの幅で下に置く。左右の余白と合わせて 100% を 1px 超えるので必ず折り返す */
   box-sizing: border-box;
@@ -295,7 +295,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-revealbar svg {
   width: 16px;
   height: 16px;
-  color: var(--sf-accent);
+  color: var(--sf-icon);
   flex: 0 0 auto;
 }
 .sf-mediabar .sf-msg,
@@ -311,14 +311,15 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   display: none !important;
 }
 
-/* ---------- ボタン ---------- */
+/* ---------- ボタン ----------
+   丸い形。主なボタンは塗り、ほかは細い縁だけ。案内の中のボタンは高さ 44px（押しやすさ）、帯の中の小さいボタンは 32px */
 .sf-btn {
   font: 700 14px/1 var(--sf-font);
-  border: 1.5px solid var(--sf-line);
+  border: 1px solid var(--sf-btn-line);
   border-radius: 999px;
-  padding: 8px 16px;
-  min-height: 32px;
-  background: var(--sf-btn-bg);
+  padding: 0 18px;
+  min-height: 44px;
+  background: transparent;
   color: var(--sf-fg);
   cursor: pointer;
   white-space: nowrap;
@@ -330,23 +331,26 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   background: var(--sf-pri-bg);
   border-color: var(--sf-pri-bg);
   color: var(--sf-pri-fg);
-  box-shadow: var(--sf-pri-shadow);
 }
 .sf-btn.sf-primary:hover {
   background: var(--sf-pri-bg);
-  filter: brightness(1.04);
+  opacity: 0.9;
 }
 .sf-btn.sf-small {
   font-size: 13px;
-  padding: 5px 12px;
-  min-height: 0;
+  padding: 0 14px;
+  min-height: 32px;
 }
 .sf-btn:focus-visible,
 .sf-menu button:focus-visible,
-.sf-pop button:focus-visible,
+.sf-pop button:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 2px;
+}
+/* X の背景の上に直接出る部品は、X のテーマに合わせた色の輪にする */
 .sf-menu-btn:focus-visible,
 .sf-sel-icon:focus-visible {
-  outline: 2px solid var(--sf-accent);
+  outline: 2px solid var(--sf-mark);
   outline-offset: 2px;
 }
 
@@ -386,8 +390,8 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-menu-btn:hover,
 .sf-menu-btn[aria-expanded="true"] {
   opacity: 1;
-  color: var(--sf-accent);
-  background: var(--sf-accent-soft);
+  color: var(--sf-pri-fg);
+  background: var(--sf-pri-bg);
 }
 [data-sf-action="hide"] > .sf-menu-btn {
   display: none !important;
@@ -398,10 +402,11 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   position: absolute;
   z-index: 2147483646;
   font: 15px/1.4 var(--sf-font);
-  background: var(--sf-pop-bg);
+  background: var(--sf-glass) var(--sf-base);
   color: var(--sf-fg);
+  border: 1px solid var(--sf-edge);
   border-radius: 20px;
-  box-shadow: var(--sf-shadow);
+  box-shadow: inset 0 1px 0 var(--sf-hi), var(--sf-shadow);
   padding: 6px;
   min-width: 240px;
   overflow: hidden;
@@ -423,7 +428,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-menu-head svg {
   width: 14px;
   height: 14px;
-  fill: var(--sf-accent);
+  fill: var(--sf-icon);
   flex: 0 0 auto;
 }
 .sf-menu button,
@@ -435,7 +440,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   text-align: left;
   border: none;
   background: transparent;
-  font: 700 15px/1.3 var(--sf-font);
+  font: 600 15px/1.3 var(--sf-font);
   color: inherit;
   padding: 11px 16px;
   border-radius: 12px;
@@ -469,14 +474,14 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   font: 700 14px/1 var(--sf-font);
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
   display: flex;
   align-items: center;
   gap: 6px;
   animation: sf-pop-in 0.12s ease-out;
 }
 .sf-sel-icon:hover {
-  filter: brightness(1.08);
+  opacity: 0.9;
 }
 .sf-sel-icon svg {
   width: 18px;
@@ -514,7 +519,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   color: var(--sf-chip-fg);
   padding: 12px 20px;
   border-radius: 24px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
   max-width: min(640px, 92vw);
   display: flex;
   align-items: center;
@@ -530,7 +535,8 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   border-color: currentColor;
 }
 .sf-toast .sf-btn:hover {
-  background: rgba(255, 255, 255, 0.35);
+  background: transparent;
+  opacity: 0.8;
 }
 @keyframes sf-toast-in {
   from {
@@ -562,14 +568,14 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   border-radius: 20px;
   font: 14px/1.45 var(--sf-font);
   color: var(--sf-fg);
-  background: var(--sf-pop-bg);
-  box-shadow: var(--sf-shadow);
-  border: 1px solid var(--sf-line);
+  background: var(--sf-glass) var(--sf-base);
+  box-shadow: inset 0 1px 0 var(--sf-hi), var(--sf-shadow);
+  border: 1px solid var(--sf-edge);
 }
 .sf-stop svg {
   width: 20px;
   height: 20px;
-  fill: var(--sf-accent);
+  fill: var(--sf-icon);
   flex: 0 0 auto;
 }
 .sf-stop .sf-msg {
@@ -585,46 +591,17 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   align-items: center;
   gap: 8px 10px;
   margin: 8px 0 4px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 20px;
-  background: var(--sf-tint);
-  border: 1.5px dashed var(--sf-accent);
+  background: var(--sf-glass) var(--sf-base);
+  border: 1px solid var(--sf-edge);
+  box-shadow: inset 0 1px 0 var(--sf-hi);
 }
 .sf-compose .sf-msg {
   flex: 1 1 240px;
 }
 
-/* ---------- 読みやすさの直し（仕様 2.23。test/perf/a11y.js の基準: アイコン・傘のボタンは背景と 3:1、文字は 4.5:1） ----------
-   淡い帯の上のアイコンと、投稿の右上の傘のボタンを一段濃くする。X ブラックでの補足文字を明るくする */
-html { --sf-icon: #2f78bd; --sf-mark: #2f78bd; }
-html[data-sf-palette="pink"] { --sf-icon: #c2416f; --sf-mark: #c2416f; }
-/* 傘のボタンは X の背景の上に直接出るので、X が暗いときは明るい色にする */
-html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):not([data-sf-palette="light"]):not([data-sf-palette="dark"]) { --sf-mark: var(--sf-accent); }
-html[data-sf-palette="light"] { --sf-icon: #1a8cd8; }
-html[data-sf-palette="dark"] { --sf-icon: #1d9bf0; }
-/* 傘のボタンは帯ではなく X の背景の上に出るので、色を固定したライト・ダークでも X のテーマで決める */
-html:is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #536471; }
-html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="light"], [data-sf-palette="dark"]) { --sf-mark: #8b98a5; }
-.sf-ph-icon,
-/* 操作の行（名前の行）のすぐ下、同じ列の中に置いたとき（content.js の attachBar）。列の幅に合わせる */
-.sf-mediabar.sf-in-col,
-.sf-revealbar.sf-in-col,
-.sf-ph.sf-in-col {
-  margin: 8px 0 4px;
-  flex: none;
-  width: auto;
-  align-self: stretch;
-}
-/* 投稿の中に置くと重なったときに、投稿のすぐ下（外）へ置き直したもの */
-.sf-mediabar.sf-bar-out,
-.sf-revealbar.sf-bar-out {
-  margin: 0 16px 12px 72px;
-  flex: none;
-}
-.sf-mediabar svg,
-.sf-revealbar svg {
-  color: var(--sf-icon);
-}
+/* 傘のボタンは、薄くしすぎない（X の背景に対して 3:1 以上を保つ） */
 .sf-menu-btn { opacity: 0.9; }
 
 /* 開いた投稿で、隠すもとになった語（content.js の highlightWords）。X のテーマに関係なく読めるよう、文字の色も決める */

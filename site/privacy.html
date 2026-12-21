@@ -3,12 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
   <title>プライバシーポリシー</title>
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="card doc">
+  <!-- 文書ページ。ガラスのデザイン（2026-12-21） -->
+  <header class="top">
+    <a class="brand" href="./">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" stroke="none" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+      <span class="brand-name"><b data-brand></b></span>
+    </a>
+  </header>
+  <main class="main">
+  <div class="card doc">
   <h1>プライバシーポリシー</h1>
   <p><span data-brand></span>（以下「本拡張機能」）の情報の扱いについて説明します。</p>
 
@@ -39,8 +48,12 @@
   <h2>第三者への提供</h2>
   <p>集めた情報を第三者に販売・提供することはありません。サーバーは Cloudflare のサービスを使っています。</p>
 
-  <p><a href="index.html">登録ページに戻る</a></p>
+  <p class="back"><a class="btn" href="index.html">登録ページに戻る</a></p>
+  </div>
   </main>
+  <footer class="foot">
+    <span class="sub">FF14 8.0 用・一定期間後に終了します</span>
+  </footer>
   <script src="brand.js"></script>
   <script src="brand-apply.js"></script>
 </body>

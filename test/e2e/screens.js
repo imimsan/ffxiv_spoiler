@@ -57,7 +57,7 @@ async function main() {
 
   // 2. ポップアップ（レベル）
   const pop = await h.ctx.newPage();
-  await pop.setViewportSize({ width: 360, height: 600 });
+  await pop.setViewportSize({ width: 380, height: 600 });
   await pop.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
   await pop.waitForTimeout(500);
   await render('2-levels.png', frame({

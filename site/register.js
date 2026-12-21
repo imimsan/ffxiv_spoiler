@@ -225,6 +225,8 @@
   view('checking');
   EXT.detect().then((r) => {
     if (r.state !== 'connected') return view(r.state);
+    // つながっているなら、上の帯の「拡張機能を入れる」は出さない（トップと同じ）
+    document.querySelectorAll('.install-only').forEach((e) => e.classList.add('hidden'));
     if (remembered()) openForm();
     else view('confirm');
   });

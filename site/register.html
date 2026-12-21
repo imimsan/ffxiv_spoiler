@@ -4,49 +4,47 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="dark" />
   <title>ネタバレ語を登録する</title>
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="reg-page">
-  <!-- 語の登録ページ（仕様 2.22）。見た目はトップの「夜の雨」と「かわいいブルー」に合わせる -->
+  <!-- 語の登録ページ（仕様 2.22）。ガラスのデザイン（2026-12-21） -->
   <header class="top">
     <a class="brand" href="./">
-      <span class="logo" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+      <svg class="ic" aria-hidden="true"><use href="#umbrella" /></svg>
       <span class="brand-name"><b data-brand></b><small data-brand-en></small></span>
     </a>
     <button type="button" class="btn menu-btn" id="menu-btn" aria-label="メニュー" aria-expanded="false" aria-controls="nav">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
     <nav id="nav" class="nav">
       <a href="./#how">しくみ</a>
       <a href="guide.html">使い方</a>
       <a href="./#list">ネタバレ語の一覧</a>
       <a href="register.html" aria-current="page">語を登録する</a>
+      <a class="btn pri install-only" data-store href="#">拡張機能を入れる</a>
     </nav>
   </header>
 
-  <!-- 夜の帯: 見出しと 3 つの手順 -->
-  <section class="rhero" aria-labelledby="r-title">
-    <svg class="rhero-umb" aria-hidden="true"><use href="#umbrella" /></svg>
-    <div class="rhero-in">
-      <p class="rkicker">クリアした人へ</p>
-      <h1 id="r-title">ネタバレ語を登録する</h1>
-      <p class="rlead">あなたが登録した語が、後から追う人の傘になります。<br class="pc-only" /><span data-threshold>2</span> 人が同じ語を登録すると、利用者全員に配られます。</p>
+  <main class="main reg-main">
+    <!-- 見出しと 3 つの手順 -->
+    <div class="page-head">
+      <p class="eyebrow">クリアした人へ</p>
+      <h1 id="r-title" class="h-page">語を登録する</h1>
+      <p class="rlead">あなたが登録した語が、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると、利用者全員に配られます。</p>
       <ol class="rsteps" id="steps">
         <li data-step="1"><span class="rnum">1</span>拡張機能とつなぐ</li>
         <li data-step="2"><span class="rnum">2</span>クリアの確認</li>
         <li data-step="3"><span class="rnum">3</span>語を書いて登録</li>
       </ol>
     </div>
-  </section>
 
-  <main class="main reg-main">
     <!-- 調べている間 -->
     <div id="st-checking" class="card center-card" role="status">
       <div class="center-head">
-        <span class="logo lg spin" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+        <span class="logo spin" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
         <h2>拡張機能をさがしています…</h2>
       </div>
     </div>
@@ -54,20 +52,20 @@
     <!-- スマホ・Chrome 以外 -->
     <div id="st-unsupported" class="card center-card hidden">
       <div class="center-head">
-        <span class="logo lg" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></span>
+        <span class="logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></span>
         <h2>パソコンの Chrome か Edge で開いてください</h2>
       </div>
       <p>登録は、拡張機能を入れたパソコンのブラウザから行います。スマホや、Chrome・Edge 以外のブラウザでは登録できません。</p>
       <div class="btns">
         <button type="button" class="btn pri" data-copy-url>このページの URL をコピー</button>
       </div>
-      <p class="small sub" data-copied hidden>コピーしました。パソコンに送って開いてください。</p>
+      <p class="small" data-copied hidden>コピーしました。パソコンに送って開いてください。</p>
     </div>
 
     <!-- 拡張機能が見つからない -->
     <div id="st-missing" class="card center-card hidden">
       <div class="center-head">
-        <span class="logo lg" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+        <span class="logo" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
         <h2>拡張機能が見つかりません</h2>
       </div>
       <p>登録した語は、拡張機能が匿名の ID をつけてサーバーに送ります。そのため、登録には拡張機能が必要です。</p>
@@ -85,7 +83,7 @@
     <!-- 入っているのに、つながらない -->
     <div id="st-blocked" class="card center-card hidden">
       <div class="center-head">
-        <span class="logo lg warn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /><path d="M4 4l16 16" /></svg></span>
+        <span class="logo warn" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /><path d="M4 4l16 16" /></svg></span>
         <h2>拡張機能は入っていますが、このページとつながりません</h2>
       </div>
       <p>次の順に試してください。</p>
@@ -105,7 +103,7 @@
     <!-- クリアの確認（未クリアの人に、みんなの語を見せないため） -->
     <div id="st-confirm" class="card center-card hidden">
       <div class="center-head">
-        <span class="logo lg" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+        <span class="logo" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
         <h2>ストーリーはクリアしましたか？</h2>
       </div>
       <p>この先では、あなたが登録した語がそのまま表示されます。8.0「白銀のワンダラー」のメインストーリーをクリアしてから進んでください。</p>
@@ -119,13 +117,13 @@
 
     <!-- 登録 -->
     <div id="st-form" class="reg-grid hidden">
-      <section class="card reg-card" aria-labelledby="f-title">
+      <section class="card sect reg-card" aria-labelledby="f-title">
         <h2 id="f-title">語を書く</h2>
 
         <!-- 登録するのは「ネタバレ語」だけ（2026-12-20 決定。関連語は運営のリスト） -->
 
         <label class="field" for="words">登録する語 <span class="sub">1 行に 1 語・3 文字以上</span></label>
-        <textarea id="words" rows="5" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前&#10;例）その略称・愛称（別の行に）" aria-describedby="words-help"></textarea>
+        <textarea id="words" rows="6" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前&#10;例）その略称・愛称（別の行に）" aria-describedby="words-help"></textarea>
         <p id="words-help" class="small sub">全角・半角、ひらがな・カタカナ、空白の違いは自動でそろえます。略称や愛称は、別の行に書いてください。まとめて 100 語まで。</p>
 
         <!-- 1 行ずつの下見 -->
@@ -133,18 +131,18 @@
 
         <div class="send">
           <span class="small sub kbd-hint pc-only"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> でも登録できます</span>
-          <button id="submit" type="button" class="btn pri big" disabled>登録する</button>
+          <button id="submit" type="button" class="btn pri" disabled>登録する</button>
         </div>
         <ul id="results" class="results" aria-live="polite"></ul>
       </section>
 
       <aside class="side">
-        <section class="card">
+        <section class="card sect">
           <h2>自分が登録した語 <span class="count-pill" id="mine-count">0</span></h2>
           <p class="small sub">このパソコンの拡張機能で登録した語です。まちがえたら「取り消す」で消せます。</p>
           <ul id="mine" class="mine"></ul>
         </section>
-        <section class="card tips">
+        <section class="card sect tips">
           <h2>ほかの登録のしかた</h2>
           <ul class="tip-list">
             <li><b>X で語を選ぶ</b><span>投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。</span></li>
@@ -163,7 +161,7 @@
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="umbrella" viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 1 9 8.5c-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0-1-.9-2-.9-3 0A9 9 0 0 1 12 4z" /><path d="M12 12.5V19a2 2 0 0 0 4 0" /><path d="M12 2.5V4" /></symbol>
+    <symbol id="umbrella" viewBox="0 0 24 24"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" stroke="none" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></symbol>
   </svg>
 
   <script src="brand.js"></script>

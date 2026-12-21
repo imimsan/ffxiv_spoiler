@@ -89,13 +89,12 @@
       $('more').classList.add('hidden');
       return;
     }
-    const max = Math.max(1, ...list.map((e) => e.reporters));
     const tbody = $('rows');
     const cards = $('cards');
     tbody.textContent = '';
     cards.textContent = '';
     for (const e of list.slice(0, shown)) {
-      // PC: 表（報告数は水色の棒）
+      // PC: 表（報告は人数だけ。ガラスのデザインで棒はなくした）
       const tr = el('tr');
       const word = el('td');
       word.appendChild(masked());
@@ -103,11 +102,8 @@
       kind.appendChild(kindTag(e.kind));
       const count = el('td');
       const c = el('span', 'count');
-      const bar = el('span', 'bar');
-      const fill = el('span');
-      fill.style.width = `${Math.round((e.reporters / max) * 100)}%`;
-      bar.appendChild(fill);
-      c.append(el('b', null, countText(e)), bar);
+      c.append(el('b', null, countText(e)));
+      if (!(e.dev && !e.reporters)) c.append(' 人');
       count.appendChild(c);
       const st = el('td');
       st.appendChild(stateOf(e));

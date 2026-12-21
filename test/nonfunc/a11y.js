@@ -62,7 +62,7 @@ async function keyboard(page, label) {
   try {
     const ext = (p) => `chrome-extension://${h.extId}/src/${p}`;
     const pages = [
-      ['ポップアップ', 'popup/popup.html', { width: 360, height: 600 }],
+      ['ポップアップ', 'popup/popup.html', { width: 380, height: 600 }],
       ['設定', 'options/options.html', { width: 1100, height: 900 }],
       ['ようこそ', 'welcome/welcome.html', { width: 1000, height: 900 }],
     ];

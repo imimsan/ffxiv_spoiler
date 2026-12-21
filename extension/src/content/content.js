@@ -802,6 +802,9 @@
 
   // ---------- アイコン（Trusted Types の影響を受けないよう createElementNS で作る） ----------
 
+  // 隠した投稿の案内に出す傘の印（ガラスのデザイン。2026-12-21）。ポップアップや設定の画面の印と同じ形
+  const LOGO_DOME = 'M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z';
+  const LOGO_SHAFT = 'M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3';
   const ICONS = {
     // 目に斜線
     eyeOff:
@@ -827,8 +830,18 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', ICONS[name]);
+    path.setAttribute('d', name === 'logo' ? LOGO_DOME : ICONS[name]);
     svg.appendChild(path);
+    if (name === 'logo') {
+      // 柄は線で描く（塗らない）。色は文字の色に合わせる
+      const shaft = document.createElementNS(NS, 'path');
+      shaft.setAttribute('d', LOGO_SHAFT);
+      shaft.setAttribute('fill', 'none');
+      shaft.setAttribute('stroke', 'currentColor');
+      shaft.setAttribute('stroke-width', '1.8');
+      shaft.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(shaft);
+    }
     return svg;
   }
 
@@ -860,7 +873,7 @@
     const ph = stopClicks(el('div', 'sf-ph'));
     ph.setAttribute('role', 'note');
     const ic = el('div', 'sf-ph-icon');
-    ic.appendChild(icon('eyeOff'));
+    ic.appendChild(icon('logo'));
     const body = el('div', 'sf-ph-body');
     body.appendChild(el('div', 'sf-ph-title', 'ネタバレの可能性があります'));
     // 理由に語そのものは書かない（仕様 2.8）

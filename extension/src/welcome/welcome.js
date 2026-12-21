@@ -51,7 +51,7 @@
     demo.textContent = '';
     const ph = el('div', 'demo-ph');
     const icon = el('div', 'demo-icon');
-    icon.appendChild(svgIcon());
+    icon.appendChild(umbrellaIcon()); // X の上のカバーと同じ傘の印
     const body = el('div', 'demo-body');
     body.append(el('b', null, 'ネタバレの可能性があります'), el('span', null, '理由: ネタバレとして登録された語が入っています'));
     const actions = el('div', 'demo-actions');
@@ -95,16 +95,6 @@
     svg.setAttribute('aria-hidden', 'true');
     const p = document.createElementNS(NS, 'path');
     p.setAttribute('d', 'M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'); // X 上と同じ傘
-    svg.appendChild(p);
-    return svg;
-  }
-  function svgIcon() {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', 'M12 6c3.8 0 7.1 2.2 8.9 5.5a1 1 0 0 1 0 1C20.3 13.6 19.5 14.6 18.6 15.4l-1.4-1.4c.7-.6 1.3-1.3 1.7-2-1.5-2.4-4-4-6.9-4-.7 0-1.4.1-2 .3L8.4 6.7C9.5 6.2 10.7 6 12 6zM3.7 2.3l18 18-1.4 1.4-3.3-3.3c-1.5.7-3.2 1.1-5 1.1-3.8 0-7.1-2.2-8.9-5.5a1 1 0 0 1 0-1c.8-1.4 1.9-2.7 3.2-3.7L2.3 3.7l1.4-1.4zm3.9 6.7c-.9.7-1.7 1.6-2.3 2.5 1.5 2.4 4 4 6.9 4 1.2 0 2.3-.3 3.4-.7l-1.7-1.7c-.5.2-1.1.4-1.7.4a3 3 0 0 1-3-3c0-.6.2-1.2.4-1.7L7.6 9z');
     svg.appendChild(p);
     return svg;
   }

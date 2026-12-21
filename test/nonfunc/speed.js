@@ -2,7 +2,7 @@
 //   - ポップアップ: 開いてから状態が出そろうまで 150ms 以内（10 回の中央値）
 //   - 設定ページ: 300ms 以内（10 回の中央値）
 //   - 登録サイト: どのページも、HTML・CSS・JS の合計が 100KB 以内（フォント・写真を除く）
-//   - 提出用 zip: 300KB 以内
+//   - 提出用 zip: 800KB 以内（ガラスのデザインで、情景の絵 4 枚と書体 4 つを同梱した。2026-12-21。それまでは 300KB）
 //   node test/nonfunc/speed.js
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -56,7 +56,7 @@ function check(name, value, limit, unit) {
   // 提出用 zip
   execFileSync('node', [path.join(ROOT, 'tools/build-zip.mjs')], { stdio: 'ignore' });
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8')).version;
-  check('提出用 zip', fs.statSync(path.join(ROOT, `dist/spoiler-umbrella-${version}.zip`)).size / 1024, 300, 'KB');
+  check('提出用 zip', fs.statSync(path.join(ROOT, `dist/spoiler-umbrella-${version}.zip`)).size / 1024, 800, 'KB');
 
   if (results.includes(false)) process.exit(1);
   console.log('OK: 速さと大きさ');

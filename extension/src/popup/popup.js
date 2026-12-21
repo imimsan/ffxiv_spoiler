@@ -1,5 +1,6 @@
 // ポップアップ（仕様 2.5 / 2.6 / 2.16 / 2.23）
 // 大きな傘でオン・オフ（オフは 5 秒数えてから。その間にもう一度押すと取り消し）。強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
+// 見た目はガラスのデザイン（2026-12-21。popup.css）。ここの動きと文言は変えていない
 (function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -112,6 +113,8 @@
     SF.renderLevelSegment($('levels'), s.level, chooseLevel);
     // 2 と 4 は 3 つの中にないので「細かく」を開いて見せる
     if (s.level === 2 || s.level === 4) $('fine').open = true;
+    // いまの強さの説明は、切り替えボタンの下に 1 つだけ出す（文は shared/config.js の LEVELS から）
+    $('level-desc').textContent = (SF.LEVELS.find((l) => l.value === s.level) || { long: '' }).long;
 
     // 大きな傘のスイッチ。数えている間は数えている表示のまま（設定が書き換わっても止めない）
     if (!countdown) renderPower(s);
@@ -262,6 +265,13 @@
   });
 
   $('close-thanks').addEventListener('click', () => saveSettings({ clearGuideSeen: true }));
+  // たたんだ 2 行は、片方を開いたらもう片方を閉じる（カードの高さに収めるため）
+  const folds = [$('add-box'), $('stats-box')];
+  for (const f of folds) {
+    f.addEventListener('toggle', () => {
+      if (f.open) folds.forEach((o) => o !== f && (o.open = false));
+    });
+  }
   // 「みんなの登録」の数の説明。Esc で閉じ、カーソルが離れるか選び直すとまた出せる
   for (const tile of document.querySelectorAll('.stats .stat')) {
     const reopen = () => tile.classList.remove('tip-closed');

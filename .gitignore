@@ -3,3 +3,4 @@ dist/
 server/seed.sql
 server/.wrangler/
 .dev.vars
+shots/

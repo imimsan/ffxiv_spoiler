@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
   document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
   document.querySelectorAll('[data-brand-en]').forEach((e) => (e.textContent = brand.nameEn || ''));
+  document.querySelectorAll('[data-store]').forEach((e) => (e.href = cfg.STORE_URL));
   document.title = `使い方ガイド | ${brand.name}`;
   $('menu-btn').addEventListener('click', () => {
     const open = $('nav').classList.toggle('open');

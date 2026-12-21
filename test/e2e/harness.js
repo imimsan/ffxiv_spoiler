@@ -42,6 +42,9 @@ function serveSite(extId) {
     css: 'text/css; charset=utf-8',
     svg: 'image/svg+xml',
     woff2: 'font/woff2',
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    png: 'image/png',
     txt: 'text/plain; charset=utf-8',
   };
   return (route) => {

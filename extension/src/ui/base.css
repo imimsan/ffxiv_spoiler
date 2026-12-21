@@ -1,201 +1,176 @@
-/* 拡張機能の画面（ポップアップ・ようこそ・設定）で共通の見た目 */
-/* 色は 4 つ: ライト・ダーク（パステルでない元の見た目）・パステルブルー・パステルピンク。
+/* 拡張機能の画面（ポップアップ・ようこそ・設定）で共通の見た目。
+   ガラスのデザイン（2026-12-21）: 情景の絵の上に、すりガラスのカードを重ねる。
+   色は 4 つ: ライト・ダーク・パステルブルー・パステルピンク。色ごとに情景の絵も変わる。
    設定の「色」で切り替える（palette.js が html に data-palette を付ける）。既定はパステルブルー。
-   どれもパソコンのダークモードには合わせない（パステルの 2 つはいつも淡い色、暗くなるのはダークだけ） */
+   どれもパソコンのダークモードには合わせない（暗くなるのは「ダーク」だけ）。
+   すりガラス（backdrop-filter）と動きは、この拡張機能の画面の中だけで使う。X の上に出す部品（content.css）では使わない */
+@font-face { font-family: 'Inter'; src: url(fonts/inter.woff2) format('woff2'); font-weight: 200 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Zen Kaku Gothic New'; src: url(fonts/zenkaku-400.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Zen Kaku Gothic New'; src: url(fonts/zenkaku-500.woff2) format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Zen Kaku Gothic New'; src: url(fonts/zenkaku-700.woff2) format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+
 :root {
   color-scheme: light;
-  --bg: #ffffff;          /* パネル */
-  --hover: rgba(15, 20, 25, 0.05);
-  --ok: #00875a;
-  --warn: #c9182b;
-  --font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  /* パステルブルー（背景 #EAF6FF・パネル #FFFFFF・ボタン #9AD4F5・文字 #1B3A5C・帯 #D6ECFA） */
-  --card: #eaf6ff;        /* ページとポップアップの地の色（淡い色＋水玉） */
-  --page-bg: var(--card);
-  --fg: #1b3a5c;
-  --sub: #4a6580;
-  --line: #c9dff0;
-  --accent: #3d8fd6;      /* 印・枠・アイコン */
-  --accent-text: #1b3a5c; /* 文字に使う濃い色 */
-  --accent-soft: #d6ecfa;
-  --pri-bg: #9ad4f5;      /* 主なボタン */
-  --pri-fg: #1b3a5c;
-  --tint: #f4faff;
-  --dot: rgba(61, 143, 214, 0.18);
-  --pri-shadow: 0 3px 0 var(--accent);
+  --font: 'Inter', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', Meiryo, sans-serif;
+  /* パステルブルー（既定）: 淡い青空と青い山並み */
+  --img: url(img/scene-blue.webp);
+  --base: #B6D8FB;
+  --fg: #12305E;
+  --shadow: rgba(40, 90, 170, 0.24);
+  /* 明るい 3 色で共通 */
+  --soft: color-mix(in srgb, var(--fg) 80%, transparent);
+  --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.38) 100%);
+  --pop-glass: var(--glass); /* ポップアップのカード（ダークだけ少し薄い） */
+  --edge: rgba(255, 255, 255, 0.85);
+  --hi: rgba(255, 255, 255, 0.95);
+  --line: color-mix(in srgb, var(--fg) 16%, transparent);
+  --track: color-mix(in srgb, var(--fg) 8%, transparent);
+  --hover: color-mix(in srgb, var(--fg) 14%, transparent);
+  --selbg: var(--fg);
+  --selfg: #FFFFFF;
+  --rain: rgba(255, 255, 255, 0.85);
+  --pow: rgba(255, 255, 255, 0.7);
+  --glow: rgba(255, 255, 255, 0.95);
+  --umb: var(--fg);
+  --umbline: rgba(255, 255, 255, 0.75);
+  --ok: #0B6B4A;
+  --warn: #B3202C;
 }
-/* パステルピンク（背景 #FFF0F5・パネル #FFFFFF・ボタン #F7B6CC・文字 #5A2A3C・帯 #FBDDE7） */
-html[data-palette="pink"] {
-  --card: #fff0f5;
-  --fg: #5a2a3c;
-  --sub: #7a5262;
-  --line: #f0cfdb;
-  --accent: #e8679b;
-  --accent-text: #5a2a3c;
-  --accent-soft: #fbdde7;
-  --pri-bg: #f7b6cc;
-  --pri-fg: #5a2a3c;
-  --tint: #fff7fa;
-  --dot: rgba(232, 103, 155, 0.18);
-}
-/* ライト・ダーク: パステルでない元の見た目。パソコンの設定に関係なく固定 */
-html[data-palette="light"],
-html[data-palette="dark"] {
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
-  --pri-bg: var(--fg);
-  --pri-fg: var(--bg);
-  --pri-shadow: none;
-  --tint: var(--card);
-  --dot: transparent;
-  --page-bg: var(--bg);
-}
-html[data-palette="light"] {
-  color-scheme: light;
-  --fg: #0f1419;
-  --sub: #536471;
-  --line: #eff3f4;
-  --card: #f7f9f9;
-  --bg: #ffffff;
-  --hover: rgba(15, 20, 25, 0.05);
-  --ok: #00875a;
-  --warn: #c9182b;
-  --accent: #1d9bf0;
-  --accent-text: #0b5c99; /* 選んだカードの淡い青の上でも 4.5:1 以上 */
-  --accent-soft: rgba(29, 155, 240, 0.1);
-}
+/* パステルピンク: 桜色の空とピンクの山並み */
+html[data-palette="pink"] { --img: url(img/scene-pink.webp); --base: #FAC8D6; --fg: #4A1F3D; --shadow: rgba(160, 70, 120, 0.24); }
+/* ライト: 白銀の雪原 */
+html[data-palette="light"] { color-scheme: light; --img: url(img/scene-light.webp); --base: #E4E9F3; --fg: #1B2340; --shadow: rgba(60, 76, 120, 0.22); }
+/* ダーク: 夕暮れの雪山 */
 html[data-palette="dark"] {
   color-scheme: dark;
-  --fg: #e7e9ea;
-  --sub: #8b98a5;
-  --line: #2f3336;
-  --card: #16181c;
-  --bg: #000000;
-  --hover: rgba(231, 233, 234, 0.07);
-  --ok: #00ba7c;
-  --warn: #f4636e;
-  --accent: #1d9bf0;
-  --accent-text: #4cb0f5;
-  --accent-soft: rgba(29, 155, 240, 0.16);
+  --img: url(img/scene-dark.webp);
+  --base: #141833;
+  --fg: #FFFFFF;
+  --soft: rgba(255, 255, 255, 0.84);
+  --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(18, 22, 52, 0.42) 45%, rgba(18, 22, 52, 0.52) 100%);
+  --pop-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(18, 22, 52, 0.22) 45%, rgba(18, 22, 52, 0.3) 100%);
+  --edge: rgba(255, 255, 255, 0.26);
+  --hi: rgba(255, 255, 255, 0.4);
+  --shadow: rgba(4, 6, 22, 0.4);
+  --line: rgba(255, 255, 255, 0.16);
+  --track: rgba(255, 255, 255, 0.1);
+  --hover: rgba(255, 255, 255, 0.18);
+  --selbg: rgba(255, 255, 255, 0.92);
+  --selfg: #141833;
+  --rain: rgba(255, 255, 255, 0.26);
+  --pow: rgba(255, 255, 255, 0.16);
+  --glow: rgba(196, 206, 255, 0.5);
+  --umb: rgba(255, 255, 255, 0.94);
+  --umbline: rgba(20, 24, 54, 0.55);
+  --ok: #8AE6BF;
+  --warn: #FFB0B6;
 }
+
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font: 14px/1.5 var(--font);
+  font: 14px/1.65 var(--font);
   color: var(--fg);
-  background: var(--bg);
+  background-color: var(--base);
 }
 h1, h2, h3 { margin: 0; }
+a { color: inherit; }
 .hidden { display: none !important; }
-.note { color: var(--sub); font-size: 12px; margin: 6px 0 0; }
+.sr, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.note, .sub { margin: 0; font-size: 13px; color: var(--soft); }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* ボタン */
 .btn {
-  font: 700 14px/1 var(--font);
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  padding: 9px 16px;
-  background: transparent;
-  color: var(--fg);
-  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 16px; border-radius: 12px;
+  border: 1px solid var(--edge); background: var(--track); color: var(--fg);
+  font: 600 13px/1.2 var(--font); white-space: nowrap; text-decoration: none; cursor: pointer;
 }
 .btn:hover { background: var(--hover); }
-.btn.primary,
-.btn.accent { background: var(--pri-bg); border-color: var(--pri-bg); color: var(--pri-fg); box-shadow: var(--pri-shadow); margin-bottom: 3px; }
-.btn.primary:hover,
-.btn.accent:hover { filter: brightness(1.04); background: var(--pri-bg); }
-.btn.danger { color: var(--warn); border-color: currentColor; }
+.btn.primary, .btn.accent { border-color: transparent; background: var(--selbg); color: var(--selfg); font-size: 14px; padding: 0 22px; }
+.btn.primary:hover, .btn.accent:hover { background: var(--selbg); opacity: 0.9; }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.danger { border-color: transparent; background: #C62B36; color: #FFFFFF; font-size: 14px; padding: 0 20px; }
+.btn.danger:hover { background: #AD2530; }
 .btn.wide { width: 100%; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.btn:focus-visible, .link:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .link {
-  font: inherit;
-  border: none;
-  background: none;
-  color: var(--accent-text);
-  cursor: pointer;
-  padding: 4px 2px;
+  font: inherit; border: none; background: none; color: var(--fg); cursor: pointer;
+  padding: 4px 0; text-decoration: underline;
 }
-.link:hover { text-decoration: underline; }
 
-/* レベル選択 */
+/* レベル選択（説明つきの一覧） */
 .levels { display: grid; gap: 6px; }
 .level {
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: 2px 10px;
-  align-items: start;
-  padding: 9px 12px;
-  border: 1.5px solid var(--line);
-  border-radius: 16px;
-  cursor: pointer;
+  display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; align-items: start;
+  padding: 10px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--track); cursor: pointer;
 }
-.level:hover { background: var(--hover); }
-.level input { margin: 3px 0 0; accent-color: var(--accent); grid-row: span 2; }
-.level .name { font-weight: 700; }
-.level .desc { color: var(--sub); font-size: 12px; grid-column: 2; }
-.level.on { border-color: var(--accent); background: var(--accent-soft); }
-.level .tag {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border-radius: 999px;
-  padding: 2px 8px;
-  margin-left: 6px;
-}
+.level input { margin: 4px 0 0; accent-color: var(--fg); grid-row: span 2; }
+.level .name { font-weight: 600; }
+.level .desc { color: var(--soft); font-size: 12px; grid-column: 2; }
+.level.on { background: var(--selbg); color: var(--selfg); }
+.level.on .desc { color: inherit; }
+.level .tag { font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; margin-left: 6px; }
 
-/* オフ・1〜5 のボタン（デザイン案 A） */
-.seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 3px; border-radius: 999px; border: 1.5px solid var(--line); }
+/* オフ・1〜5 のボタン */
+.seg { display: flex; gap: 2px; padding: 4px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
 .seg-btn {
-  font: 700 14px/1 var(--font); color: var(--sub); background: transparent; border: none;
-  border-radius: 999px; padding: 9px 0; cursor: pointer;
+  flex: 1; min-width: 0; height: 44px; border: none; border-radius: 12px; cursor: pointer;
+  font: 600 14px/1 var(--font); color: var(--fg); background: transparent;
 }
-.seg-btn:hover { color: var(--fg); }
-.seg-btn small { display: block; font-size: 10px; font-weight: 700; margin-top: 3px; opacity: 0.9; }
-.seg { margin-bottom: 8px; }
-.seg-btn.on { background: var(--pri-bg); color: var(--pri-fg); }
-.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.seg-scale { display: flex; justify-content: space-between; color: var(--sub); font-size: 11px; margin: 4px 6px 8px; }
-.seg-title { font-weight: 700; }
-.seg-title .tag { font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
-.seg-desc { color: var(--sub); font-size: 12px; margin: 2px 0 0; }
+.seg-btn:hover { background: var(--hover); }
+.seg-btn.on, .seg-btn.on:hover { background: var(--selbg); color: var(--selfg); }
+.seg-desc { margin: 14px 0 0; font-size: 13px; color: var(--soft); }
 
-/* 水玉の背景 */
-.dots { background-image: radial-gradient(var(--dot) 1.6px, transparent 1.8px); background-size: 20px 20px; }
-
-/* 色を選ぶ（設定ページ・ポップアップ） */
-.palette { display: flex; gap: 10px; flex-wrap: wrap; }
-.palette-opt {
-  display: flex; align-items: center; gap: 10px; min-height: 44px;
-  font: 700 14px/1 var(--font); color: var(--fg); background: var(--bg);
-  border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 18px 6px 8px; cursor: pointer;
-}
-.palette-opt:hover { background: var(--hover); }
-.palette-opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.palette-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.swatch { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 1.5px solid rgba(0, 0, 0, 0.12); }
-.swatch.blue { background: #9ad4f5; color: #1b3a5c; }
-.swatch.pink { background: #f7b6cc; color: #5a2a3c; }
-.swatch.light { background: #ffffff; color: #0f1419; }
-.swatch.dark { background: #15202b; color: #ffffff; border-color: rgba(255, 255, 255, 0.25); }
-.swatch svg { width: 16px; height: 16px; fill: currentColor; visibility: hidden; }
-[aria-checked="true"] > .swatch svg { visibility: visible; }
-.palette.mini { gap: 4px; }
-.palette.mini .palette-opt { min-height: 0; padding: 2px; border: none; background: none; box-shadow: none; border-radius: 50%; }
-.palette.mini .swatch { width: 22px; height: 22px; }
-.palette.mini [aria-checked="true"] > .swatch { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-.palette.mini .swatch svg { width: 13px; height: 13px; }
-
-/* 3 つの強さ（ポップアップ・設定。仕様 2.23） */
-.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* 3 つの強さ（ゆるめ・ふつう・がっちり） */
+.presets { display: flex; flex-wrap: wrap; gap: 10px; }
 .preset {
-  font: inherit; color: var(--fg); text-align: left; cursor: pointer;
-  border: 1.5px solid var(--line); border-radius: 16px; background: var(--bg); padding: 9px 10px;
-  display: flex; flex-direction: column; gap: 2px; min-height: 72px;
+  flex: 1 1 170px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left;
+  padding: 16px; border-radius: 16px; border: 1px solid var(--edge); background: var(--track); color: var(--fg);
+  font: inherit; cursor: pointer;
 }
 .preset:hover { background: var(--hover); }
-.preset b { font-size: 14px; }
-.preset span { font-size: 11px; color: var(--sub); line-height: 1.35; }
-.preset .tag { font-size: 10px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; align-self: flex-start; }
-.preset[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.preset[aria-checked="true"] span { color: var(--fg); }
+.preset b { font-size: 20px; font-weight: 300; }
+.preset span { font-size: 12px; line-height: 1.5; }
+.preset[aria-checked="true"], .preset[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
 
-.preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 色を選ぶ（設定ページ・ポップアップ） */
+.palette { display: flex; flex-wrap: wrap; gap: 10px; }
+.palette-opt {
+  flex: 1 1 150px; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px;
+  border-radius: 16px; border: 1px solid var(--edge); background: var(--track); color: var(--fg);
+  font: 600 14px/1.2 var(--font); cursor: pointer;
+}
+.palette-opt:hover { background: var(--hover); }
+.palette-opt[aria-checked="true"], .palette-opt[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
+.swatch { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(120, 130, 160, 0.6); }
+.swatch.light { background: #FFFFFF; }
+.swatch.dark { background: #141833; }
+.swatch.blue { background: #A9D4FF; }
+.swatch.pink { background: #FFC9DD; }
+.swatch svg { display: none; }
+/* ポップアップ用: 小さな丸だけ。選んでいる色には輪を付ける */
+.palette.mini { flex-wrap: nowrap; gap: 8px; }
+.palette.mini .palette-opt, .palette.mini .palette-opt:hover { flex: none; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: none; }
+.palette.mini .swatch { border-color: var(--edge); }
+.palette.mini [aria-checked="true"] > .swatch { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--fg); }
+
+/* スイッチ（便利機能・計測）。中身はふつうのチェックボックス */
+input[type="checkbox"][role="switch"] {
+  appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; margin: 2px 0 0;
+  border-radius: 999px; background: var(--track); border: 1px solid var(--edge); position: relative; cursor: pointer;
+}
+input[type="checkbox"][role="switch"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--fg); opacity: 0.55;
+}
+input[type="checkbox"][role="switch"]:checked { background: var(--selbg); }
+input[type="checkbox"][role="switch"]:checked::after { left: 20px; background: var(--selfg); opacity: 1; }
+
+/* 入力欄 */
+input[type="text"] {
+  min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--edge); background: var(--track); color: var(--fg); font: inherit;
+}
+input[type="text"]::placeholder { color: var(--soft); opacity: 1; }

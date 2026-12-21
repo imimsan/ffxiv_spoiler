@@ -30,7 +30,7 @@ const { launch } = require('./harness.js');
   try {
     await h.setLevel(3);
     const pop = await h.ctx.newPage();
-    await pop.setViewportSize({ width: 360, height: 600 });
+    await pop.setViewportSize({ width: 380, height: 600 });
     const url = `chrome-extension://${h.extId}/src/popup/popup.html`;
     await pop.goto(url);
     await pop.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
@@ -140,9 +140,9 @@ const { launch } = require('./harness.js');
       assert.match(await pop.$eval(tile, (e) => e.textContent), new RegExp(label));
       await pop.hover(tile);
       assert.equal(await tipShown(id), true, `${label}: カーソルで説明が出る`);
-      // 吹き出しがポップアップの幅（360px）からはみ出さない
+      // 吹き出しがポップアップの幅（380px）からはみ出さない
       const box = await pop.$eval(`#${id}`, (e) => e.getBoundingClientRect().toJSON());
-      assert.ok(box.left >= 0 && box.right <= 360, `${label}: はみ出し ${JSON.stringify(box)}`);
+      assert.ok(box.left >= 0 && box.right <= 380, `${label}: はみ出し ${JSON.stringify(box)}`);
       await pop.mouse.move(0, 0);
       assert.equal(await tipShown(id), false);
     }
