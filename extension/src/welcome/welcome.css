@@ -37,11 +37,16 @@
 .pin-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
 .pin-steps li { display: flex; flex-direction: column; gap: 8px; font-size: 13px; counter-increment: pin; }
 .pin-steps li > span::before { content: counter(pin) ". "; font-weight: 600; }
-.pin-shot { height: 56px; border-radius: 14px; border: 1px solid var(--edge); background: var(--track); display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+.pin-steps li > span { text-wrap: balance; }
+/* flex-direction と margin は、共通の .list（語の一覧）の指定が .pin-shot.list に当たらないよう、ここで決める */
+.pin-shot { height: 60px; margin: 0; border-radius: 14px; border: 1px solid var(--edge); background: var(--track); display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 0 12px; overflow: hidden; }
+.pin-shot.list { background: var(--hover); }
+.pin-name { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin-row img { flex: none; }
 .pin-url { flex: 1; height: 18px; border-radius: 9px; background: var(--track); border: 1px solid var(--line); }
 .pin-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none; }
 .pin-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.pin-ic.small { width: 22px; height: 22px; margin-left: auto; }
+.pin-ic.small { width: 24px; height: 24px; margin-left: auto; }
 .pin-row { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12px; }
 .hl { box-shadow: 0 0 0 2px var(--fg); border-radius: 50%; color: var(--fg); }
 img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--track), 0 0 0 4px var(--fg); }

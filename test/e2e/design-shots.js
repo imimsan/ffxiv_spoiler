@@ -99,7 +99,7 @@ async function main() {
     await patch({ palette: 'blue', level: 3, levelChosen: true, clearGuideSeen: true });
 
     // ---- 設定（4 色・狭い幅）とようこそ ----
-    for (const [pal, w] of [['blue', 1280], ['dark', 1280], ['light', 1280], ['pink', 1280], ['blue', 640]]) {
+    for (const [pal, w] of [['blue', 1280], ['dark', 1280], ['light', 1280], ['pink', 1280], ['blue', 640], ['blue', 400], ['dark', 860]]) {
       await step(`options ${pal} ${w}`, async () => {
         await patch({ palette: pal });
         const opt = await open(w, 900, ext('options/options.html'));
@@ -109,18 +109,26 @@ async function main() {
         await opt.close();
       });
     }
-    for (const pal of ['blue', 'dark']) {
-      await step(`welcome ${pal}`, async () => {
+    // ようこそ: 4 色 × ふつうの幅、青は狭い幅も。3 画面とも撮り、2 画面目は見本を開いた所も撮る
+    for (const [pal, w] of [['blue', 1000], ['dark', 1000], ['light', 1000], ['pink', 1000], ['blue', 740], ['blue', 420], ['dark', 740]]) {
+      await step(`welcome ${pal} ${w}`, async () => {
         await patch({ palette: pal });
-        const wel = await open(1000, 900, ext('welcome/welcome.html'));
+        const wel = await open(w, 900, ext('welcome/welcome.html'));
+        const tag = w === 1000 ? pal : `${pal}-${w}`;
         await wel.waitForTimeout(500);
-        await shot(wel, `welcome-${pal}-1`, { fullPage: true });
+        await shot(wel, `welcome-${tag}-1`, { fullPage: true });
         await wel.click('#next');
         await wel.waitForTimeout(200);
-        await shot(wel, `welcome-${pal}-2`, { fullPage: true });
+        await shot(wel, `welcome-${tag}-2`, { fullPage: true });
+        const show = wel.locator('#demo button').first();
+        if (await show.count()) {
+          await show.click();
+          await wel.waitForTimeout(200);
+          await shot(wel, `welcome-${tag}-2-open`, { fullPage: true });
+        }
         await wel.click('#next');
         await wel.waitForTimeout(200);
-        await shot(wel, `welcome-${pal}-3`, { fullPage: true });
+        await shot(wel, `welcome-${tag}-3`, { fullPage: true });
         await wel.close();
       });
     }
