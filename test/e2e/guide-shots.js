@@ -40,6 +40,8 @@ async function main() {
     await wel.click('#next');
     await wel.click('#next');
     await wel.waitForTimeout(300);
+    // ガイドでは枠付きで見せるので、文字が枠の端に付かないよう、絵のまわりに余白を足して撮る
+    await wel.locator('.pin-steps').evaluate((e) => { e.style.padding = '16px 18px'; });
     await save(wel.locator('.pin-steps'), 'pin.jpg');
     await wel.close();
 
