@@ -170,7 +170,8 @@ async function main() {
       await step(`bar ${pal} ${theme}`, async () => {
         await patch({ palette: pal, level: 3, levelChosen: true });
         h.setFixture({ theme, tweets: BAR_TWEETS });
-        const x = await open(1100, 1000, 'https://x.com/home');
+        // 横 1280 で開くと、まんなかの列が本物の X と同じ 600px になる（1100 だと 462px に縮む）
+        const x = await open(1280, 1000, 'https://x.com/home');
         await x.waitForTimeout(2000);
         for (let i = 0; i < 3; i++) {
           const b = x.locator('.sf-ph button', { hasText: '表示する' }).first();
@@ -179,7 +180,7 @@ async function main() {
           await x.waitForTimeout(300);
         }
         const main = await x.locator('main').boundingBox();
-        const clip = { x: main.x, y: 0, width: main.width, height: 640 };
+        const clip = { x: main.x, y: 0, width: main.width, height: 620 };
         await x.mouse.move(5, 5);
         await shot(x, `bar-${pal}-on-${theme}`, { clip });
         // 帯の幅と、ボタンが何段に並んだか（写真と合わせて見る）
