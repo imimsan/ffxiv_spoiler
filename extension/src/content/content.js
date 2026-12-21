@@ -366,8 +366,8 @@
     const g = group && group.isConnected ? group.getBoundingClientRect() : null;
     const overlap = !!(g && g.height && b.top < g.bottom - 1 && b.bottom > g.top + 1);
     const outside = b.height > 0 && (b.bottom > a.bottom + 1 || b.top < a.top - 1);
-    // 置いたのに大きさがない（見えない箱の中）・箱からはみ出して切れている
-    const unseen = !b.width || !b.height || clippedBar(article, bar, b);
+    // 置いたのに大きさがない（見えない箱の中）・箱からはみ出して切れている。投稿そのものに大きさがないとき（まだ描かれていない）は見ない
+    const unseen = (a.width > 0 && a.height > 0 && (!b.width || !b.height)) || clippedBar(article, bar, b);
     if (!overlap && !outside && !unseen) return;
     const parent = article.parentElement;
     if (!parent) return;
