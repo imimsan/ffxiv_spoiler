@@ -12,8 +12,9 @@
 :root {
   color-scheme: light;
   --font: 'Inter', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', Meiryo, sans-serif;
-  /* パステルブルー（既定）: 淡い青空と青い山並み */
-  --img: url(img/scene-blue.webp);
+  /* パステルブルー（既定）: 淡い青空と青い山並み。
+     絵の場所は拡張機能の中の決まった場所で書く（この変数を使う側の CSS の場所で読まれるので、相対の書き方だとポップアップで絵が出ない） */
+  --img: url(/src/ui/img/scene-blue.webp);
   --base: #B6D8FB;
   --fg: #12305E;
   --shadow: rgba(40, 90, 170, 0.24);
@@ -37,13 +38,13 @@
   --warn: #B3202C;
 }
 /* パステルピンク: 桜色の空とピンクの山並み */
-html[data-palette="pink"] { --img: url(img/scene-pink.webp); --base: #FAC8D6; --fg: #4A1F3D; --shadow: rgba(160, 70, 120, 0.24); }
+html[data-palette="pink"] { --img: url(/src/ui/img/scene-pink.webp); --base: #FAC8D6; --fg: #4A1F3D; --shadow: rgba(160, 70, 120, 0.24); }
 /* ライト: 白銀の雪原 */
-html[data-palette="light"] { color-scheme: light; --img: url(img/scene-light.webp); --base: #E4E9F3; --fg: #1B2340; --shadow: rgba(60, 76, 120, 0.22); }
+html[data-palette="light"] { color-scheme: light; --img: url(/src/ui/img/scene-light.webp); --base: #E4E9F3; --fg: #1B2340; --shadow: rgba(60, 76, 120, 0.22); }
 /* ダーク: 夕暮れの雪山 */
 html[data-palette="dark"] {
   color-scheme: dark;
-  --img: url(img/scene-dark.webp);
+  --img: url(/src/ui/img/scene-dark.webp);
   --base: #141833;
   --fg: #FFFFFF;
   --soft: rgba(255, 255, 255, 0.84);

@@ -68,7 +68,6 @@ async function main() {
           await pop.waitForTimeout(200);
           await shot(pop, `popup-${pal}-fine`);
           await pop.click('#fine summary');
-          await pop.fill('#add-word', '');
           await pop.click('#add-box summary');
           await pop.fill('#add-word', 'テストの語');
           await pop.click('#add-go');
@@ -158,10 +157,20 @@ async function main() {
         await p.waitForTimeout(1500);
         if (name === 'index') await shot(p, `site-${name}-${w}-top`);
         if (name === 'register') {
-          await p.waitForSelector('#st-confirm:not(.hidden)');
-          await shot(p, `site-${name}-${w}-confirm`, { fullPage: true });
-          await p.check('#cleared');
-          await p.click('#go');
+          await p.waitForSelector('#st-confirm:not(.hidden), #st-form:not(.hidden)');
+          // 途中の状態（確認中・使えないブラウザ・拡張機能が見つからない・つながらない・クリアの確認）は、見た目だけ確かめる。
+          // このブラウザには拡張機能が入っているので、表示を切り替えて撮る
+          const states = ['st-checking', 'st-unsupported', 'st-missing', 'st-blocked', 'st-confirm'];
+          const was = await p.evaluate((ids) => ids.concat('st-form').map((id) => [id, document.getElementById(id).classList.contains('hidden')]), states);
+          for (const id of states) {
+            await p.evaluate(([ids, id]) => ids.concat('st-form').forEach((x) => document.getElementById(x).classList.toggle('hidden', x !== id)), [states, id]);
+            await shot(p, `site-${name}-${w}-${id}`);
+          }
+          await p.evaluate((was) => was.forEach(([id, hidden]) => document.getElementById(id).classList.toggle('hidden', hidden)), was);
+          if (await p.isVisible('#st-confirm')) {
+            await p.check('#cleared');
+            await p.click('#go');
+          }
           await p.fill('#words', '新しいキャラクターの名前\nボスの名前\nあ');
           await p.waitForTimeout(400);
         }

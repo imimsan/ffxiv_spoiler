@@ -33,8 +33,8 @@ test('ポップアップ・設定・ようこそが palette.js を <head> で読
 test('拡張機能の画面の CSS: ガラスのデザインの 4 色。パステルはいつも淡い色で、暗くなるのはダークだけ', () => {
   const css = read('src/ui/base.css');
   // ガラスのデザイン（2026-12-21）で決めた色。色ごとに情景の絵も持つ
-  assert.match(css, /:root \{\s*color-scheme: light;[^}]*--img: url\(img\/scene-blue\.webp\)[^}]*--base: #B6D8FB[^}]*--fg: #12305E/);
-  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--img: url\(img\/scene-pink\.webp\)[^}]*--base: #FAC8D6[^}]*--fg: #4A1F3D/);
+  assert.match(css, /:root \{\s*color-scheme: light;[^}]*--img: url\(\/src\/ui\/img\/scene-blue\.webp\)[^}]*--base: #B6D8FB[^}]*--fg: #12305E/);
+  assert.match(css, /html\[data-palette="pink"\] \{[^}]*--img: url\(\/src\/ui\/img\/scene-pink\.webp\)[^}]*--base: #FAC8D6[^}]*--fg: #4A1F3D/);
   for (const p of ['blue', 'pink', 'light', 'dark']) assert.ok(fs.existsSync(path.join(ext, `src/ui/img/scene-${p}.webp`)), `情景の絵 ${p}`);
   // パソコンのダークモードには合わせない
   for (const f of ['src/ui/base.css', 'src/ui/page.css', 'src/popup/popup.css', 'src/welcome/welcome.css']) {
