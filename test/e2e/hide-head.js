@@ -73,9 +73,9 @@ function stripHead() {
         );
         assert.equal(rows.length, detail ? 3 : 2, `${tag}: 隠した数`);
         if (bare) await p.locator('article[data-sf-action="hide"]').first().screenshot({ path: `/tmp/shots/bare-${newX ? 'new' : 'old'}.png` });
-        for (const r of rows) {
-          assert.deepEqual(r, { head: '1', name: true, avatar: true, text: false, photo: false, quote: false, actions: false, ph: true, below: true }, `${tag}: ${JSON.stringify(r)}`);
-        }
+        rows.forEach((r, i) => {
+          assert.deepEqual(r, { head: '1', name: true, avatar: true, text: false, photo: false, quote: false, actions: false, ph: true, below: true }, `${tag}: 隠した投稿の ${i + 1} 件目 ${JSON.stringify(r)}`);
+        });
         // 「5 秒だけ見る」→「いま隠す」のあとも、名前の行は見える（報告の画面はこの状態だった）
         {
           const f = p.locator('article[data-sf-action="hide"]').first();
