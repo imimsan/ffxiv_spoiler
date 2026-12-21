@@ -26,14 +26,17 @@ jobs:
           mkdir -p /tmp/out /tmp/shots
           git show ee86c21:extension/src/content/content.js > extension/src/content/content.js
           git show ee86c21:extension/src/content/extract.js > extension/src/content/extract.js
-          node test/e2e/hide-head.js > /tmp/out/before.txt 2>&1 && echo "直す前の版でも通った" >> /tmp/out/before.txt || echo "直す前の版では落ちた" >> /tmp/out/before.txt
+          HIDE_HEAD_ONLY_QUOTE=1 node test/e2e/hide-head.js > /tmp/out/before.txt 2>&1 && echo "直す前の版でも通った" >> /tmp/out/before.txt || echo "直す前の版では落ちた" >> /tmp/out/before.txt
           tail -30 /tmp/out/before.txt
+          # これまでの試験（引用なし）は、直す前の版でも通るはず。3 回流して、たまたま落ちることがあるかも見る
+          for i in 1 2 3; do node test/e2e/hide-head.js > /tmp/out/before-full-$i.txt 2>&1; echo "exit $?" >> /tmp/out/before-full-$i.txt; done; true
           for f in /tmp/shots/quote-*.png; do [ -f "$f" ] && mv "$f" "/tmp/out/before-$(basename $f)"; done; true
           git checkout -- extension/src/content
       - name: 直したあとの版で流す
         run: |
           node test/e2e/hide-head.js > /tmp/out/after.txt 2>&1 && echo "直したあとの版は通った" >> /tmp/out/after.txt || echo "直したあとの版が落ちた" >> /tmp/out/after.txt
           tail -30 /tmp/out/after.txt
+          for i in 1 2 3; do node test/e2e/hide-head.js > /tmp/out/after-full-$i.txt 2>&1; echo "exit $?" >> /tmp/out/after-full-$i.txt; done; true
           for f in /tmp/shots/quote-*.png; do [ -f "$f" ] && mv "$f" "/tmp/out/after-$(basename $f)"; done; true
       - name: 写真と結果を shots/ のブランチに置く
         run: |

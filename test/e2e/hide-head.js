@@ -42,7 +42,8 @@ function stripHead() {
   try {
     await h.sw.evaluate(() => sync());
     await h.setLevel(1);
-    for (const newX of [false, true]) {
+    // HIDE_HEAD_ONLY_QUOTE=1: 下の「開いたページの引用」だけを流す（直す前の版で同じ見え方になるかを確かめるとき用）
+    for (const newX of process.env.HIDE_HEAD_ONLY_QUOTE ? [] : [false, true]) {
       for (const [detail, bare] of [[false, false], [true, false], [true, true]]) {
         const tag = `${newX ? '新' : '旧'} X・${detail ? '詳細' : '一覧'}${bare ? '（名前の行に目印がなく、名前と @ が 2 行）' : ''}`;
         h.setFixture({ theme: 'light', newX, tweets: detail ? [FOCAL, ...TWEETS] : TWEETS });
