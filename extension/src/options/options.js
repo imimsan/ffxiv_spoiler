@@ -213,7 +213,7 @@
     const avg = m.judged ? (m.totalMs / m.judged).toFixed(2) : '0';
     row(t, '処理時間（平均 / 最大）', `${avg} ms / ${(m.maxMs || 0).toFixed(2)} ms`);
     const r = m.reports || {};
-    row(t, '報告: 見えた / 隠しすぎ / 間違った語', `${r.leak || 0} / ${r.overhide || 0} / ${r.wrongWord || 0}`);
+    row(t, '報告: 見えた / 隠しすぎ / 語の間違い', `${r.leak || 0} / ${r.overhide || 0} / ${r.wrongWord || 0}`);
   }
 
   async function drawData() {

@@ -23,9 +23,9 @@
     if (resultCache.size > CACHE_MAX) resultCache.delete(resultCache.keys().next().value);
   }
   const revealed = new Set(); // 「表示する」を押した投稿（再読み込みまで表示したまま）
-  const revealedWhy = new Map(); // 開いた投稿 → 隠していた理由（「もう知っている」用）
+  const revealedWhy = new Map(); // 開いた投稿 → 隠していた理由（「この語を外す」用）
   // 一度見た（「表示する」か「5 秒だけ見る」を押した）隠した投稿 → 隠した理由。
-  // 「隠す必要なかった」「間違った語」は、中身を見てから出す（見る前には判断できないため）
+  // 「隠しすぎ」「この語は間違い」は、中身を見てから出す（見る前には判断できないため）
   const viewed = new Map();
   const feedbackDone = new Set();
   const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
@@ -88,7 +88,7 @@
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
-      // 「間違った語」と「もう知っている語」は、この端末では使わない
+      // 「この語は間違い」と「この語を外す」にした語は、この端末では使わない
       ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
       manualAuthors: s.manualAuthors || {},
@@ -433,7 +433,7 @@
 
   // ---------- 開いた投稿で、隠すもとになった語に色を付ける（2026-12-20） ----------
   // 開く前のカバーには語を出さない。「5 秒だけ見る」「表示する」で開いたあとだけ、本文・引用・リンクのカードの中の
-  // その語に色を付けて、「隠す必要なかった」「間違った語」を決めやすくする。
+  // その語に色を付けて、「隠しすぎ」「この語は間違い」を決めやすくする。
   // X の要素は書き換えず、CSS のハイライト（CSS.highlights）で色だけ付ける。文字は変わらないので、読み上げも変わらない。
   // X が本文を描き直したら、付け直す（process のたびに、範囲が外れていないか確かめる）
   const HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function' ? new Highlight() : null;
@@ -714,6 +714,19 @@
 
   // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
   const MARK_NOTE = '隠すもとになった語に色を付けています';
+  // ボタンの名前のうしろに付ける札: 押した結果がだれに届くか
+  const TAG = { me: '自分だけ', all: 'みんなに報告', log: '記録だけ' };
+  // 「隠しすぎ（記録だけ）」を出すか。押してもこの端末に回数が残るだけなので、いったん出さない（2026-12-21）。
+  // 戻すときは true にする。みんなの「見えた」で隠れた投稿の「隠しすぎ（みんなに報告）」は票を送るので、いつも出す
+  const SHOW_RECORD_ONLY = false;
+  // カーソルを合わせたときの説明: 押すと何が起きるか
+  const TIP = {
+    known: 'この投稿を隠した語では、この端末で今後隠しません。ほかの人には影響しません。設定ページで戻せます。',
+    wrong: 'この投稿を隠した語を「ネタバレではない語」として、みんなのリストに報告します。報告がそろうと、みんなのリストから外れます。この端末では、すぐに使わなくなります。',
+    overhide: 'この投稿は隠さなくてよかった、という記録です。この端末に回数が残るだけで、隠し方は変わりません。',
+    overhideVote: 'この投稿は隠さなくてよい、とみんなのリストに報告します。報告がそろうと、ほかの人の画面でも隠れなくなります。',
+    rehide: 'この投稿をもう一度隠します。',
+  };
   function peekBar(article, key, marked) {
     const bar = stopClicks(el('div', 'sf-revealbar'));
     bar.setAttribute('role', 'status');
@@ -743,12 +756,14 @@
     return bar;
   }
 
-  // 開いた投稿に「隠した語はもう知っている」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
+  // 開いた投稿に「この語を外す（自分だけ）」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
   function knownBar(article, key, marked) {
     const why = revealedWhy.get(key);
     const fb = feedbackButtons(article, key, 'small');
-    if (!why && !fb.length) return null;
     const v = viewed.get(key);
+    // 報告を済ませた投稿と、見ていない投稿には出さない。報告のボタンがない理由（タグ・引用・画像の設定・手動）でも、
+    // 見た投稿には理由と「隠す」を出す
+    if (!why && !fb.length && (!v || feedbackDone.has(key))) return null;
     const reason = (why || (v && v.result) || {}).reason;
     const bar = stopClicks(el('div', 'sf-revealbar'));
     const cause = SF.REASON_CAUSE[reason];
@@ -756,11 +771,11 @@
     bar.appendChild(el('span', 'sf-msg', (cause ? `${cause}、隠していました` : `${SF.REASON_LABEL[reason] || ''}で隠していました`) + note));
     if (why) {
       bar.appendChild(
-        button('隠した語はもう知っている', async () => {
+        button('この語を外す', async () => {
           revealedWhy.delete(key);
           await send({ type: 'markKnown', words: why.matched });
-          toast('この語はこの端末で使わないようにしました（設定ページで戻せます）');
-        }, 'small')
+          toast('この語を、この端末で外しました（設定ページで戻せます）');
+        }, 'small', { tag: TAG.me, tip: TIP.known })
       );
     }
     bar.append(...fb);
@@ -769,7 +784,7 @@
         revealed.delete(key);
         revealedWhy.delete(key);
         rejudgeKey(key);
-      }, 'small')
+      }, 'small', { tip: TIP.rehide })
     );
     return bar;
   }
@@ -781,9 +796,16 @@
     return e;
   }
 
-  function button(label, onClick, variant) {
+  // tag: だれに届くかの札（「自分だけ」「みんなに報告」「記録だけ」）。名前のうしろに小さく出す
+  // tip: 押すと何が起きるかの説明。カーソルを合わせたときとキーボードで移ったときに、CSS だけで出す（読み上げにも渡す）
+  function button(label, onClick, variant, { tag, tip } = {}) {
     const b = el('button', 'sf-btn' + (variant ? ' sf-' + variant : ''), label);
     b.type = 'button';
+    if (tag) b.appendChild(el('span', 'sf-tag', `（${tag}）`));
+    if (tip) {
+      b.dataset.sfTip = tip;
+      b.setAttribute('aria-description', tip);
+    }
     b.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -852,12 +874,12 @@
     return null;
   }
 
-  // 「隠す必要なかった」で FF14 勢が理由だったとき: その人を自分の対象からすぐ外し、共有には「間違い」を送る
+  // FF14 勢が理由で隠れていたとき: その人を自分の対象からすぐ外し、共有には「間違い」を送る
   function notFF14Button(article, info, key, variant, onDone) {
     const handle = blamedAuthor(info);
     if (!handle) return null;
     return button(
-      `@${handle} を FF14 勢から外す`,
+      handle === info.handle ? 'FF14 勢から外す' : `@${handle} を FF14 勢から外す`,
       async () => {
         send({ type: 'reportOverhide' });
         if (onDone) onDone();
@@ -865,7 +887,8 @@
         await send({ type: 'setAuthor', handle, isFF14: false });
         toast(`@${handle} を FF14 勢から外しました。報告ありがとうございます`);
       },
-      variant
+      variant,
+      { tag: TAG.all, tip: `@${handle} を、この端末の FF14 勢からすぐに外します。みんなのリストにも「FF14 勢ではない」と報告します。` }
     );
   }
 
@@ -887,7 +910,8 @@
     return ph;
   }
 
-  // 見たあとに出す報告のボタン: 「隠す必要なかった」「@… を FF14 勢から外す」「間違った語」
+  // 見たあとに出すボタン: 「この語は間違い」「@… を FF14 勢から外す」「隠しすぎ」。
+  // 語や人に何かをするボタンを先に、感想の「隠しすぎ」を最後に並べる。名前のうしろの札で、だれに届くかを言う
   function feedbackButtons(article, key, variant) {
     const v = viewed.get(key);
     if (!v || feedbackDone.has(key)) return [];
@@ -898,29 +922,33 @@
       revealed.add(key);
       rejudgeKey(key);
     };
-    const out = [
-      button('隠す必要なかった', () => {
-        send({ type: 'reportOverhide' });
-        // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）
-        if (result.reason === SF.REASON.REPORTED && info && info.id) send({ type: 'reportPostWrong', id: info.id });
-        done();
-        toast('報告しました。ありがとうございます');
-      }, variant),
-    ];
+    const out = [];
+    if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
+      out.push(
+        button('この語は間違い', () => {
+          if (!confirm('この投稿を隠した語を「間違い」として、みんなのリストに報告します。この端末では、すぐに使わなくなります。よろしいですか？')) return;
+          send({ type: 'reportWrong', words: result.matched });
+          done();
+          toast('間違いとして報告しました。この端末では、この語を外しました');
+        }, variant, { tag: TAG.all, tip: TIP.wrong })
+      );
+    }
     if (result.reason === SF.REASON.AUTHOR && info) {
       const b = notFF14Button(article, info, key, variant, done);
       if (b) out.push(b);
     }
-    if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
-      out.push(
-        button('間違った語', () => {
-          if (!confirm('この投稿を隠した語を「間違い」として報告し、この端末では使わないようにします。よろしいですか？')) return;
-          send({ type: 'reportWrong', words: result.matched });
-          done();
-          toast('「間違った語」として報告しました');
-        }, variant)
-      );
-    }
+    // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）。
+    // それ以外は、この端末に回数を残すだけ
+    const votes = result.reason === SF.REASON.REPORTED && info && info.id;
+    if (!votes && !SHOW_RECORD_ONLY) return out;
+    out.push(
+      button('隠しすぎ', () => {
+        send({ type: 'reportOverhide' });
+        if (votes) send({ type: 'reportPostWrong', id: info.id });
+        done();
+        toast(votes ? '報告しました。報告がそろうと、ほかの人の画面でも隠れなくなります' : '隠しすぎとして記録しました');
+      }, variant, votes ? { tag: TAG.all, tip: TIP.overhideVote } : { tag: TAG.log, tip: TIP.overhide })
+    );
     return out;
   }
 

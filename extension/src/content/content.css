@@ -341,6 +341,43 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   padding: 0 14px;
   min-height: 32px;
 }
+/* ボタンの名前のうしろの札（「自分だけ」「みんなに報告」「記録だけ」）。名前より軽くして、名前が先に読めるようにする */
+.sf-btn .sf-tag {
+  font-weight: 400;
+  font-size: 11px;
+  margin-left: 2px;
+}
+.sf-btn:not(.sf-small) .sf-tag {
+  font-size: 12px;
+}
+/* カーソルを合わせたとき・キーボードで移ったときの説明（content.js の button の tip）。
+   帯やカバーの左上、すぐ上に出す（どのボタンでも同じ場所。帯の幅を超えない）。
+   スクリプトも追加の要素も動きも使わず、押せる投稿にだけある属性から CSS で描く */
+.sf-revealbar,
+.sf-mediabar,
+.sf-ph {
+  position: relative;
+}
+.sf-btn[data-sf-tip]:hover::after,
+.sf-btn[data-sf-tip]:focus-visible::after {
+  content: attr(data-sf-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 400 12px/1.5 var(--sf-font);
+  text-align: left;
+  white-space: normal;
+  background: var(--sf-chip-bg);
+  color: var(--sf-chip-fg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
+  z-index: 3;
+  pointer-events: none;
+}
 .sf-btn:focus-visible,
 .sf-menu button:focus-visible,
 .sf-pop button:focus-visible {

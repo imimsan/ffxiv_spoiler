@@ -40,9 +40,10 @@ function tweets(n) {
   return out;
 }
 
-async function open({ n = 60, settings = { level: 3, levelChosen: true } } = {}) {
+// posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）
+async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts } = {}) {
   const SF = require('./load-shared.js');
-  const dom = new JSDOM(page({ theme: 'dark', tweets: tweets(n) }), { url: 'https://x.com/home', runScripts: 'outside-only', pretendToBeVisual: true });
+  const dom = new JSDOM(page({ theme: 'dark', tweets: posts || tweets(n) }), { url: 'https://x.com/home', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const data = {
     settings,

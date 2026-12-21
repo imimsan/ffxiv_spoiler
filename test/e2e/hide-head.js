@@ -85,7 +85,7 @@ function stripHead() {
             head: a.dataset.sfHead,
             name: [...a.querySelectorAll('.name')].some((n) => n.getClientRects().length),
             text: [...a.querySelectorAll('.text')].some((n) => n.getClientRects().length),
-            fb: !!a.querySelector('.sf-ph button') && /隠す必要なかった/.test(a.querySelector('.sf-ph').textContent),
+            fb: !!a.querySelector('.sf-ph button') && /隠しすぎ/.test(a.querySelector('.sf-ph').textContent),
           }));
           assert.deepEqual(again, { head: '1', name: true, text: false, fb: true }, `${tag}: 見たあとに隠し直したとき`);
         }

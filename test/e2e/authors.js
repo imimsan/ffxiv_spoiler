@@ -53,10 +53,10 @@ const TWEETS = [
     const actions = () => p.$$eval('article[data-sf-done]', (as) => as.map((a) => a.dataset.sfAction));
     await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 4);
     assert.deepEqual((await actions()).slice(0, 3), ['hide', 'hide', 'show']);
-    // 隠れた投稿を「表示する」で見たあと、「@… を FF14 勢から外す」
+    // 隠れた投稿を「表示する」で見たあと、「FF14 勢から外す（みんなに報告）」
     const first = p.locator('article >> nth=0');
     await first.locator('.sf-ph button:has-text("表示する")').click();
-    await first.locator('button:has-text("@friend_ff を FF14 勢から外す")').click();
+    await first.locator('button:has-text("FF14 勢から外す")').click();
     await p.waitForSelector('.sf-toast');
     assert.match(await p.textContent('.sf-toast'), /FF14 勢から外しました/);
     await p.reload();

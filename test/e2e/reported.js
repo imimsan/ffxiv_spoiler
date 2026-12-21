@@ -40,16 +40,16 @@ const TWEETS = [
       assert.deepEqual(acts, ['show', 'hide', 'hide'], `強さ ${level}: 配られた投稿とその引用を隠す`);
       assert.match(await p.textContent('article >> nth=1'), /ほかの人が「ネタバレが見えた」と報告/);
       if (level === 3) {
-        // 見たあとの「隠す必要なかった」で「間違い」を送る
+        // 見たあとの「隠しすぎ（みんなに報告）」で「間違い」を送る
         const a = p.locator('article').nth(1);
         await a.locator('.sf-ph button:has-text("表示する")').click();
-        await a.locator('button:has-text("隠す必要なかった")').click();
+        await a.locator('button:has-text("隠しすぎ")').click();
         await p.waitForTimeout(500);
         assert.ok(reports.some((r) => r.kind === 'post' && r.value === '902' && r.action === 'wrong'), JSON.stringify(reports));
       }
       await p.close();
     }
-    console.log('OK: みんなの「ネタバレが見えた」（そろった投稿と引用を隠す・隠す必要なかったで間違いを送る）');
+    console.log('OK: みんなの「ネタバレが見えた」（そろった投稿と引用を隠す・隠しすぎで間違いを送る）');
   } finally {
     await h.ctx.close();
   }
