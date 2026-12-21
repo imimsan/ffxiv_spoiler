@@ -11,6 +11,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+# 撮った写真を「shots/元のブランチ名」という別のブランチに置くため（成果物の置き場に届かない環境からも git で見られるように）
+permissions:
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -35,3 +38,19 @@ jobs:
             site/guide/
             site/guide.html
           retention-days: 7
+      # 写真だけを入れた、履歴のないブランチを作って押す（元のブランチには何も足さない。確認が済んだら消してよい）
+      - name: 写真を shots/ のブランチに置く
+        run: |
+          rm -rf /tmp/shots-branch && mkdir -p /tmp/shots-branch/guide
+          cp -r shots /tmp/shots-branch/shots
+          cp site/guide/* /tmp/shots-branch/guide/
+          cp site/guide.html /tmp/shots-branch/guide.html
+          cd /tmp/shots-branch
+          git init -q -b shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "画面の写真（${GITHUB_SHA}）"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "shots:refs/heads/shots/${GITHUB_REF_NAME}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

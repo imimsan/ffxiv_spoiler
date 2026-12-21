@@ -38,7 +38,15 @@ async function check(p, label) {
     }
     // リンクのカードの説明文に FF14 がある投稿は、隠したまま（カードの中身を X が外しても出さない）
     // （画面の外の投稿は、X がまだカードを描いていないので対象外）
-    for (const a of document.querySelectorAll('article[data-sf-h="lily_doll3"]')) if (a.getBoundingClientRect().top < innerHeight && a.dataset.sfAction !== 'hide') out.bad.push(`カードに FF14 がある投稿が「${a.dataset.sfAction}」になっている`);
+    // 「画面の中」は、投稿の上端ではなくカードそのものの位置で決める（X がカードを描くのは、カードが画面に入ったとき。
+    //  投稿の上端だけが画面に入り、カードがまだ画面の下にあるときは、X は説明文を描いていないので判定できない。
+    //  2026-12-21: 案内と帯の高さが変わって、ちょうどこの境目に投稿が来たため、見分け方を正しくした）
+    for (const a of document.querySelectorAll('article[data-sf-h="lily_doll3"]')) {
+      if (a.dataset.sfAction === 'hide') continue;
+      const w = a.querySelector('[data-testid="card.wrapper"]');
+      const r = w ? w.getBoundingClientRect() : null;
+      if (r && r.height && r.top < innerHeight && r.bottom > 0) out.bad.push(`カードに FF14 がある投稿が「${a.dataset.sfAction}」になっている（カードの位置 ${Math.round(r.top)}〜${Math.round(r.bottom)} / 画面の高さ ${innerHeight}）`);
+    }
     const cells = [...document.querySelectorAll('[data-testid="cellInnerDiv"]')].map((c) => c.getBoundingClientRect()).sort((x, y) => x.top - y.top);
     for (let i = 1; i < cells.length; i++) if (cells[i].top < cells[i - 1].bottom - 1) out.bad.push(`投稿どうしが ${Math.round(cells[i - 1].bottom - cells[i].top)}px 重なっている`);
     // 拡張機能の帯・案内が、その投稿の枠の中に収まっている
