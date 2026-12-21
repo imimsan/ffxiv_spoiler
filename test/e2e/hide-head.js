@@ -112,9 +112,10 @@ function stripHead() {
     // 開いたページの投稿が、ほかの投稿を引用しているとき（2026-12-21 報告）。
     // 外側の名前の行に目印がないと、引用された側の名前の行を「残す行」と取り違えて、引用の本文と画像がそのまま見えていた
     for (const newX of [false, true]) {
-      for (const [bare, withText] of [[true, true], [true, false], [false, true], [false, false]]) {
-        const tag = `${newX ? '新' : '旧'} X・詳細・引用つき（${bare ? '名前の行に目印なし' : '目印あり'}・${withText ? '本文あり' : '本文なし'}）`;
-        const focal = { id: '951', handle: 'focal_user', name: 'せんとう', text: withText ? '詳細ページの投稿' : '', reply: true, quote: { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文', media: '#333, #777' } };
+      // 並び: flat は本物の X に近い形（見出し・本文・引用・日時が 1 つの列にじかに並ぶ）。報告の形は「目印なし・本文あり・flat」
+      for (const [bare, withText, flat] of [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [true, true, false], [true, false, false], [false, true, false]]) {
+        const tag = `${newX ? '新' : '旧'} X・詳細・引用つき（${bare ? '名前の行に目印なし' : '目印あり'}・${withText ? '本文あり' : '本文なし'}・${flat ? '1 つの列に並ぶ形' : '本文を箱で包んだ形'}）`;
+        const focal = { id: '951', handle: 'focal_user', name: 'せんとう', text: withText ? '詳細ページの投稿' : '', reply: true, flat, quote: { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文', media: '#333, #777' } };
         h.setFixture({ theme: 'dark', newX, tweets: [focal, ...TWEETS] });
         const p = await h.ctx.newPage();
         if (bare) await p.addInitScript(stripHead);
@@ -141,12 +142,13 @@ function stripHead() {
               below: !!(name && ph && ph.top >= name.bottom),
             };
           });
+        // 報告と同じ形は、確かめる前に写真を撮る（直す前の版で流したときにも残るように）
+        if (bare && withText && flat) await p.locator('.date-row').locator('xpath=ancestor::article').screenshot({ path: `/tmp/shots/quote-${newX ? 'new' : 'old'}.png` }).catch(() => {});
         assert.deepEqual(
           await look(),
           { action: 'hide', author: 'focal_user', head: '1', name: true, text: false, quote: false, quoteName: false, quoteText: false, quotePhoto: false, date: false, ph: true, below: true },
           `${tag}: 隠したとき`
         );
-        if (bare && !withText) await p.locator('.date-row').locator('xpath=ancestor::article').screenshot({ path: `/tmp/shots/quote-${newX ? 'new' : 'old'}.png` }).catch(() => {});
         // 「表示する」で、引用もいっしょに元に戻る
         await p.locator('.date-row').locator('xpath=ancestor::article').locator('.sf-ph button:has-text("表示する")').click();
         await p.waitForTimeout(300);

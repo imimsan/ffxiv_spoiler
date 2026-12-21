@@ -42,12 +42,15 @@ function focal(t, i, newX) {
       : `<div data-testid="tweetPhoto" class="photo" style="height:300px;background:linear-gradient(135deg,${t.media})"></div>`
     : '';
   const icon = (x) => `<button type="button" class="act" style="background:none;border:0;color:inherit;font:inherit;padding:4px">${x}</button>`;
-  const body = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div>${HEAD_BTNS}</div>
-    <div style="margin-top:12px">${text}${media}${quote}</div>
+  // t.flat: 本物の X の並びに近い形。見出し・本文・引用・日時・ボタンの行が、投稿の中の 1 つの列にじかに並ぶ
+  // （省くと、本文と画像を 1 つの箱で包んだ形）。2026-12-21 の報告（引用がそのまま見えた）はこの並びで起きる
+  const inner = `<div class="row" style="align-items:center"><div class="avatar" style="background:${COLORS[i % COLORS.length]}"></div><div style="flex:1">${user}</div>${HEAD_BTNS}</div>
+    ${t.flat ? `${text}${media}${quote}` : `<div style="margin-top:12px">${text}${media}${quote}</div>`}
     <div class="date-row sub" style="padding:14px 0;border-bottom:1px solid #2f3336">${time} · <b>12万</b> 件の表示</div>
     <div role="group" class="actions" style="max-width:none;padding:10px 0;border-bottom:1px solid #2f3336">${icon('💬 5')}${icon('🔁 260')}${icon('♡ 1441')}${icon('🔖 143')}${icon('⇪')}</div>
     <div class="sort-row" style="display:flex;justify-content:space-between;padding:12px 0"><button type="button" style="background:none;border:0;color:inherit;font:inherit;font-weight:700">関連性が高い ⌄</button><a href="/${t.handle}/status/${t.id}/quotes" class="sub">引用を表示</a></div>
     ${REPLY_BOX}`;
+  const body = t.flat ? `<div class="focal-col" style="display:flex;flex-direction:column;gap:8px">${inner}</div>` : inner;
   return newX
     ? `<li><article role="none" class="flex flex-col gap-1 group/post" style="cursor:default">${body}</article></li>`
     : `<div data-testid="cellInnerDiv"><article data-testid="tweet" tabindex="-1" style="cursor:default">${body}</article></div>`;
