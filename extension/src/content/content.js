@@ -328,16 +328,36 @@
   // 帯を置く。投稿の操作の行（返信・いいねなど）が見つかれば、その行のすぐ下（同じ列の中）に置く。
   // 以前は投稿の末尾に足していたが、本物の X では帯が操作の行と同じ高さに重なることがあった（2026-12-20 報告）。
   // 置いたあとに 1 度だけ測り、操作の行と重なっているか、投稿からはみ出していれば、投稿のすぐ下（外）に置き直す
-  function attachBar(article, bar) {
+  // 投稿を開いたページでは、操作の行が横並びの箱や高さの決まった箱に入っていることがあり、行のすぐ後ろに足すと
+  // 帯が見えなかった（2026-12-21 報告「開いた状態で 5 秒だけ見るを押すと帯が出ない」）。
+  // そこで、名前の行と同じ列（カバーを置く列。開いたページでもカバーは見えている）の子のうち、操作の行を含むもののすぐ下に置く。
+  // 列が見つからないときは、これまでどおり操作の行のすぐ後ろか、投稿の末尾
+  function attachBar(article, bar, handle) {
     article.dataset.sfBar = '1';
     const group = [...article.querySelectorAll('[role="group"]')].find(ownOf(article));
-    if (group && group.parentElement && group.parentElement !== article && !group.closest('[data-sf-conceal]')) {
+    const hc = group ? headCol(article, handle) : null;
+    let anchor = null;
+    if (hc && hc.col !== article && hc.col.contains(group) && !hc.row.contains(group)) {
+      anchor = group;
+      while (anchor.parentElement !== hc.col) anchor = anchor.parentElement;
+    } else if (group && group.parentElement && group.parentElement !== article) anchor = group;
+    if (anchor && !anchor.closest('[data-sf-conceal]')) {
       bar.classList.add('sf-in-col');
-      group.after(bar);
+      anchor.after(bar);
     } else {
       article.appendChild(bar);
     }
     requestAnimationFrame(() => fixBar(article, bar, group));
+  }
+  // 帯が、囲んでいる箱からはみ出して切れていないか（投稿の中の、はみ出しを隠す箱だけ見る）
+  function clippedBar(article, bar, b) {
+    for (let p = bar.parentElement; p && p !== article && article.contains(p); p = p.parentElement) {
+      const r = p.getBoundingClientRect();
+      if (b.bottom <= r.bottom + 1 && b.top >= r.top - 1 && b.right <= r.right + 1 && b.left >= r.left - 1) continue;
+      const cs = getComputedStyle(p);
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') return true;
+    }
+    return false;
   }
   function fixBar(article, bar, group) {
     if (!bar.isConnected || !article.isConnected) return;
@@ -346,7 +366,9 @@
     const g = group && group.isConnected ? group.getBoundingClientRect() : null;
     const overlap = !!(g && g.height && b.top < g.bottom - 1 && b.bottom > g.top + 1);
     const outside = b.height > 0 && (b.bottom > a.bottom + 1 || b.top < a.top - 1);
-    if (!overlap && !outside) return;
+    // 置いたのに大きさがない（見えない箱の中）・箱からはみ出して切れている
+    const unseen = !b.width || !b.height || clippedBar(article, bar, b);
+    if (!overlap && !outside && !unseen) return;
     const parent = article.parentElement;
     if (!parent) return;
     bar.classList.remove('sf-in-col');
@@ -379,7 +401,8 @@
     }
     return [...article.querySelectorAll(AVATAR)].find(notBody) || null;
   }
-  function concealBody(article, handle) {
+  // 名前の行（row）と、それを含む列（col。本文・画像・引用・操作の行が並ぶ）を探す。見つからなければ null
+  function headCol(article, handle) {
     const own = ownOf(article);
     const user = findHead(article, handle);
     if (!user) return null;
@@ -390,8 +413,14 @@
     let row = user;
     while (row.parentElement && row.parentElement !== article && !row.parentElement.contains(body)) row = row.parentElement;
     const col = row.parentElement;
-    // 名前の行が投稿のすぐ下にあるとき（詳細ページの先頭の投稿など）は、投稿の子のうち名前の行より後ろを消す
     if (!col || !col.contains(body)) return null;
+    return { row, col };
+  }
+  function concealBody(article, handle) {
+    const hc = headCol(article, handle);
+    // 名前の行が投稿のすぐ下にあるとき（詳細ページの先頭の投稿など）は、投稿の子のうち名前の行より後ろを消す
+    if (!hc) return null;
+    const { row, col } = hc;
     let after = false;
     let n = 0;
     for (const c of col.children) {
@@ -553,7 +582,7 @@
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
       const marked = highlightWords(article, wordsFor(key));
       const bar = peeking.has(key) ? peekBar(article, key, marked) : knownBar(article, key, marked);
-      if (bar) attachBar(article, bar);
+      if (bar) attachBar(article, bar, info.handle);
       return;
     }
     const t0 = performance.now();
@@ -671,7 +700,7 @@
       } else article.appendChild(ph);
       rememberForLater(info, result);
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
-      attachBar(article, mediaBar(article, result, info, key));
+      attachBar(article, mediaBar(article, result, info, key), info.handle);
       // 画像が並ぶ投稿・引用の中に画像がある投稿は、カバーに傘の印だけ出す（content.css。小さくて文字が収まらない）。動画は止めておく
       // 動画は外側と内側の 2 つが当たるので、いちばん外側だけ数える
       const media = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));

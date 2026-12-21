@@ -60,7 +60,7 @@ async function check(p, tag, kind) {
       const p = new URL(route.request().url()).pathname;
       if (p === '/v1/version') return route.fulfill({ json: { list: 11, config: 0, checkSeconds: 60 } });
       if (p === '/v1/list') {
-        return route.fulfill({ json: { version: 11, spoiler: enc([]), related: enc([]), authors: enc([]), posts: enc(['961']), counts: { spoiler: 0, related: 0, authors: 0, posts: 1 } } });
+        return route.fulfill({ json: { version: 11, spoiler: enc([]), related: enc([]), authors: enc([]), posts: enc(['961', '971']), counts: { spoiler: 0, related: 0, authors: 0, posts: 1 } } });
       }
       return route.fulfill({ json: { ok: true, reporters: 1, published: false } });
     },
@@ -104,7 +104,51 @@ async function check(p, tag, kind) {
       }
     }
     assert.ok(outs > 0, '貼り付く作りで、投稿の下に置き直していない');
-    console.log('OK: 帯は投稿のボタンの行に重ならない（5 秒だけ見る・表示したあと・画像の帯、旧 X・新 X、ライト・ダーク、作りが違うときは投稿の下へ）');
+    // 投稿を開いたページ（2026-12-21 報告「開いた状態で 5 秒だけ見るを押すと帯が出ない」）。
+    // 帯は、操作の行の下・返信の欄の上に、切れずに出る。操作の行が高さの決まった横並びの箱に入っている作りでも同じ
+    const detailBar = (p, kind) =>
+      p.evaluate((kind) => {
+        const a = document.querySelector('.date-row').closest('article');
+        const next = a.nextElementSibling;
+        const bar = a.querySelector(kind) || (next && next.matches(kind) ? next : null);
+        if (!bar) return { found: false };
+        const b = bar.getBoundingClientRect();
+        const g = a.querySelector('.actions').getBoundingClientRect();
+        const reply = a.querySelector('.reply-row').getBoundingClientRect();
+        let clipped = false;
+        for (let n = bar.parentElement; n && n !== document.body; n = n.parentElement) {
+          const r = n.getBoundingClientRect();
+          const cs = getComputedStyle(n);
+          if ((cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && (b.bottom > r.bottom + 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.left < r.left - 1)) clipped = true;
+        }
+        return { found: true, size: b.width > 200 && b.height > 20, belowGroup: b.top >= g.bottom - 1, aboveReply: b.bottom <= reply.top + 1, clipped };
+      }, kind);
+    const GOOD = { found: true, size: true, belowGroup: true, aboveReply: true, clipped: false };
+    await h.setLevel(1);
+    for (const newX of [false, true]) {
+      for (const [actWrap, quote] of [[true, true], [true, false], [false, true], [false, false]]) {
+        const tag = `${newX ? '新' : '旧'} X・詳細${actWrap ? '・操作の行が横並びの箱の中' : ''}${quote ? '・引用つき' : ''}`;
+        const focal = { id: '971', handle: 'focal_b', name: 'せんとう', text: '詳細ページの投稿', reply: true, flat: true, actWrap };
+        if (quote) focal.quote = { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文', media: '#333, #777' };
+        h.setFixture({ theme: 'dark', newX, tweets: [focal, ...TWEETS.slice(1)] });
+        const p = await h.ctx.newPage();
+        await p.goto('https://x.com/home');
+        await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length >= 3);
+        const a = p.locator('.date-row').locator('xpath=ancestor::article');
+        await a.locator('.sf-ph button:has-text("5 秒だけ見る")').click();
+        await p.waitForTimeout(300);
+        // 報告の形は、確かめる前に写真を撮る（直す前の版で流したときにも残るように）
+        if (actWrap && quote) await p.screenshot({ path: `/tmp/shots/detail-bar-${newX ? 'new' : 'old'}.png`, fullPage: true }).catch(() => {});
+        assert.deepEqual(await detailBar(p, '.sf-revealbar'), GOOD, `${tag}・5 秒だけ見る`);
+        assert.match(await p.textContent('.sf-revealbar .sf-msg'), /あと \d 秒で隠します/);
+        await p.locator('.sf-revealbar button:has-text("このまま表示")').click();
+        await p.waitForTimeout(300);
+        assert.deepEqual(await detailBar(p, '.sf-revealbar'), GOOD, `${tag}・表示したあと`);
+        await p.close();
+      }
+    }
+
+    console.log('OK: 帯は投稿のボタンの行に重ならない（5 秒だけ見る・表示したあと・画像の帯、旧 X・新 X、ライト・ダーク、作りが違うときは投稿の下へ、開いたページでは操作の行の下・返信の欄の上）');
   } finally {
     await h.ctx.close();
   }
