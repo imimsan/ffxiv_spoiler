@@ -92,6 +92,7 @@ test('保存: 隠さない人にしても、サーバーには何も送らない
   // 登録すると、隠さない人からは外れる
   await h.send({ type: 'setAuthor', handle: 'friend', isFF14: true });
   assert.deepEqual(plain(h.data.trustedAuthors), {});
+  await h.advance(9000); // 登録は 8 秒待ってから送る
   // 登録していた人を隠さない人にすると、送った票は取り下げる
   await h.send({ type: 'setTrusted', handle: 'friend', on: true });
   assert.deepEqual(plain(h.data.manualAuthors), {});

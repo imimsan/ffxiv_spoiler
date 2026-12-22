@@ -43,3 +43,13 @@ test('カバーと帯の言葉に、作る側の呼び名を出さない', () =>
   const all = [...Object.values(T.cover.reason), ...Object.values(T.media.reason), ...Object.values(T.opened.why), T.cover.title, T.opened.marked, T.peek.title];
   for (const s of all) assert.doesNotMatch(s, /確定語|関連語|FF14 勢/, s);
 });
+
+test('語を登録したあとの文: 配られない語を「みんなに配る」と言わない', () => {
+  const say = (r) => T.added.say(Object.assign({ word: 'ヴァルド' }, r), 50);
+  assert.equal(say({}), '「ヴァルド」をネタバレ語に登録しました');
+  assert.match(say({ common: true }), /このパソコンだけに登録しました/);
+  // ありふれた言葉は、「みんなにも登録する」を選んで人数がそろっても、開発者が確かめるまで配らない
+  assert.match(say({ asked: true }), /開発者が確かめてから、みんなに配ります/);
+  assert.match(say({ asked: true, later: true }), /明日から自動で送ります/);
+  assert.match(say({ asked: true, error: 'ended' }), /このパソコンだけで使います/);
+});

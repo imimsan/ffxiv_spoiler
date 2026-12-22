@@ -118,8 +118,12 @@ const TWEETS = [
     await p.waitForTimeout(400);
     assert.deepEqual(sent('listed_ff'), ['wrong', 'retract']);
     await has('trusted', /@listed_ffFF14 をしていない人だと報告/); // 設定ページからも報告できる
-    // 「隠さない」を選んだだけの人には、何も送っていない（登録した人の票を、取り下げただけ）
-    assert.deepEqual([sent('hikaru_t'), sent('friend_ff')], [[], ['add', 'retract', 'add', 'retract']]);
+    // 「隠さない」を選んだだけの人については、何も送らない
+    assert.deepEqual(sent('hikaru_t'), []);
+    // 登録してから 8 秒のうちに「隠さない」に変えた人も、送らずに済む（混んだ機械で 8 秒を過ぎたら、送った登録を取り下げる。どちらでも、みんなのところには残らない）
+    const friend = sent('friend_ff');
+    assert.deepEqual(friend, friend.map((_, i) => (i % 2 ? 'retract' : 'add')));
+    assert.equal(friend.length % 2, 0, '登録したままになっていない');
 
     // アーリーアクセスが始まった: 前に選んだ人の画像は、もう一度隠す（文は出す）。選び直せば出る
     await h.setLevel(3);
@@ -133,7 +137,7 @@ const TWEETS = [
     await p.reload();
     await judged();
     assert.deepEqual(await actions(), ['show', 'hide', 'hide', 'show', 'blurMedia']);
-    assert.match(await post(4).locator('.sf-mcover').textContent(), /発売直後なので、また隠しています/);
+    assert.match(await post(4).locator('.sf-mcover').textContent(), /始まったので、また隠しています/);
     await post(4).locator('.sf-mcover button:has-text("表示する")').click();
     await post(4).locator('button:has-text("この人は隠さない")').click();
     await p.waitForSelector('.sf-toast >> text=@listed_ff は、もう隠しません');

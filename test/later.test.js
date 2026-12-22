@@ -47,13 +47,25 @@ test('上限を使い切ったあとの「間違い」「見えた」「FF14 勢
   await h.send({ type: 'hidePost', id: '101' });
   await h.send({ type: 'hidePost', id: '102' });
   await h.send({ type: 'reportPostWrong', id: '103' });
+  await h.send({ type: 'reportPostWrong', id: '104' });
   await h.send({ type: 'unhidePost', id: '102' });
+  await h.send({ type: 'undoPostWrong', id: '104' });
   await h.advance(60 * 1000);
   await h.send({ type: 'syncNow' });
   assert.equal(h.reports().length, 0, '同じ日のうちは送らない');
   await h.advance(DAY);
   await syncAll(h);
   assert.deepEqual(votes(h).sort(), [['author', 'someone', 'add'], ['post', '101', 'add'], ['post', '103', 'wrong'], ['spoiler', 'ミルシェ', 'wrong']]);
+});
+
+test('「隠しすぎ（みんなに報告）」を取り消すと、送った票を取り下げる。回数も元に戻る', async () => {
+  const h = open({ now: START, server, data: data() });
+  await h.send({ type: 'reportOverhide' });
+  await h.send({ type: 'reportPostWrong', id: '103' });
+  await h.send({ type: 'undoPostWrong', id: '103' });
+  assert.deepEqual(votes(h), [['post', '103', 'wrong'], ['post', '103', 'retract']]);
+  assert.equal(h.data.metrics.reports.overhide, 0);
+  assert.equal((await h.send({ type: 'undoPostWrong', id: 'x' })).ok, false);
 });
 
 test('FF14の話題の語は、このパソコンだけに登録する（ネタバレ語として配ると、話題の投稿がまるごと隠れてしまう）', async () => {

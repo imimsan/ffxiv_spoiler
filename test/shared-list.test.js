@@ -180,7 +180,9 @@ test('ありふれた言葉は、このパソコンだけに登録する（取�
   assert.equal(h.reports().length, 0);
   const s = await h.call('addWord', 'ました', 'spoiler', { share: true });
   assert.ok(!s.common);
-  assert.equal(h.reports().length, 1);
+  assert.ok(s.asked, '人数がそろっても、開発者が確かめるまで配らない（画面で、そう伝える）');
+  assert.ok(!(await h.call('addWord', 'ヴァルドの話', 'spoiler', { share: true })).asked, 'ふつうの語は、人数がそろえば配る');
+  assert.equal(h.reports().length, 2);
   assert.ok(!h.SF.isEveryday('ヴァルド') && !h.SF.isEveryday('白銀の塔'));
   // みんなにも送った語を、もう一度ふつうに登録し直しても「このパソコンだけ」には戻らない（戻すと、取り消しても票が残る）
   const again = await h.call('addWord', 'ました');

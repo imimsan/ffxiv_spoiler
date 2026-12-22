@@ -35,9 +35,22 @@ test('自動で FF14 勢になる回数を遠隔設定で増やしても、そ�
   assert.deepEqual(plain(h.data.authorStats), { someone: ['1', '2', '3', '4', '5'] });
 });
 
+test('FF14 勢の登録は 8 秒待ってから送る。待っているあいだに取り消せば、その人の ID は送らない', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'setAuthor', handle: '@SomeOne', isFF14: true });
+  assert.deepEqual(plain(h.data.manualAuthors), { someone: true }, 'この画面ではすぐ隠す');
+  await h.advance(3000);
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
+  await h.advance(20000);
+  assert.equal(h.reports().length, 0);
+  assert.deepEqual(plain(h.data.manualAuthors), {});
+  assert.equal(words(h, 'pending').length, 0);
+});
+
 test('FF14 勢の登録を取り消したら、みんなのリストへの票も取り下げる', async () => {
   const h = open({ server: () => OK });
   await h.send({ type: 'setAuthor', handle: '@SomeOne', isFF14: true });
+  await h.advance(9000);
   await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
   assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [
     ['author', 'someone', 'add'],
@@ -247,4 +260,113 @@ test('すべて消すと、はじいた投稿の数と覚えている ID も消�
   await h.send({ type: 'resetAll' });
   assert.equal((await h.send({ type: 'getStatus' })).hits, 0);
   assert.equal(h.session.hitIds, undefined);
+});
+
+test('登録してすぐ取り消した語は、サーバーに何も送らない（送ったあとの取り消しは送る）', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.send({ type: 'removeMyWord', value: 'ヴァルド', kind: 'spoiler' });
+  await h.advance(20000);
+  assert.equal(h.reports().length, 0);
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.advance(9000);
+  await h.send({ type: 'removeMyWord', value: 'ヴァルド', kind: 'spoiler' });
+  assert.deepEqual(h.reports().map((r) => r.action), ['add', 'retract']);
+});
+
+test('もとから物にある名前（@constructor など）の人でも、登録と取り消しができる', async () => {
+  const h = open({ server: () => OK });
+  assert.equal((await h.send({ type: 'setAuthor', handle: '@constructor', isFF14: null })).ok, true);
+  await h.advance(9000);
+  assert.equal(h.reports().length, 0, '登録していない人の取り消しは送らない');
+  await h.send({ type: 'setAuthor', handle: '@constructor', isFF14: true });
+  await h.send({ type: 'setTrusted', handle: '@constructor', on: true });
+  assert.deepEqual([plain(h.data.manualAuthors), Object.keys(h.data.trustedAuthors)], [{}, ['constructor']]);
+  await h.send({ type: 'relatedPost', handle: 'constructor', id: '1' });
+  await h.advance(4000);
+  assert.deepEqual(plain(h.data.authorStats), { constructor: ['1'] });
+  // 知らない種類のメッセージには答えない
+  assert.equal(await h.send({ type: 'constructor' }), undefined);
+});
+
+test('終わりの日に、ずっと昔の日付が届いても、確かめるのをやめない（書き直したら元に戻る）', async () => {
+  let body = { endDate: '2026-02-23T00:00:00+09:00' };
+  let version = 1;
+  const h = open({
+    data: { shared: { version: 1 } },
+    server: (p) => (p === '/v1/version' ? { status: 200, body: { list: 1, config: version } } : p === '/v1/config' ? { status: 200, body: { version, config: body } } : OK),
+  });
+  await h.send({ type: 'syncNow' });
+  assert.equal(h.alarms.get('sync').periodInMinutes, 24 * 60, '終わったあとの、1 日 1 回');
+  body = { endDate: '2027-03-23T00:00:00+09:00' };
+  version = 2;
+  await h.alarm('sync');
+  await h.settle();
+  assert.equal(h.data.remoteConfig.version, 2);
+  assert.equal(h.alarms.get('sync').periodInMinutes, 15);
+});
+
+test('語の配布が終わったあとは、ブラウザーを開き直しても、1 日 1 回しか確かめない', async () => {
+  const asks = (h) => h.calls.filter((c) => c.path === '/v1/version').length;
+  const server = (p) => (p === '/v1/version' ? { status: 200, body: { list: 1, config: 0 } } : OK);
+  const start = async (h) => {
+    for (const f of h.listeners.startup) f();
+    await h.settle();
+  };
+  const h = open({ now: Date.parse('2027-03-25T03:00:00Z'), data: { shared: { version: 1 }, settings: { level: 3, levelChosen: true } }, server });
+  await start(h);
+  await start(h);
+  await start(h);
+  assert.equal(asks(h), 1);
+  await h.advance(25 * 60 * 60 * 1000);
+  await start(h);
+  assert.equal(asks(h), 2);
+  // 終わる前は、開くたびに確かめる
+  const before = open({ data: { shared: { version: 1 } }, server });
+  await start(before);
+  await start(before);
+  assert.equal(asks(before), 2);
+});
+
+// もう送ってある語を登録し直して、すぐ取り消すと、一覧からは消えるのに、前の票がサーバーに残っていた
+test('もう送ってある語・人を登録し直して、待っているあいだに取り消したら、前の票も取り下げる', async () => {
+  const h = open({ server: () => OK });
+  const sent = () => h.reports().splice(0).map((r) => [r.kind, r.action]);
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: true });
+  await h.advance(9000);
+  assert.deepEqual(sent(), [['spoiler', 'add'], ['author', 'add']]);
+  // 登録し直して、2 秒後に取り消す
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: true });
+  await h.advance(2000);
+  await h.send({ type: 'changeHeld', value: 'ヴァルド', kind: null });
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
+  await h.advance(20000);
+  const now = sent().slice(2);
+  assert.deepEqual(now.filter((r) => r[0] !== 'related'), [['spoiler', 'retract'], ['author', 'retract']]);
+  assert.deepEqual([words(h, 'myWords').length, words(h, 'pending').length, plain(h.data.manualAuthors)], [0, 0, {}]);
+});
+
+test('8 秒のあいだに 2 回登録して取り消した語は、何も送らない', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.advance(3000);
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.advance(3000);
+  await h.send({ type: 'changeHeld', value: 'ヴァルド', kind: null });
+  await h.advance(20000);
+  assert.equal(h.reports().length, 0);
+});
+
+// 省エネで凍結されたタブは、起きるまで返事をしない。1 つずつ待つと、うしろのタブ（いま見ているものも）に新しい版が届かなかった
+test('更新のとき、返事をしないタブがあっても、ほかのタブにはすぐ差し込む', async () => {
+  const h = open({ server: () => OK });
+  const done = [];
+  h.chrome.tabs.query = async () => [{ id: 1 }, { id: 2 }, { id: 3, discarded: true }, { id: 4 }];
+  h.chrome.tabs.sendMessage = (id) => (id === 1 ? new Promise(() => {}) : id === 4 ? Promise.resolve({ count: 0 }) : Promise.reject(new Error('no receiver')));
+  h.chrome.scripting.executeScript = async (o) => void done.push(o.target.tabId);
+  for (const f of h.listeners.installed) f({ reason: 'update' });
+  await h.settle();
+  assert.deepEqual(done, [2], '返事のないタブ・眠っているタブ・もう動いているタブには差し込まない');
 });

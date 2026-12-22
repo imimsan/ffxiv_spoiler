@@ -819,10 +819,14 @@
     } else if (k in d) delete d[k];
   }
 
+  // シークレットウィンドウか。見た投稿の控え（クリアしたら読む・FF14 の話題を投稿した人）を、パソコンに残さない
+  const incognito = !!(chrome.extension && chrome.extension.inIncognitoContext);
+
   // FF14 の話題の投稿は、2 秒ぶんまとめて背景に送る（1 件ごとにやりとりしない）
   let relatedQueue = [];
   let relatedTimer = null;
   function queueRelated(handle, id) {
+    if (incognito) return;
     relatedQueue.push({ handle, id });
     if (!relatedTimer) {
       relatedTimer = setTimeout(() => {
@@ -986,10 +990,33 @@
       }, 'small'),
     ]);
     tick();
-    return withFix(bar, feedbackButtons(article, key, 'small'));
+    return withFix(bar, [...knownButton(key, seenWhy(key)), ...feedbackButtons(article, key, 'small')]);
   }
 
-  // 開いた投稿に「この語を外す（自分だけ）」を出す。押すとその語をこのパソコンでだけ使わない（サーバーには送らない）
+  // 「この語を外す（自分だけ）」。押すとその語をこのパソコンでだけ使わない（サーバーには送らない）。
+  // 5 秒見ているあいだ・見たあとのカバー・開いたあとの帯で、同じものを出す（「みんなに報告」だけを見せない）
+  function knownButton(key, why) {
+    if (!why || !why.matched || !why.matched.length || feedbackDone.has(key)) return [];
+    return [
+      button(T.known.label(why.matched.length), async () => {
+        const open = revealed.has(key);
+        peeking.delete(key);
+        revealed.add(key);
+        revealedWhy.delete(key);
+        rejudgeKey(key);
+        await send({ type: 'markKnown', words: why.matched });
+        toastUndo(T.known.toast(why.matched.length), T.known.undone, async () => {
+          if (open) revealedWhy.set(key, why);
+          else revealed.delete(key);
+          await send({ type: 'unmarkKnown', value: why.matched });
+          rejudgeKey(key);
+        });
+      }, 'small', { tag: T.tag.me, tip: T.known.tip }),
+    ];
+  }
+  // 見た投稿の理由（まだ見ていなければ空）
+  const seenWhy = (key) => (viewed.get(key) || {}).result;
+  // 開いた投稿の帯
   function knownBar(article, key, marked) {
     const why = revealedWhy.get(key);
     const fb = feedbackButtons(article, key, 'small');
@@ -1007,20 +1034,7 @@
       }, 'small', { say: T.opened.rehideSay }),
     ]);
     const fix = [];
-    if (why) {
-      fix.push(
-        button(T.known.label(why.matched.length), async () => {
-          revealedWhy.delete(key);
-          rejudgeKey(key);
-          await send({ type: 'markKnown', words: why.matched });
-          toastUndo(T.known.toast(why.matched.length), T.known.undone, async () => {
-            revealedWhy.set(key, why);
-            await send({ type: 'unmarkKnown', value: why.matched });
-            rejudgeKey(key);
-          });
-        }, 'small', { tag: T.tag.me, tip: T.known.tip })
-      );
-    }
+    fix.push(...knownButton(key, why));
     if (reason === SF.REASON.MANUAL && v && v.info && (v.info.id || localHidden.has(key))) {
       fix.push(
         button(T.unhide.label, async () => {
@@ -1029,7 +1043,11 @@
           localHidden.delete(key);
           if (v.info.id) await send({ type: 'unhidePost', id: v.info.id });
           rejudgeKey(key);
-          toast(T.unhide.toast);
+          toastUndo(T.unhide.toast, T.unhide.undone, () => {
+            localHidden.add(key);
+            rejudgeKey(key);
+            if (v.info.id) send({ type: 'hidePost', id: v.info.id });
+          });
         }, 'small', { tip: T.unhide.tip })
       );
     }
@@ -1049,8 +1067,7 @@
     const handle = reason === SF.REASON.AUTHOR ? blamedAuthor(info) : SF.trustOf(info.handle, ctx) ? info.quotedHandle : info.handle;
     if (!handle) return null;
     return button(T.trust.label(handle, handle === info.handle), () => {
-      onDone();
-      trustNow(handle, () => feedbackDone.delete(key));
+      trustNow(handle, onDone());
     }, variant, { tag: T.tag.me, tip: T.trust.tip(handle) });
   }
 
@@ -1065,7 +1082,7 @@
     // 理由に語そのものは書かない（仕様 2.8）
     const ph = D.cover(T.cover.title, T.cover.reason[result.reason] || '', viewOf(key), lookButtons(article, result, info, key));
     // 5 秒見て隠し直したあとは、判断の報告を 2 段目に出す
-    return withFix(ph, feedbackButtons(article, key, 'small'));
+    return withFix(ph, [...knownButton(key, seenWhy(key)), ...feedbackButtons(article, key, 'small')]);
   }
 
   // 画像のカバー: 操作を画像の枠の中に置く（帯を足さないので、投稿の高さは変わらない）。
@@ -1124,11 +1141,17 @@
     const v = viewed.get(key);
     if (!v || feedbackDone.has(key)) return [];
     const { result, info } = v;
+    // 押したら、すぐに開いて効かせる。返すのは取り消したとき用で、押す前の見え方（開いていた・カバーのまま）に戻す
     const done = () => {
+      const open = revealed.has(key);
       feedbackDone.add(key);
       peeking.delete(key);
       revealed.add(key);
       rejudgeKey(key);
+      return () => {
+        feedbackDone.delete(key);
+        if (!open) revealed.delete(key);
+      };
     };
     const out = [];
     // 「間違い」の票は、もとになった語が 1 つのときだけ。2 つ以上あると、どの語のことかわからないまま、
@@ -1141,9 +1164,9 @@
           const why = revealedWhy.get(key);
           revealedWhy.delete(key);
           send({ type: 'reportWrong', words: result.matched });
-          done();
+          const back = done();
           toastUndo(T.wrong.toast, T.wrong.undone, async () => {
-            feedbackDone.delete(key);
+            back();
             if (why) revealedWhy.set(key, why);
             await send({ type: 'undoWrong' });
             rejudgeKey(key);
@@ -1163,8 +1186,13 @@
       button(T.overhide.label, () => {
         send({ type: 'reportOverhide' });
         if (votes) send({ type: 'reportPostWrong', id: info.id });
-        done();
-        toast(votes ? T.overhide.toastVote : T.overhide.toast);
+        const back = done();
+        if (!votes) return toast(T.overhide.toast);
+        toastUndo(T.overhide.toastVote, T.overhide.undone, () => {
+          back();
+          send({ type: 'undoPostWrong', id: info.id });
+          rejudgeKey(key);
+        });
       }, variant, votes ? { tag: T.tag.all, tip: T.overhide.tipVote } : { tag: T.tag.log, tip: T.overhide.tip })
     );
     return out;
@@ -1393,7 +1421,7 @@
       } else {
         item('userPlus', `@${h} を FF14 勢に登録`, () => {
           setAuthorNow(h, true);
-          toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します`, '取り消しました', () => setAuthorNow(h, null));
+          toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します${canReport() ? '。ほかの人からも登録が届くと、みんなのリストに入ります' : ''}`, '取り消しました', () => setAuthorNow(h, null));
         });
       }
     }
@@ -2095,7 +2123,7 @@
   const laterQueue = new Map();
   let laterTimer = null;
   function rememberForLater(info, result) {
-    if (!features.readLater || !info.id || !info.handle || result.reason === SF.REASON.MANUAL) return;
+    if (!features.readLater || incognito || !info.id || !info.handle || result.reason === SF.REASON.MANUAL) return;
     if (laterQueue.has(info.id)) return;
     laterQueue.set(info.id, { id: info.id, h: info.handle, r: result.reason });
     clearTimeout(laterTimer);

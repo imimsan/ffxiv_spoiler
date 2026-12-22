@@ -39,7 +39,8 @@ function tweets(n) {
 
 // posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）。html・url: ページごと自分で決めるとき
 // saved: 保存されているものを差し替える・足す。get: 保存の読み出しをまねる（読めないときの試験用。real は本来の読み出し）
-async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get, html, url = 'https://x.com/home' } = {}) {
+// incognito: シークレットウィンドウのまね
+async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get, html, url = 'https://x.com/home', incognito = false } = {}) {
   const SF = require('./load-shared.js');
   const dom = new JSDOM(html || page({ theme: 'dark', tweets: posts || tweets(n) }), { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
@@ -82,6 +83,7 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
     return out;
   };
   w.chrome = {
+    extension: { inIncognitoContext: incognito },
     storage: {
       local: { get: get ? (keys) => get(keys, real) : real, set },
       onChanged: { addListener: (f) => listeners.push(f) },

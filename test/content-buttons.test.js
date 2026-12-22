@@ -61,7 +61,7 @@ test('「5 秒だけ見る」のあいだと、隠し直したあとも、「こ
   await sleep(5300); // 5 秒たって隠し直す
   const ph = art.querySelector('.sf-ph');
   assert.ok(ph, '隠し直した');
-  assert.deepEqual(labels(ph), [PEEK, SHOW, WRONG]);
+  assert.deepEqual(labels(ph), [PEEK, SHOW, KNOWN, WRONG]);
 });
 
 test('「この語は間違い」は、確認の窓を出さずにすぐ効き、「取り消す」で元に戻る', async () => {
@@ -107,6 +107,61 @@ test('「この語を外す」も「ネタバレが見えた」も、取り消�
   press(h.w.document.querySelector('.sf-toast'), '取り消す');
   await sleep(50);
   assert.equal(h.counts.messages.unhidePost, 1);
+});
+
+test('「隠しすぎ（みんなに報告）」と「もう隠さない」も、取り消せる', async () => {
+  const SF = require('./load-shared.js');
+  const h = await open({
+    posts: [
+      { id: '11', handle: 'user_a', name: 'A', text: 'みんなが見えたと言った投稿' },
+      { id: '12', handle: 'user_b', name: 'B', text: '自分で隠した投稿' },
+    ],
+    saved: { shared: { version: 1, spoiler: SF.encode([]), related: SF.encode([]), authors: SF.encode([]), posts: SF.encode(['11']) }, manualHidden: ['12'] },
+  });
+  await sleep(600);
+  const [all, mine] = h.w.document.querySelectorAll('article');
+  const OVER = '隠しすぎ（みんなに報告）';
+  const toast = () => h.w.document.querySelector('.sf-toast');
+  // 開いて見たあとに報告 → 取り消すと、報告を取り下げて、ボタンが戻る（開いたまま）
+  press(all, SHOW);
+  await sleep(50);
+  press(all, OVER);
+  await sleep(50);
+  assert.equal(h.counts.messages.reportPostWrong, 1);
+  assert.ok(!labels(all).includes(OVER));
+  assert.deepEqual(labels(toast()), ['取り消す']);
+  press(toast(), '取り消す');
+  await sleep(50);
+  assert.equal(h.counts.messages.undoPostWrong, 1);
+  assert.deepEqual(labels(all.querySelector('.sf-revealbar')), ['隠す', OVER]);
+  // 「もう隠さない」→ 取り消すと、また隠れて、みんなへの報告も出し直す
+  press(mine, SHOW);
+  await sleep(50);
+  press(mine, 'もう隠さない');
+  await sleep(50);
+  assert.equal(h.counts.messages.unhidePost, 1);
+  assert.deepEqual(labels(toast()), ['取り消す']);
+  press(toast(), '取り消す');
+  await sleep(50);
+  assert.equal(h.counts.messages.hidePost, 1);
+  assert.equal(mine.dataset.sfAction, 'hide');
+  assert.deepEqual(labels(mine.querySelector('.sf-ph')), [PEEK, SHOW]);
+});
+
+test('5 秒だけ見て隠し直したあとの報告は、取り消すと、開く前（カバー）に戻る', async () => {
+  const h = await open({ n: 6 });
+  await sleep(600);
+  const art = hiddenPost(h.w.document);
+  press(art, PEEK);
+  await sleep(5400);
+  assert.equal(art.dataset.sfAction, 'hide');
+  press(art, WRONG);
+  await sleep(50);
+  assert.equal(art.dataset.sfAction, 'show');
+  press(h.w.document.querySelector('.sf-toast'), '取り消す');
+  await sleep(50);
+  assert.equal(art.dataset.sfAction, 'hide');
+  assert.deepEqual(labels(art.querySelector('.sf-ph')), [PEEK, SHOW, KNOWN, WRONG]);
 });
 
 test('ダブルクリックの 2 回目は受け取らない（「5 秒だけ見る」が「このまま表示」に、X の投稿を開く操作にならない）', async () => {

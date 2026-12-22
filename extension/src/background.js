@@ -359,12 +359,17 @@ async function report(kind, value, action) {
   if (await hasEnded()) return { ok: false, error: 'ended' };
   const uid = await getUid();
   // 同じ語の未送信の報告は、新しい報告で置き換える（古い「登録」が後から届いて取り消しを上書きしないように）
+  let waiting = false;
   await serial(async () => {
     const { pending } = await store.get('pending');
     const list = SF.decode(pending, []);
-    const rest = list.filter((p) => !(p.kind === kind && p.value === value));
-    if (rest.length !== list.length) await store.set({ pending: SF.encode(rest) });
+    const same = list.filter((p) => p.kind === kind && p.value === value);
+    // 時刻を待っている票（直後の 8 秒・上限で明日に回した分）は、サーバーに届いていない。
+    // sent が付いていれば、前にも票を送ってあるので、それを取り下げる
+    waiting = same.some((p) => p.action !== 'retract' && p.dueAt && !p.sent);
+    if (same.length) await store.set({ pending: SF.encode(list.filter((p) => !same.includes(p))) });
   });
+  if (action === 'retract' && waiting) return { ok: true };
   try {
     return await api('/v1/report', { uid, kind, value, action });
   } catch (e) {
@@ -378,14 +383,15 @@ async function report(kind, value, action) {
 
 // 自分から出す 1 票（登録・「間違い」）。1 日の上限（50 件）に数え、使い切っていたら、日付が変わってから自動で送る
 // hold: 8 秒待ってから送る（その間は取り消せる） / defer: サーバーに届いていないので、送らずに控えるだけにする
-async function vote(kind, value, action, { hold = false, defer = false } = {}) {
+// sent: 前にも送ってあるもののやり直し（待っているあいだに取り消されたら、前の票も取り下げる。report）
+async function vote(kind, value, action, { hold = false, defer = false, sent = false } = {}) {
   if (await hasEnded()) return { ok: false, error: 'ended' };
   if (!(await takeDailyQuota())) {
-    await enqueue({ kind, value, action, dueAt: nextDay(), quota: 1 });
+    await enqueue({ kind, value, action, dueAt: nextDay(), quota: 1, sent });
     return { ok: false, error: 'rate_limited', queued: true, later: true };
   }
   if (hold) {
-    await holdReport(kind, value);
+    await holdReport(kind, value, sent);
     return { ok: true, held: true };
   }
   if (defer) {
@@ -395,9 +401,13 @@ async function vote(kind, value, action, { hold = false, defer = false } = {}) {
   return report(kind, value, action);
 }
 
-async function enqueue(item) {
+async function enqueue({ sent, ...item }) {
   await serial(async () => {
-    const list = SF.decode((await store.get('pending')).pending, []).filter((p) => !(p.kind === item.kind && p.value === item.value));
+    const all = SF.decode((await store.get('pending')).pending, []);
+    const list = all.filter((p) => !(p.kind === item.kind && p.value === item.value));
+    // 前の票もまだ待っているあいだのやり直しは、「前にも送ってある」とはみなさない
+    const before = all.find((p) => !list.includes(p) && p.action !== 'retract' && p.dueAt);
+    if (before ? before.sent : sent) item.sent = 1;
     list.push(item);
     await store.set({ pending: SF.encode(capPending(list)) });
   });
@@ -493,12 +503,8 @@ function scheduleHeldFlush(ms) {
   holdTimer = setTimeout(() => flushPending().catch(() => {}), ms + 300);
 }
 
-async function holdReport(kind, value) {
-  await serial(async () => {
-    const list = SF.decode((await store.get('pending')).pending, []).filter((p) => !(p.kind === kind && p.value === value));
-    list.push({ kind, value, action: 'add', dueAt: Date.now() + HOLD_MS });
-    await store.set({ pending: SF.encode(capPending(list)) });
-  });
+async function holdReport(kind, value, sent) {
+  await enqueue({ kind, value, action: 'add', dueAt: Date.now() + HOLD_MS, sent });
   scheduleHeldFlush(HOLD_MS);
 }
 
@@ -519,8 +525,9 @@ async function changeHeld(raw, kind) {
   await serial(async () => {
     const s = await store.get(['pending', 'myWords']);
     const list = SF.decode(s.pending, []);
-    const rest = list.filter((p) => !(p.value === value && p.action === 'add' && p.dueAt));
-    wasHeld = rest.length !== list.length;
+    const held = list.filter((p) => p.value === value && p.action === 'add' && p.dueAt);
+    const rest = list.filter((p) => !held.includes(p));
+    wasHeld = held.length > 0 && !held.some((p) => p.sent);
     const mine = SF.decode(s.myWords, []);
     const entry = mine.find((w) => w.v === value);
     const others = mine.filter((w) => w.v !== value);
@@ -532,7 +539,7 @@ async function changeHeld(raw, kind) {
     await store.set(Object.assign({ pending: SF.encode(rest), myWords: SF.encode(others) }, extra));
   });
   if (!wasHeld) {
-    // 8 秒を過ぎて送ったあと。ふつうの取り消しを送る
+    // 8 秒を過ぎて送ったあと（前に送ってある語の登録し直しも）。ふつうの取り消しを送る
     await report('spoiler', value, 'retract');
     await report('related', value, 'retract');
     if (kind === 'spoiler' || kind === 'related') await report(kind, value, 'add');
@@ -603,8 +610,10 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
   });
   if (local) return { ok: true, local: true, word, kind, ...(common ? { common: true } : { error: 'ended' }) };
   // このパソコンではもう隠しているので、送れなくても ok
-  const res = await vote(kind, value, 'add', { hold, defer });
-  return Object.assign({}, res, { ok: true, word, kind }, res.held ? { holdMs: HOLD_MS } : {});
+  const res = await vote(kind, value, 'add', { hold, defer, sent });
+  // asked: ありふれた言葉。人数がそろっても、開発者が確かめるまで配らない（画面で、そう伝える）
+  const asked = share && kind === 'spoiler' && (await isCommon(value));
+  return Object.assign({}, res, { ok: true, word, kind }, res.held ? { holdMs: HOLD_MS } : {}, asked ? { asked } : {});
 }
 
 // 登録サイトから、まとめて登録する。1 件でもサーバーに届かなければ、残りは控えるだけにする
@@ -734,8 +743,9 @@ async function setAuthor(handle, isFF14) {
     await store.set(patch);
   });
   if (isFF14 === true || isFF14 === false) {
-    const res = await vote('author', h, isFF14 ? 'add' : 'wrong');
-    return { ok: true, reporters: res.reporters };
+    // 登録は、語と同じく 8 秒待ってから送る（すぐ取り消した人のアカウント ID を、サーバーに送らないように）
+    await vote('author', h, isFF14 ? 'add' : 'wrong', { hold: isFF14, sent: had });
+    return { ok: true };
   }
   if (had) {
     // 取り消したら、前に送った票も取り下げる（以前は手元だけ戻り、みんなのリストには票が残っていた）
@@ -1022,6 +1032,12 @@ const handlers = {
   reportPostWrong: async (m) => {
     if (!/^[0-9]{1,25}$/.test(String(m.id || ''))) return { ok: false };
     return vote('post', String(m.id), 'wrong');
+  },
+  // 「隠しすぎ（みんなに報告）」の取り消し
+  undoPostWrong: async (m) => {
+    if (!/^[0-9]{1,25}$/.test(String(m.id || ''))) return { ok: false };
+    await addMetrics({ reports: { overhide: -1 } });
+    return report('post', String(m.id), 'retract');
   },
   relatedPost: (m) => relatedPost(m.handle, m.id).then(() => ({ ok: true })),
   // content.js が 2 秒ぶんまとめて送る形
