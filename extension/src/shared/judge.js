@@ -104,12 +104,15 @@
   // 本文を 1 回なめるだけで、どの語が入っているかがわかる。先頭 1 文字だけだと、カタカナの語が多い一覧では
   // 同じ文字で始まる語が何百もあり、本文のその文字ごとに全部を試すことになるため 2 文字にする
   const matchers = new WeakMap();
+  // 2 文字の並びを 0〜65535 の番号にする。ちがう並びが同じ番号になってもよい（そのあと文字で確かめる）
+  const pair = (a, b) => ((a * 257) ^ b) & 0xffff;
   function matcherFor(words) {
     let m = matchers.get(words);
     if (!m) {
-      m = { one: new Map(), two: new Map() };
+      m = { one: new Map(), two: new Map(), seen: new Uint8Array(0x10000) };
       for (const w of words) {
         if (!w) continue;
+        if (w.length > 1) m.seen[pair(w.charCodeAt(0), w.charCodeAt(1))] = 1;
         const map = w.length === 1 ? m.one : m.two;
         const k = w.length === 1 ? w : w.slice(0, 2);
         if (!map.has(k)) map.set(k, []);
@@ -137,6 +140,8 @@
         const one = m.one.get(text[i]);
         if (one) for (const w of one) found.add(w);
       }
+      // ほとんどの位置はここで終わる（文字列を切り出さないので速い）
+      if (!m.seen[pair(text.charCodeAt(i), text.charCodeAt(i + 1))]) continue;
       const list = m.two.get(text.slice(i, i + 2));
       if (!list) continue;
       for (const w of list) if (!found.has(w) && text.startsWith(w, i)) found.add(w);

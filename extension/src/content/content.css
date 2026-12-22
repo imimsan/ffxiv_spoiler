@@ -1,9 +1,11 @@
 /* ちらつき対策: 判定済みの印がない投稿は、判定が終わるまで描かない（仕様 2.8）。
    以前はぼかし（filter: blur）だったが、遅い PC では新しい投稿が出るたびにぼかしの描画が重く、
    画面の描き直しの回数が半分ほどに減っていたので、描かないだけにした（場所はそのまま取る）。
-   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
+   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15）。
+   新しい X の分は、設定を読むまで（data-sf-palette が付くまで）だけ。そのあとは <style> に任せる
+   （遠隔設定で目印を狭くしたとき、判定しない article を消したままにしないため） */
 html.sf-on article[data-testid="tweet"]:not([data-sf-done]),
-html.sf-on article:not([data-testid]):not(article article):not([data-sf-done]) {
+html.sf-on:not([data-sf-palette]) article:not([data-testid]):not(article article):not([data-sf-done]) {
   visibility: hidden !important;
   pointer-events: none !important;
 }

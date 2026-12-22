@@ -200,62 +200,69 @@
       title();
     }
 
-    return {
-      url,
-      title,
-      // 投稿の外で足された・変わった要素（監視から）
-      touch(n) {
-        dirty.add(n);
-      },
-      // まとめて確かめる。left: まだ時間があるか。残りがあれば true
-      run(left) {
-        url();
-        if (!on() || mine()) dirty.clear();
-        const S = dirty.size ? skip() : '';
-        for (const n of dirty) {
-          dirty.delete(n);
-          if (n.isConnected) check(n, S);
-          if (!left()) break;
-        }
-        return dirty.size > 0;
-      },
-      // 語・強さが変わった: 全部見直す（オフなら全部もどす）
-      refresh() {
-        const S = skip();
-        document.querySelectorAll('[data-sf-stray]').forEach((u) => {
-          if (!on() || !words(textOf(u, S))) uncover(u);
-        });
-        dirty.add(html);
-        this.recheck();
-      },
-      // 登録した人・隠した投稿が変わった: 画像の一覧・拡大表示・題名を合わせる
-      recheck() {
-        shots(html);
-        viewer();
-        title();
-      },
-      // その投稿の出し方が変わった。開いている投稿なら、題名と拡大表示も合わせる（ほかの投稿では何もしない）
-      sync(id) {
-        if (!location.pathname.includes(id)) return;
-        title();
-        viewer();
-      },
-      // 「表示する」「5 秒だけ見る」・手動で隠したなど: 画像の一覧も合わせる
-      changed(id) {
-        this.sync(id);
-        document.querySelectorAll(`a[href*="/status/${id}/"]`).forEach((a) => a.matches(SHOT) && shots(a));
-      },
-      // やめる（新しい版に交代する）: 足したものと題名をもどす
-      stop() {
-        document.querySelectorAll('[data-sf-stray]').forEach(uncover);
-        document.querySelectorAll('[data-sf-shot]').forEach((a) => delete a.dataset.sfShot);
-        if (card) card.remove();
-        card = null;
-        clearTimeout(veilTimer);
-        dropVeil();
-        if (masked !== null && document.title === masked) document.title = real;
-        masked = null;
-      },
+    // まとめて確かめる。left: まだ時間があるか。残りがあれば true
+    function run(left) {
+      url();
+      if (!on() || mine()) dirty.clear();
+      const S = dirty.size ? skip() : '';
+      for (const n of dirty) {
+        dirty.delete(n);
+        if (n.isConnected) check(n, S);
+        if (!left()) break;
+      }
+      return dirty.size > 0;
+    }
+    // 登録した人・隠した投稿が変わった: 画像の一覧・拡大表示・題名を合わせる
+    function recheck() {
+      shots(html);
+      viewer();
+      title();
+    }
+    // 語・強さが変わった: 全部見直す（オフなら全部もどす）
+    function refresh() {
+      const S = skip();
+      document.querySelectorAll('[data-sf-stray]').forEach((u) => {
+        if (!on() || !words(textOf(u, S))) uncover(u);
+      });
+      dirty.add(html);
+      recheck();
+    }
+    // その投稿の出し方が変わった。開いている投稿なら、題名と拡大表示も合わせる（ほかの投稿では何もしない）
+    function sync(id) {
+      if (!location.pathname.includes(id)) return;
+      title();
+      viewer();
+    }
+    // 「表示する」「5 秒だけ見る」: 画像の一覧も合わせる
+    function changed(id) {
+      sync(id);
+      document.querySelectorAll(`a[href*="/status/${id}/"]`).forEach(shots);
+    }
+    // やめる（新しい版に交代する）: 足したものと題名をもどす
+    function stop() {
+      document.querySelectorAll('[data-sf-stray]').forEach(uncover);
+      document.querySelectorAll('[data-sf-shot]').forEach((a) => delete a.dataset.sfShot);
+      if (card) card.remove();
+      card = null;
+      clearTimeout(veilTimer);
+      dropVeil();
+      if (masked !== null && document.title === masked) document.title = real;
+      masked = null;
+    }
+
+    // ここで何か起きても、投稿の判定は止めない（止まると、判定前の投稿が消えたままになる）。だまって失敗しないよう、1 度だけ記録に残す
+    const failed = new Set();
+    const safe = (name, fn) => (...a) => {
+      try {
+        return fn(...a);
+      } catch (e) {
+        if (!failed.has(name)) console.warn(`[spoiler-umbrella] 投稿の外の見張り（${name}）が失敗しました`, e);
+        failed.add(name);
+        return undefined;
+      }
     };
+    // touch: 投稿の外で足された・変わった要素（監視から）
+    const api = { url, title, touch: (n) => dirty.add(n), run, recheck, refresh, sync, changed, stop };
+    return Object.fromEntries(Object.entries(api).map(([k, fn]) => [k, safe(k, fn)]));
   };
 })(globalThis);

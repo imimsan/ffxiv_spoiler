@@ -41,8 +41,13 @@
   const QUIET = 'time, a[id$="-time"], [role="group"], [data-testid="Tweet-User-Avatar"], [data-post-avatar], [data-testid="socialContext"], [data-testid="caret"], .sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover, .sf-menu, .sf-menu-btn';
   const PROFILE = /^\/[A-Za-z0-9_]{1,15}$/;
   const REPOSTED = /(?:リポスト(?:しました)?|reposted)$/i;
+  let skipFor = null; // 目印（sel）が変わったときだけ作り直す
+  let skip = '';
   function restText(article, sel) {
-    const skip = `${QUIET}, ${sel.user}, ${sel.text}, ${sel.card}`;
+    if (skipFor !== sel) {
+      skipFor = sel;
+      skip = `${QUIET}, ${sel.user}, ${sel.text}, ${sel.card}`;
+    }
     let out = '';
     (function walk(n) {
       for (let c = n.firstChild; c; c = c.nextSibling) {
@@ -54,6 +59,7 @@
         }
       }
     })(article);
+    if (!out.trim()) return '';
     // 返信先などの @ID は、話題の語に当てない
     return out
       .replace(/@[A-Za-z0-9_]{1,15}/g, ' ')
@@ -63,8 +69,13 @@
       .join('\n');
   }
   // 画像の置き場所の目印に当たらない絵（リンクのカード・記事の表紙）。画像の置き場（CDN）の道筋で見分けるので、画面の作りが変わっても効く
-  const PIC = 'img[src*="twimg.com/media/"], img[src*="twimg.com/card_img/"], img[src*="_video_thumb/"], video';
-  const otherPics = (article, sel) => [...article.querySelectorAll(PIC)].filter((n) => !n.closest(sel.media));
+  const PIC = /twimg\.com\/(?:media|card_img)\/|_video_thumb\//;
+  function otherPics(article, sel) {
+    const out = [...article.getElementsByTagName('video')];
+    // 投稿ごとに動くので、img だけを見て、道筋は文字で確かめる（属性の部分一致で探すより速い）
+    for (const n of article.getElementsByTagName('img')) if (PIC.test(n.getAttribute('src') || '')) out.push(n);
+    return out.filter((n) => !n.closest(sel.media));
+  }
 
   // 「〇〇さんがリポストしました」の人（旧 X: 名前の行の上のリンク）
   function reposter(article) {
@@ -133,7 +144,7 @@
     }
     // 目印に当たらない部品（アンケート・記事・背景情報・新しい X のカードなど）の文字も読む。
     // 「読むところ」を並べると X が部品を足すたびに漏れるので、「読まないところ」だけを決める
-    const base = SF.normalize(parts.join('\n')); // 投稿 ID がないときの目印に使う（票の数・残り時間などで変わらない分）
+    const base = id ? '' : SF.normalize(parts.join('\n')); // 投稿 ID がないときの目印に使う（票の数・残り時間などで変わらない分）
     const rest = restText(article, sel);
     if (rest) parts.push(rest);
     const rawText = parts.join('\n');

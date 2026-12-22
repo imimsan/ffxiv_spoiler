@@ -85,7 +85,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 });
 
 // manifest の content_scripts と同じものを、いま開いている X のタブに差し込む。
-// 入れた直後（install）・更新のとき（update）・X を見る許可が戻ったとき
+// 入れた直後（install）・更新のとき（update）・X を見る許可が戻ったとき。
+// もう新しい版が動いているタブでは、content.js が二重に始めないようにする
 async function injectIntoOpenTabs() {
   if (!chrome.scripting || !chrome.tabs) return;
   const cs = chrome.runtime.getManifest().content_scripts[0];

@@ -50,6 +50,7 @@ test('画面の目印（セレクター）を差し替えられる', () => {
   const sel = Object.assign({}, SF.DEFAULT_CONFIG.selectors, { text: '[data-testid="body"]' });
   assert.equal(SF.extract(a, sel).text, 'ヴァルド');
   // 目印が当たらなくなっても、文字は読む（読むところではなく「読まないところ」を決めているため）
+  assert.equal(SF.extract(a).base, '');
   assert.equal(SF.extract(a).text, 'ヴァルド');
 });
 
@@ -64,10 +65,20 @@ test('目印に当たらない部品（アンケート・記事のカード・�
     <div class="sf-ph">ネタバレの可能性があります</div>
     <div class="sf-mcover">FF14をプレイしている人の投稿です</div>
   </article>`);
-  const info = SF.extract(dom.window.document.querySelector('article'));
+  const post = dom.window.document.querySelector('article');
+  const info = SF.extract(post);
   assert.ok(info.text.includes('ヴァルドノ最期'), info.text);
   for (const w of ['tiamat', 'ff14', '48', '可能性', 'リポスト']) assert.ok(!info.text.includes(w), `「${w}」は読まない: ${info.text}`);
   assert.equal(info.repostedBy, 'tiamat_fan');
+  // 投稿 ID がないときの目印（base）には、票の数や残り時間のように変わっていく文字を入れない（入れると、別の投稿とみなしてしまう）
+  post.querySelector('a[href*="/status/"]').remove();
+  assert.equal(SF.extract(post).base, SF.normalize('いちばん泣いた場面は？'));
+});
+
+test('新しい X のように、リポストした人の名前に目印がなくても、話題の語として読まない', () => {
+  const dom = new JSDOM(`<article><div><a href="/ff_fan"><span>FF14だいすき</span></a>さんがリポスト</div><div>FF14だいすきさんがリポストしました</div>
+    <div dir="auto" class="whitespace-pre-wrap">猫がかわいい</div></article>`);
+  assert.ok(!/ff14/i.test(SF.extract(dom.window.document.querySelector('article')).rawText));
 });
 
 test('画像の置き場所の目印がなくても、X の画像の置き場（CDN）の絵があれば、画像ありとして扱う', () => {

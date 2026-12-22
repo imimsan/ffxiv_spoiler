@@ -214,3 +214,9 @@ test('リポストした人が FF14 勢でも、元の投稿の画像を隠す',
   assert.equal(r.action, 'blurMedia');
   assert.equal(r.reason, 'author');
 });
+
+test('自分で登録した FF14 勢がリポストした投稿も隠す', () => {
+  const c = ctx({ manualAuthors: { ff_fan: true } });
+  assert.equal(SF.judge(post({ text: '猫', repostedBy: 'ff_fan' }), c).action, 'hide');
+  assert.equal(SF.judge(post({ text: '猫', repostedBy: 'someone' }), c).action, 'show');
+});

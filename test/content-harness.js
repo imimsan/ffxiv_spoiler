@@ -37,11 +37,11 @@ function tweets(n) {
   return out;
 }
 
-// posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）
+// posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）。html・url: ページごと自分で決めるとき
 // saved: 保存されているものを差し替える・足す。get: 保存の読み出しをまねる（読めないときの試験用。real は本来の読み出し）
-async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get } = {}) {
+async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get, html, url = 'https://x.com/home' } = {}) {
   const SF = require('./load-shared.js');
-  const dom = new JSDOM(page({ theme: 'dark', tweets: posts || tweets(n) }), { url: 'https://x.com/home', runScripts: 'outside-only', pretendToBeVisual: true });
+  const dom = new JSDOM(html || page({ theme: 'dark', tweets: posts || tweets(n) }), { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const data = {
     settings,
@@ -87,11 +87,11 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
       onChanged: { addListener: (f) => listeners.push(f) },
     },
     runtime: {
+      id: 'test', // 拡張機能が生きている印（更新のあとの古いスクリプトでは消える）
       sendMessage: (msg) => {
         counts.messages[msg.type] = (counts.messages[msg.type] || 0) + 1;
         return Promise.resolve(background[msg.type] ? background[msg.type](msg) : { ok: true });
       },
-      id: 'test', // 拡張機能が生きている印（更新のあとの古いスクリプトでは消える）
       onMessage: { addListener: () => {} },
     },
   };
@@ -99,7 +99,8 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
   // jsdom の窓には TextEncoder / TextDecoder がない（語の一覧を開くのに使う）
   w.TextEncoder = TextEncoder;
   w.TextDecoder = TextDecoder;
-  run(w);
+  const inject = () => run(w);
+  inject();
   // 判定（extract）を呼んだ回数を数える
   const calls = { extract: 0 };
   const orig = w.SF.extract;
@@ -107,8 +108,10 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
     calls.extract += 1;
     return orig(...a);
   };
-  const h = { w, data, calls, counts, close: () => w.close() };
+  const h = { w, data, set, calls, counts, inject, close: () => w.close() };
   opened.push(h);
+  // 最初の判定が終わるまで待つ（最長 20 秒）。jsdom では本物の Chrome よりずっと時間がかかり、混んだ機械では決まった時間の待ちでは足りない
+  for (let t = 0; t < 400 && w.document.querySelector('article:not([data-sf-done]):not(article article)'); t++) await sleep(50);
   return h;
 }
 

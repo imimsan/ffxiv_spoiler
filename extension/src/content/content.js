@@ -1636,14 +1636,26 @@
     for (let n = node; n && n !== article; n = n.parentElement) if (n.matches(selector)) return true;
     return false;
   }
+  // タイムラインの 1 行: 投稿 1 件だけを包んでいて、となりに何もない。投稿の外の見張りはいらない（いちばん多いので先に省く）
+  function onlyPost(n, list) {
+    if (list.length !== 1 || !list[0].matches(sel.article)) return false;
+    for (let e = list[0]; e !== n; e = e.parentNode) if (e.previousSibling || e.nextSibling) return false;
+    return true;
+  }
   let hiddenDirty = false;
-  const isTitle = (n) => n && (n.nodeName === 'TITLE' || n.nodeName === 'HEAD');
+  // タブの題名は head の中だけなので、別に見張る（下の見張りの中で 1 件ずつ確かめると重い）。
+  // 隠れているあいだも見る（裏で開いた投稿の本文が、タブの列に出ている）
+  const titleObserver = new MutationObserver(() => ctx && guard.title());
+  let headSeen = false;
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
     guard.url();
-    // タブの題名は、隠れているあいだも見る（裏で開いた投稿の本文が、タブの列に出ている）
-    if (records.some((r) => isTitle(r.target) || (r.type === 'characterData' && isTitle(r.target.parentNode)))) guard.title();
-    // ほかは、隠れているあいだは何も見ない。戻ったときにまとめて確かめる
+    if (!headSeen && document.head) {
+      headSeen = true;
+      titleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+      guard.title();
+    }
+    // 隠れているあいだは何も見ない。戻ったときにまとめて確かめる
     if (document.hidden) {
       hiddenDirty = true;
       return;
@@ -1703,8 +1715,9 @@
         if (n.matches(sel.article)) pending.add(n);
         else if (sel.suggest && n.matches(sel.suggest)) suggestPending.add(n);
         else {
-          if (n.firstElementChild) for (const x of n.querySelectorAll(both)) (x.matches(sel.article) ? pending : suggestPending).add(x);
-          guard.touch(n);
+          const list = n.firstElementChild ? n.querySelectorAll(both) : [];
+          for (const x of list) (x.matches(sel.article) ? pending : suggestPending).add(x);
+          if (!onlyPost(n, list)) guard.touch(n);
         }
         any = true;
       }
@@ -2112,6 +2125,7 @@
     if (alive()) return ev.preventDefault();
     life.abort();
     observer.disconnect();
+    titleObserver.disconnect();
     themeObserver.disconnect();
     [checkTimer, orphanTimer].forEach(clearInterval);
     [reloadTimer, loadRetry, turnTimer, verifyTimer, metricsTimer, relatedTimer, laterTimer, toastTimer, followingTimer, composeTimer].forEach(clearTimeout);
@@ -2125,6 +2139,7 @@
     });
     document.querySelectorAll('.sf-toast, .sf-menu, .sf-sel-icon, .sf-stop, .sf-compose').forEach((n) => n.remove());
     html.classList.remove(...[...html.classList].filter((c) => c.startsWith('sf-')));
+    delete html.dataset.sfPalette;
   }
   listen(document, 'sf-takeover', retire);
   // 新しい版が来ないまま 8 秒たったとき（拡張機能を無効にした・消した、差し込めなかった）は、黙って守っているふりをせず、
