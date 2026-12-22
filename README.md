@@ -17,7 +17,7 @@ X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを見ず�
 
 - `src/shared/normalize.js` 表記をそろえる（全角/半角・ひらがな/カタカナ・空白・英字の大小）
 - `src/shared/judge.js` 判定（キャッシュ → キーワード → 投稿者）と、「隠さない人」の扱い
-- `src/shared/care.js` 書き手の断り書き（「※ネタバレあり」「8.0バレ注意」など）を見分ける決まり。直したら `test/care.test.js` の文で確かめる
+- `src/shared/care.js` 書き手の断り書き（「※ネタバレあり」「8.0バレ注意」など）を見分ける決まり。直したら `test/care.test.js` で確かめる（見本は `test/care-corpus.txt` と `test/care-posts.txt`）
 - `src/shared/remote-config.js` 遠隔設定の初期値と確かめ方。傘の開け閉め（閉じておく時間・予約・語の配布の終わり）もここで決める
 - `src/shared/shared-list.js` 届いた配布リストを確かめ、こわれた・急に減ったリストで守りが外れないようにする
 - `src/shared/common-words.js`・`src/data/everyday.js` ふだんの投稿にもよく出る言葉。登録されても、みんなには配らない（サーバーも同じ一覧を使う）

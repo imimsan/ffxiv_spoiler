@@ -375,17 +375,31 @@ test('断り書きの書き方のちがい。「ありません」「言えま�
   for (const w of WAYS_HIDE) for (const rawText of [w, `${w}\n\n\n最後の扉のところで泣いた`]) assert.equal(judge({ rawText }).reason, SF.REASON.CARE, rawText);
   for (const rawText of WAYS_SHOW) assert.equal(judge({ rawText }).action, SF.ACTION.SHOW, rawText);
 });
-// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 2,200）を、1 文ずつ確かめる
-test('見本の文（care-corpus.txt）が、書いてある分け方のとおりになる', () => {
-  const groups = fs.readFileSync(path.join(__dirname, 'care-corpus.txt'), 'utf8').split(/^## .*$/m).slice(1).map((g) => g.split('\n').filter(Boolean).map((s) => s.replace(/⏎/g, '\n')));
-  const [hide, missed, show, wrong] = groups;
-  assert.ok(groups.length === 4 && hide.length > 1000 && show.length > 1000);
-  const cared = (rawText) => judge({ rawText }).reason === SF.REASON.CARE;
-  const withBody = (w) => cared(`${w}\n\n\n最後の扉のところで泣いた`); // 断り書きのあとに、本文が続く投稿
-  assert.deepEqual(hide.filter((w) => !withBody(w)), [], '見落とすようになった断り書き');
-  assert.deepEqual(show.filter(cared), [], '隠すようになった、ただの話');
-  assert.deepEqual(missed.filter(withBody), [], '分かるようになった断り書き（「隠す」の組へ移す）');
-  assert.deepEqual(wrong.filter((w) => !cared(w)), [], '隠さなくなった、ただの話（「隠さない」の組へ移す）');
+// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 3,200）と、見本の投稿（およそ 1,300）を、1 つずつ確かめる
+const cared = (rawText) => judge({ rawText }).reason === SF.REASON.CARE;
+const withBody = (w) => cared(`${w}\n\n\n最後の扉のところで泣いた`); // 断り書きのあとに、本文が続く投稿
+for (const [file, hides, least] of [['care-corpus.txt', withBody, 1500], ['care-posts.txt', cared, 500]]) {
+  test(`見本（${file}）が、書いてある分け方のとおりになる`, () => {
+    const groups = fs.readFileSync(path.join(__dirname, file), 'utf8').split(/^## .*$/m).slice(1).map((g) => g.split('\n').filter(Boolean).map((s) => s.replace(/⏎/g, '\n')));
+    const [hide, missed, show, wrong] = groups;
+    assert.ok(groups.length === 4 && hide.length > least && show.length > least);
+    assert.deepEqual(hide.filter((w) => !hides(w)), [], '見落とすようになった断り書き');
+    assert.deepEqual(show.filter(cared), [], '隠すようになった、ただの話');
+    assert.deepEqual(missed.filter(hides), [], '分かるようになった断り書き（「隠す」の組へ移す）');
+    assert.deepEqual(wrong.filter((w) => !cared(w)), [], '隠さなくなった、ただの話（「隠さない」の組へ移す）');
+  });
+}
+// 1 行目のあとを 3 行以上空けるのは、下の文を、うっかり読ませないための書き方。その前の言葉で、断り書きかどうかを決める
+test('空けた行の前にある「ワンクッション」「薄目で」なども断り書き。ふだんの投稿の空けた行では隠さない', () => {
+  for (const gap of ['\n\n\n\n\n\n', '\n.\n.\n.\n.\n', '\n↓\n\n↓\n\n↓\n\n']) {
+    for (const w of ['ワンクッション', '薄目で見て', '閉じるなら今です', 'クリアしてから来てね', 'ストーリーの話します', '塔のてっぺんまで行った人だけどうぞ', 'ネタバレ言いたい言いたい', 'ネタバレ🙅‍♀️']) {
+      assert.equal(judge({ rawText: `${w}${gap}最後の扉のところで泣いた` }).reason, SF.REASON.CARE, w);
+      if (!/ネタバレ/.test(w)) assert.equal(judge({ rawText: `${w}\nカレーを食べた` }).action, SF.ACTION.SHOW, `${w}（空けた行なし）`);
+    }
+    for (const w of ['え', '今日のごはん', 'クリアした', '長文注意', '花粉注意報', '見たくない人は見ないでね', 'ネタバレ踏んだ', 'ネタバレ怖い', 'ネタバレなしで一言']) {
+      assert.equal(judge({ rawText: `${w}${gap}カレーを食べた` }).action, SF.ACTION.SHOW, w);
+    }
+  }
 });
 test('断り書きの前・あと・あいだに絵文字があっても拾う', () => {
   for (const [a, b] of [['ネタバレ', '注意'], ['ネタバレ', 'あり'], ['ネタバレ', '感想'], ['8.0', 'ネタバレ'], ['バレ', '注意'], ['以下', 'ネタバレ'], ['ネタバレ', 'ごめん']]) {
