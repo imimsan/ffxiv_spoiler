@@ -117,8 +117,8 @@ async function sha256Hex(text) {
 }
 
 /**
- * 読んだ語を足す。すでにある語は種類を問わず触らない。
- * 戻り値: { added: [{ kind, value, count }], existing, overCap }
+ * 読んだ語を足す。配っている語・取り消した語には触らない（同じ種類で確認待ちの語だけ、開発者の登録に上げる）。
+ * 戻り値: { added: [{ kind, value, count }], existing, overCap, everyday }
  */
 export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null, now = Date.now() } = {}) {
   const added = [];
