@@ -129,12 +129,12 @@ async function currentConfig() {
 }
 
 // 語の配布が終わったら（SF.ended）、登録も計測も送らない。終わったかどうかは遠隔設定の日付で決まるので、書き間違いや延長に
-// 気づけるよう、更新の確認だけは 1 日に 1 回続ける。30 日たったら、それもやめる。
-// 30 日より前の日付（年の書き間違いなど）が届いても二度と確かめなくならないよう、同梱の終わりの日から 30 日たつまでは続ける
+// 気づけるよう、更新の確認だけは 1 日に 1 回続ける。30 日たったら、それもやめる（site/privacy.html の約束）。
+// 先行プレイより前の日付は、年などの書き間違い。直されたときに気づけるよう、同梱の終わりの日から数える
 const LISTEN_AFTER_END_MS = 30 * 24 * 60 * 60 * 1000;
 const isOver = (config) => {
-  const t = Date.now() - LISTEN_AFTER_END_MS;
-  return SF.ended(config, t) && SF.ended(null, t);
+  const mistaken = Date.parse(config.endDate) < SF.startTime(null);
+  return SF.ended(mistaken ? null : config, Date.now() - LISTEN_AFTER_END_MS);
 };
 const hasEnded = async () => SF.ended(await currentConfig());
 
@@ -277,7 +277,9 @@ async function pullConfig(v) {
 const BAD_LIST_MS = 10 * 60 * 1000;
 async function pullList(v) {
   const { shared } = await store.get('shared');
-  if (shared && shared.version === v.list) {
+  // 急に減ったので前の一覧も足して使っているとき（intake）は、1 日たったら、版が同じでも取り直して外す
+  const over = shared && shared.shrunkAt && Date.now() - shared.shrunkAt > SF.KEEP_VANISHED_MS;
+  if (shared && shared.version === v.list && !over) {
     // 版が同じでも、期限の過ぎた取り置きは片付ける
     const kept = SF.decode(shared.kept, {});
     const left = SF.keepVanished([], [], kept, Date.now());
@@ -342,7 +344,8 @@ async function check() {
   const { lastCheck } = await chrome.storage.session.get('lastCheck');
   // X の窓を選び直すたびにも頼まれるので、遠隔設定の間隔（checkSeconds）より短い間隔では行かない。5 秒はタイマーのずれの分
   const gap = Math.max(MIN_CHECK_MS, config.checkSeconds * 1000 - 5000);
-  if (lastCheck && Date.now() - lastCheck < gap) return { ok: true, skipped: 'throttled' };
+  const ago = Date.now() - lastCheck; // 時計を戻すと負になる。そのときは待たせない
+  if (lastCheck && ago >= 0 && ago < gap) return { ok: true, skipped: 'throttled' };
   await chrome.storage.session.set({ lastCheck: Date.now() });
   await sync();
   return { ok: true };
@@ -355,64 +358,106 @@ function nextDay() {
   return (Math.floor(Date.now() / DAY) + 1) * DAY + Math.floor(Math.random() * 30 * 60 * 1000);
 }
 
-// 送れなかった報告は取っておき、次の同期で送り直す
-async function report(kind, value, action) {
-  if (await hasEnded()) return { ok: false, error: 'ended' };
-  const uid = await getUid();
-  // 同じ語の未送信の報告は、新しい報告で置き換える（古い「登録」が後から届いて取り消しを上書きしないように）
-  let waiting = false;
-  await serial(async () => {
-    const { pending } = await store.get('pending');
-    const list = SF.decode(pending, []);
-    const same = list.filter((p) => p.kind === kind && p.value === value);
-    // 時刻を待っている票（直後の 8 秒・上限で明日に回した分）は、サーバーに届いていない。
-    // sent が付いていれば、前にも票を送ってあるので、それを取り下げる
-    waiting = same.some((p) => p.action !== 'retract' && p.dueAt && !p.sent);
-    if (same.length) await store.set({ pending: SF.encode(list.filter((p) => !same.includes(p))) });
+// ---------- 報告を送る ----------
+
+// 報告（登録・間違い・取り消し）は、かならず控え（pending）に書いてから送り、答えが来たら外す。送っている途中でブラウザーが閉じても、
+// つながらなくても、次の同期で送り直せる。同じもの（種類と中身）への報告は 1 件だけ控え、新しいほうで置き換える。
+//   n: 控えの 1 件を見分ける番号（ないものは、以前の版が、送れなかったときに控えた）
+//   sent: 送りはじめた（答えがなくても、届いているかもしれない）。または、前の票がサーバーにある
+//   dueAt: この時刻まで送らない（登録直後の 8 秒・1 日の上限を超えて明日に回した分）
+//   quota: 送れた日の、1 日の上限に数える
+const target = (p) => `${p.kind}\u0000${p.value}`;
+const readPending = async () => SF.decode((await store.get('pending')).pending, []);
+const editPending = (fn) => serial(async () => store.set({ pending: SF.encode(capPending(fn(await readPending()))) }));
+const unsent = (p) => p.n && !p.sent && p.action !== 'retract';
+
+// 控えに入れて、その 1 件を返す。まだ送っていない票の取り消しなら、その票を外すだけで済むので、何も返さない
+async function enqueue({ sent, ...item }) {
+  let put = null;
+  await editPending((list) => {
+    const before = list.filter((p) => target(p) === target(item));
+    const rest = list.filter((p) => !before.includes(p));
+    if (before.length ? !before.every(unsent) : sent) item.sent = 1;
+    else if (before.length && item.action === 'retract') return rest;
+    put = Object.assign({ n: crypto.randomUUID() }, item);
+    return rest.concat(put);
   });
-  if (action === 'retract' && waiting) return { ok: true };
-  try {
-    return await api('/v1/report', { uid, kind, value, action });
-  } catch (e) {
-    // つながらない・サーバーの不調（5xx）は次の確認で、上限（429）は日付が変わってから送り直す。ほかの 4xx は、送り直しても通らない
-    const later = e.status === 429;
-    if (e.status && e.status < 500 && !later) return { ok: false, error: e.message };
-    await enqueue(later ? { kind, value, action, dueAt: nextDay() } : { kind, value, action });
-    return { ok: false, error: later ? 'rate_limited' : 'offline', queued: true, later };
-  }
+  return put;
+}
+
+async function report(kind, value, action) {
+  const ended = await hasEnded();
+  // 語の配布が終わったあとは送らない。取り消しは、送れなかった票が控えに残らないよう、控えだけ直す
+  if (ended && action !== 'retract') return { ok: false, error: 'ended' };
+  const item = await enqueue({ kind, value, action });
+  if (ended || !item) return { ok: true };
+  return deliver(item);
 }
 
 // 自分から出す 1 票（登録・「間違い」）。1 日の上限（50 件）に数え、使い切っていたら、日付が変わってから自動で送る
-// hold: 8 秒待ってから送る（その間は取り消せる） / defer: サーバーに届いていないので、送らずに控えるだけにする
-// sent: 前にも送ってあるもののやり直し（待っているあいだに取り消されたら、前の票も取り下げる。report）
+// hold: 8 秒待ってから送る（その間は取り消せる。仕様 2.16） / defer: 控えるだけにして、控え（put）を返す（addWords）
+// sent: 前にも送ってあるもののやり直し（送る前に取り消されたら、前の票を取り下げる）
+const HOLD_MS = 8000;
+let holdTimer = null;
 async function vote(kind, value, action, { hold = false, defer = false, sent = false } = {}) {
   if (await hasEnded()) return { ok: false, error: 'ended' };
+  const item = { kind, value, action, sent };
   if (!(await takeDailyQuota())) {
-    await enqueue({ kind, value, action, dueAt: nextDay(), quota: 1, sent });
+    await enqueue(Object.assign(item, { dueAt: nextDay(), quota: 1 }));
     return { ok: false, error: 'rate_limited', queued: true, later: true };
   }
   if (hold) {
-    await holdReport(kind, value, sent);
+    await enqueue(Object.assign(item, { dueAt: Date.now() + HOLD_MS }));
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => flushPending().catch(() => {}), HOLD_MS + 300);
     return { ok: true, held: true };
   }
-  if (defer) {
-    await enqueue({ kind, value, action });
-    return { ok: false, error: 'offline', queued: true };
-  }
-  return report(kind, value, action);
+  const put = await enqueue(item);
+  return defer ? { put } : deliver(put);
 }
 
-async function enqueue({ sent, ...item }) {
-  await serial(async () => {
-    const all = SF.decode((await store.get('pending')).pending, []);
-    const list = all.filter((p) => !(p.kind === item.kind && p.value === item.value));
-    // 前の票もまだ待っているあいだのやり直しは、「前にも送ってある」とはみなさない
-    const before = all.find((p) => !list.includes(p) && p.action !== 'retract' && p.dueAt);
-    if (before ? before.sent : sent) item.sent = 1;
-    list.push(item);
-    await store.set({ pending: SF.encode(capPending(list)) });
-  });
+// 控えの 1 件を送る。同じものへの前の報告が途中なら、その答えを待つ（登録と取り消しの順が、サーバーで入れ替わらないように）
+const going = new Map();
+function deliver(item) {
+  const key = target(item);
+  const turn = (going.get(key) || Promise.resolve()).then(() => post(item));
+  const done = turn.catch(() => {}).then(() => going.get(key) === done && going.delete(key));
+  going.set(key, done);
+  return turn;
 }
+async function post({ n, kind, value, action, quota }) {
+  const uid = await getUid();
+  const before = await amend(n, { sent: 1 });
+  if (!before) return { ok: true }; // 待っているあいだに、取り消された・置き換わった
+  try {
+    const res = await api('/v1/report', { uid, kind, value, action });
+    if (quota) await takeDailyQuota();
+    await amend(n, null);
+    return res;
+  } catch (e) {
+    if (e.status === 429) {
+      // 1 日の上限（サーバーは受け取っていない）。日付が変わってから送り直す
+      await amend(n, { dueAt: nextDay(), sent: before.sent });
+      return { ok: false, error: 'rate_limited', queued: true, later: true };
+    }
+    // つながらない・サーバーの不調。次の同期で送り直す
+    if (!e.status || e.status >= 500) return { ok: false, error: 'offline', queued: true };
+    await amend(n, null); // 送り直しても通らない
+    return { ok: false, error: e.message };
+  }
+}
+// 控えの 1 件を直す（null なら外す）。直す前の内容を返す。もう控えになければ null
+const amend = (n, patch) =>
+  serial(async () => {
+    const list = await readPending();
+    const at = list.findIndex((p) => p.n === n);
+    if (at < 0) return null;
+    const before = list[at];
+    list.splice(at, 1, ...(patch ? [Object.assign({}, before, patch)] : []));
+    await store.set({ pending: SF.encode(list) });
+    return before;
+  });
+
 // 多すぎるときは、投稿と FF14 勢の報告から先に捨てる（語の登録は、送れるまで取っておく）
 function capPending(list) {
   let over = list.length - MAX_PENDING;
@@ -444,69 +489,20 @@ function flushPending() {
 // 答えないサーバーを 1 件ごとに 10 秒ずつ待たない）
 async function flushOnce() {
   if (await hasEnded()) return;
-  const { pending } = await store.get('pending');
-  const list = SF.decode(pending, []);
-  if (!list.length) return;
-  const uid = await getUid();
-  const key = (p) => `${p.kind}\u0000${p.value}\u0000${p.action}\u0000${p.dueAt || ''}`;
-  const rest = new Map(); // まだ残すもの（鍵 → 残す形）。送れたものは入れない
   const now = Date.now();
-  let sent = 0;
-  let down = false; // つながらない: 残りは次の確認で
-  let limited = false; // 上限: 残りは日付が変わってから
-  for (const item of list) {
-    // 登録直後の 8 秒は送らずに待つ（その間は手元で取り消せる。仕様 2.16）
-    if ((item.dueAt && item.dueAt > now) || down || sent >= FLUSH_MAX) {
-      rest.set(key(item), item);
+  const ready = (p) => !(p.dueAt > now);
+  const putOff = (which) => editPending((list) => list.map((p) => (ready(p) && which(p) ? Object.assign(p, { dueAt: nextDay() }) : p)));
+  if ((await readPending()).some((p) => !p.n)) await editPending((list) => list.map((p) => (p.n ? p : Object.assign(p, { n: crypto.randomUUID(), sent: 1 }))));
+  for (const item of (await readPending()).filter((p) => ready(p) && !going.has(target(p))).slice(0, FLUSH_MAX)) {
+    // きのうの上限で送れなかった語は、送れた日の 1 件に数える（届かなかった分は数えない）
+    if (item.quota && (await dailyLeft()) <= 0) {
+      await putOff((p) => p.quota);
       continue;
     }
-    const { kind, value, action, quota } = item;
-    // きのうの上限で送れなかった語は、送れた日の 1 件に数える（届かなかった分は数えない）
-    if (!limited && quota && (await dailyLeft()) <= 0) limited = true;
-    if (!limited) {
-      try {
-        await api('/v1/report', { uid, kind, value, action });
-        sent++;
-        if (quota) await takeDailyQuota();
-        continue;
-      } catch (e) {
-        if (e.status === 429) limited = true;
-        else {
-          if (!e.status || e.status >= 500) {
-            down = true;
-            rest.set(key(item), item);
-          }
-          continue;
-        }
-      }
-    }
-    rest.set(key(item), Object.assign({}, item, { dueAt: nextDay() }));
+    const { error } = await deliver(item);
+    if (error === 'rate_limited') return putOff(() => true);
+    if (error === 'offline') return;
   }
-  // 送っている間に増えた・取り消された分を反映してから書き戻す
-  await serial(async () => {
-    const cur = SF.decode((await store.get('pending')).pending, []);
-    const before = new Set(list.map(key));
-    const next = [];
-    for (const p of cur) {
-      if (!before.has(key(p))) next.push(p);
-      else if (rest.has(key(p))) next.push(rest.get(key(p)));
-    }
-    await store.set({ pending: SF.encode(next) });
-  });
-}
-
-// ---------- 登録直後の取り置き（仕様 2.16） ----------
-
-const HOLD_MS = 8000;
-let holdTimer = null;
-function scheduleHeldFlush(ms) {
-  clearTimeout(holdTimer);
-  holdTimer = setTimeout(() => flushPending().catch(() => {}), ms + 300);
-}
-
-async function holdReport(kind, value, sent) {
-  await enqueue({ kind, value, action: 'add', dueAt: Date.now() + HOLD_MS, sent });
-  scheduleHeldFlush(HOLD_MS);
 }
 
 // 自分で登録し直した語は、前に「間違った語」「もう知っている」にしていても、このパソコンでまた使う。
@@ -535,35 +531,6 @@ async function reignore(words) {
     ignoredWords: SF.encode([...new Set(SF.decode(now.ignoredWords, []).concat(had('ignored')))]),
     knownWords: SF.encode(SF.decode(now.knownWords, []).filter((w) => !known.includes(w.v)).concat(known.map((v) => ({ v, t: Date.now() })))),
   };
-}
-
-// 取り置き中の登録を取り消す（kind を渡せば、その種類で取り置き直す）。送信済みなら通常の取り消しを送る
-async function changeHeld(raw, kind) {
-  const value = SF.normalize(raw);
-  let wasHeld = false;
-  await serial(async () => {
-    const s = await store.get(['pending', 'myWords']);
-    const list = SF.decode(s.pending, []);
-    const held = list.filter((p) => p.value === value && p.action === 'add' && p.dueAt);
-    const rest = list.filter((p) => !held.includes(p));
-    wasHeld = held.length > 0 && !held.some((p) => p.sent);
-    const mine = SF.decode(s.myWords, []);
-    const entry = mine.find((w) => w.v === value);
-    const others = mine.filter((w) => w.v !== value);
-    const again = kind === 'spoiler' || kind === 'related';
-    if (again) others.push({ v: value, raw: entry ? entry.raw : String(raw).trim().slice(0, 100), kind, t: Date.now() });
-    const marks = again ? (await unignore(value)).patch : await reignore(mine.filter((w) => w.v === value));
-    await store.set(Object.assign({ pending: SF.encode(rest), myWords: SF.encode(others) }, marks));
-  });
-  if (!wasHeld) {
-    // 8 秒を過ぎて送ったあと（前に送ってある語の登録し直しも）。ふつうの取り消しを送る
-    await report('spoiler', value, 'retract');
-    await report('related', value, 'retract');
-    if (kind === 'spoiler' || kind === 'related') await report(kind, value, 'add');
-  } else if (kind === 'spoiler' || kind === 'related') {
-    await holdReport(kind, value);
-  }
-  return { ok: true, kind: kind || null };
 }
 
 // 1 日の送信上限（手元の分）の残り
@@ -636,15 +603,17 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
   return Object.assign({}, res, { ok: true, word, kind }, res.held ? { holdMs: HOLD_MS } : {}, asked ? { asked } : {});
 }
 
-// 登録サイトから、まとめて登録する。1 件でもサーバーに届かなければ、残りは控えるだけにする
-// （答えないサーバーを 1 語ごとに 10 秒ずつ待つと、100 語で 16 分かかる）
+// 登録サイトから、まとめて登録する。まず全部をこのパソコンで使い始めてから、順に送る。1 件でもサーバーに届かなければ、
+// 残りは控えたままにする（答えないサーバーを 1 語ごとに 10 秒ずつ待つと、100 語で 16 分かかる）
 async function addWords(words, kind, share) {
   const results = [];
-  let defer = false;
-  for (const w of words) {
-    const r = await addWord(w, kind, { defer, share });
-    if (r.queued && r.error === 'offline') defer = true;
-    results.push(r);
+  for (const w of words) results.push(await addWord(w, kind, { defer: true, share }));
+  let res = null;
+  for (const r of results) {
+    if (!r.put) continue;
+    if (!res || res.error !== 'offline') res = await deliver(r.put);
+    delete r.put;
+    Object.assign(r, res, { ok: true });
   }
   return results;
 }
@@ -662,56 +631,52 @@ async function removeMyWord(raw, kind) {
   return { ok: true, removed: removed.length };
 }
 
-async function clearMyWords() {
-  const { myWords } = await store.get('myWords');
-  const list = SF.decode(myWords, []);
-  await store.set({ myWords: SF.encode([]) });
-  for (const w of list) if (!w.local) await report(w.kind, w.v, 'retract');
-  return { ok: true, removed: list.length };
-}
-
 // 「間違った語」報告。手元ではすぐに無視し、サーバーには「間違い」票を送る。
-// 押し間違えたときに元へ戻せるよう、変えたものを控えておく（undoWrong。ブラウザーを閉じるまで）
+// 押し間違えたときに元へ戻せるよう、変えたものを語ごとに控えておく（undoWrong。ブラウザーを閉じるまで）
+const cleanWords = (words) => [...new Set((words || []).map((w) => SF.normalize(w)).filter(Boolean))];
 async function reportWrong(words) {
-  const values = [...new Set((words || []).map((w) => SF.normalize(w)).filter(Boolean))];
+  const values = cleanWords(words);
+  let mine = [];
   await serial(async () => {
     const { ignoredWords, myWords } = await store.get(['ignoredWords', 'myWords']);
     const ignored = SF.decode(ignoredWords, []);
-    const mine = SF.decode(myWords, []);
+    const all = SF.decode(myWords, []);
+    mine = all.filter((w) => values.includes(w.v));
     // 前から外していた語は、取り消しても外したままにする
     const added = values.filter((v) => !ignored.includes(v));
-    await store.set({
-      ignoredWords: SF.encode(ignored.concat(added)),
-      myWords: SF.encode(mine.filter((w) => !values.includes(w.v))),
+    await store.set({ ignoredWords: SF.encode(ignored.concat(added)), myWords: SF.encode(all.filter((w) => !mine.includes(w))) });
+    const { wrongUndo = [] } = await chrome.storage.session.get('wrongUndo');
+    await chrome.storage.session.set({
+      wrongUndo: wrongUndo.filter((u) => !values.includes(u.v)).concat(values.map((v) => ({ v, added: added.includes(v), mine: mine.filter((w) => w.v === v) }))),
     });
-    await chrome.storage.session.set({ wrongUndo: { values, added, mine: mine.filter((w) => values.includes(w.v)) } });
   });
   await addMetrics({ reports: { wrongWord: 1 } });
   // 票を入れるのはネタバレ語だけ。FF14の話題の語は運営のリストだけなので、票を送っても何も変わらない
-  for (const v of values) await vote('spoiler', v, 'wrong');
+  for (const v of values) await vote('spoiler', v, 'wrong', { sent: mine.some((w) => w.v === v && isShared(w)) });
   return { ok: true };
 }
+const isShared = (w) => w.kind === 'spoiler' && !w.local; // 自分で登録して、みんなにも送った語
 
-// 直前の「間違った語」報告を取り消す。自分で登録していた語は、登録も票も元に戻す
-async function undoWrong() {
-  let undo = null;
+// 「間違った語」の報告を取り消す（words は、報告したときの語）。自分で登録していた語は、登録も票も元に戻す
+async function undoWrong(words) {
+  const values = cleanWords(words);
+  let undo = [];
   await serial(async () => {
-    undo = (await chrome.storage.session.get('wrongUndo')).wrongUndo;
-    if (!undo) return;
-    await chrome.storage.session.remove('wrongUndo');
+    const { wrongUndo = [] } = await chrome.storage.session.get('wrongUndo');
+    undo = wrongUndo.filter((u) => values.includes(u.v));
+    if (!undo.length) return;
+    await chrome.storage.session.set({ wrongUndo: wrongUndo.filter((u) => !undo.includes(u)) });
     const { ignoredWords, myWords } = await store.get(['ignoredWords', 'myWords']);
-    const back = (w) => undo.mine.some((m) => m.v === w.v && m.kind === w.kind);
+    const mine = undo.flatMap((u) => u.mine);
+    const back = (w) => mine.some((m) => m.v === w.v && m.kind === w.kind);
     await store.set({
-      ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((v) => !undo.added.includes(v))),
-      myWords: SF.encode(SF.decode(myWords, []).filter((w) => !back(w)).concat(undo.mine)),
+      ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((v) => !undo.some((u) => u.v === v && u.added))),
+      myWords: SF.encode(SF.decode(myWords, []).filter((w) => !back(w)).concat(mine)),
     });
   });
-  if (!undo) return { ok: false };
+  if (!undo.length) return { ok: false };
   await addMetrics({ reports: { wrongWord: -1 } });
-  for (const v of undo.values) {
-    const mine = undo.mine.some((m) => m.v === v && m.kind === 'spoiler' && !m.local);
-    await report('spoiler', v, mine ? 'add' : 'retract');
-  }
+  for (const u of undo) await report('spoiler', u.v, u.mine.some(isShared) ? 'add' : 'retract');
   return { ok: true };
 }
 
@@ -871,23 +836,18 @@ async function hidePost(id) {
   return { ok: true };
 }
 
-// 「ネタバレが見えた」を取り消す。手元で元に戻す。8 秒以内ならまだ送っていないので取り置きを消すだけ、送ったあとなら票を取り下げる
+// 「ネタバレが見えた」を取り消す。手元で元に戻し、票も取り下げる（8 秒以内なら、まだ何も送っていない）
 async function unhidePost(id) {
   let had = false;
-  let held = false;
   await serial(async () => {
-    const s = await store.get(['manualHidden', 'pending']);
-    const list = Array.isArray(s.manualHidden) ? s.manualHidden : [];
+    const { manualHidden } = await store.get('manualHidden');
+    const list = Array.isArray(manualHidden) ? manualHidden : [];
     had = list.includes(id);
-    if (!had) return;
-    const pending = SF.decode(s.pending, []);
-    const rest = pending.filter((p) => !(p.kind === 'post' && p.value === String(id) && p.action === 'add' && p.dueAt));
-    held = rest.length !== pending.length;
-    await store.set({ manualHidden: list.filter((x) => x !== id), ...(held ? { pending: SF.encode(rest) } : {}) });
+    if (had) await store.set({ manualHidden: list.filter((x) => x !== id) });
   });
   if (!had) return { ok: false };
   await addMetrics({ reports: { leak: -1 } });
-  if (!held && /^[0-9]{1,25}$/.test(String(id))) await report('post', String(id), 'retract');
+  if (/^[0-9]{1,25}$/.test(String(id))) await report('post', String(id), 'retract');
   return { ok: true };
 }
 
@@ -1019,21 +979,22 @@ async function addReadLaterNow(items) {
   return { ok: true };
 }
 
+const put = (o) => serial(() => store.set(o)).then(() => ({ ok: true }));
 const handlers = {
   readLater: (m) => addReadLater(m.items),
   listReadLater: async () => ({ items: (await store.get('readLater')).readLater || [] }),
-  removeReadLater: async (m) => {
+  removeReadLater: (m) => serial(async () => {
     const { readLater } = await store.get('readLater');
     const list = (readLater || []).filter((x) => (m.id ? x.id !== m.id : false));
     await store.set({ readLater: list });
     return { ok: true, count: list.length };
-  },
+  }),
   // 強さを見直す案内を閉じた（その節目までは二度と出さない）
-  reviewSeen: async (m) => {
+  reviewSeen: (m) => serial(async () => {
     const { settings } = await store.get('settings');
     await store.set({ settings: Object.assign({}, settings, { reviewSeen: m.day | 0 }) });
     return { ok: true };
-  },
+  }),
   // 初回の「守っています」通知の「強さを変える」から（content script は設定ページを直接開けない）
   openOptions: async () => {
     chrome.runtime.openOptionsPage();
@@ -1041,9 +1002,8 @@ const handlers = {
   },
   addWord: (m) => addWord(m.value, m.kind || 'spoiler', { share: !!m.share }),
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
-  clearMyWords: () => clearMyWords(),
   reportWrong: (m) => reportWrong(m.words),
-  undoWrong: () => undoWrong(),
+  undoWrong: (m) => undoWrong(m.words),
   setAuthor: (m) => setAuthor(m.handle, m.isFF14),
   setTrusted: (m) => setTrusted(m.handle, m.on),
   hidePost: (m) => hidePost(m.id),
@@ -1066,7 +1026,7 @@ const handlers = {
     return { ok: true };
   },
   metrics: (m) => addTabMetrics(m.delta || {}).then(() => ({ ok: true })),
-  resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
+  resetMetrics: () => put({ metrics: emptyMetrics() }),
   syncNow: async () => {
     const syncResult = await sync();
     return Object.assign(await getStatus(), { syncResult });
@@ -1095,7 +1055,6 @@ const handlers = {
     };
   },
   addWordHeld: (m) => addWord(m.value, m.kind || 'spoiler', { hold: true, share: !!m.share }),
-  changeHeld: (m) => changeHeld(m.value, m.kind || null),
   markKnown: (m) => markKnown(m.words),
   unmarkKnown: (m) => unmarkKnown(m.value === undefined ? null : m.value),
   listKnown: async () => {
@@ -1110,8 +1069,8 @@ const handlers = {
     const trusted = trustedAuthors || {};
     return { ok: true, authors: manualAuthors || {}, trusted, listed: Object.keys(trusted).filter((h) => all.has(h)) };
   },
-  clearManualHidden: () => store.set({ manualHidden: [] }).then(() => ({ ok: true })),
-  clearIgnored: () => store.set({ ignoredWords: SF.encode([]) }).then(() => ({ ok: true })),
+  clearManualHidden: () => put({ manualHidden: [] }),
+  clearIgnored: () => put({ ignoredWords: SF.encode([]) }),
   // このパソコンのデータをすべて消す（匿名 ID も作り直す）
   resetAll: async () => {
     // 途中の書き込みが、消したあとに古い内容を書き戻さないよう、順番待ちに入れて消す

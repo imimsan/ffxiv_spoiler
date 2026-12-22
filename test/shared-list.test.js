@@ -169,6 +169,48 @@ test('控えの送り直しは、1 件でも届かなければそこでやめる
   assert.equal(h.SF.decode(h.data.pending, []).length, 0);
 });
 
+test('まとめて登録した語は、サーバーの答えを待たずに、全部すぐ効く。届かなければ、残りは控えたままにする', async () => {
+  let answer;
+  const h = open({ server: serve({ version: 0, head: { list: 0, config: 0 }, report: () => new Promise((r) => (answer = r)) }) });
+  await h.settle();
+  const all = h.call('addWords', ['ヴァルド', 'ミルシェ', '白銀の塔'], 'spoiler', false);
+  await h.settle();
+  assert.deepEqual([...h.SF.decode(h.data.myWords, []).map((w) => w.raw)], ['ヴァルド', 'ミルシェ', '白銀の塔']);
+  assert.equal(h.reports().length, 1);
+  answer({ status: 200, body: { ok: true, reporters: 1 } });
+  await h.settle();
+  answer({ status: 503, body: {} });
+  const results = await all;
+  assert.equal(h.reports().length, 2, '届かなければ、そこでやめる');
+  assert.deepEqual(Array.from(results, (r) => [r.ok, r.word, r.reporters, r.error, !!r.queued]), [
+    [true, 'ヴァルド', 1, undefined, false],
+    [true, 'ミルシェ', undefined, 'offline', true],
+    [true, '白銀の塔', undefined, 'offline', true],
+  ]);
+  assert.deepEqual([...h.SF.decode(h.data.pending, []).map((p) => p.value)], ['ミルシェ', '白銀ノ塔']);
+});
+
+test('話題の語の一覧が急に減ったときは、1 日だけ前の一覧も足して使う（一覧の版が変わらなくても、1 日で終わる）', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => '架空の話題' + String.fromCodePoint(0x4e00 + i));
+  const st = { version: 7, list: () => list(7, ['ヴァルド'], { related: enc(many) }) };
+  const h = open({ server: serve(st) });
+  const related = () => h.SF.decode(h.data.shared.related, []).length;
+  const pulls = () => h.calls.filter((c) => c.path === '/v1/list').length;
+  await h.settle();
+  await h.call('sync');
+  const before = related();
+  Object.assign(st, { version: 8, list: () => list(8, ['ヴァルド'], { related: enc(many.slice(0, 2)) }) });
+  await h.advance(60 * 1000);
+  await h.call('sync');
+  assert.equal(related(), before);
+  await h.advance(25 * HOUR);
+  await h.call('sync');
+  assert.equal(related(), 2);
+  assert.equal(pulls(), 3);
+  await h.call('sync');
+  assert.equal(pulls(), 3, '外したあとは、版が変わるまで取り直さない');
+});
+
 test('ありふれた言葉は、このパソコンだけに登録する（取り消しも送らない）。本人が選べば、みんなにも送る', async () => {
   const h = open({ server: serve({ version: 0, head: { list: 0, config: 0 } }) });
   await h.settle();

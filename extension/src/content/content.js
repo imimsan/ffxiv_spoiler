@@ -1185,7 +1185,7 @@
           toastUndo(T.wrong.toast, T.wrong.undone, async () => {
             back();
             if (why) revealedWhy.set(key, why);
-            await send({ type: 'undoWrong' });
+            await send({ type: 'undoWrong', words: result.matched });
             rejudgeKey(key);
           });
         }, variant, { tag: T.tag.all, tip: T.wrong.tip })
@@ -1957,7 +1957,7 @@
         // 人の名前が、たまたまふだんの言葉と同じこともある
         ...(r.common ? [[T.added.share, async () => toastAdded(await send({ type: 'addWordHeld', value: r.word, share: true }))]] : []),
         [T.added.undo, async () => {
-          await send(r.local ? { type: 'removeMyWord', value: r.word } : { type: 'changeHeld', value: r.word, kind: null });
+          await send({ type: 'removeMyWord', value: r.word, kind: r.kind });
           toast(T.added.undone(r.word));
         }],
       ],

@@ -73,7 +73,7 @@ test('1 日の上限に当たった取り消しは捨てずに、日付が変わ
     { v: 'ヴァルド', raw: 'ヴァルド', kind: 'spoiler', t: 1 },
     { v: 'ミルシェ', raw: 'ミルシェ', kind: 'spoiler', t: 1 },
   ]);
-  await h.send({ type: 'clearMyWords' });
+  for (const value of ['ヴァルド', 'ミルシェ']) await h.send({ type: 'removeMyWord', value });
   assert.equal(words(h, 'myWords').length, 0, '手元からはすぐ消える');
   assert.equal(words(h, 'pending').length, 2, '送り直すために控える');
   const before = h.reports().length;
@@ -121,6 +121,79 @@ test('サーバーが答えないときの報告は控えて、つながった�
   assert.deepEqual(h.reports().slice(-1).map((x) => [x.value, x.action]), [['ヴァルド', 'add']]);
 });
 
+test('報告は、控えてから送る（送っている途中でブラウザーが閉じても、なくならない）', async () => {
+  const kept = [];
+  const server = (p) => {
+    if (p === '/v1/report') kept.push(words(h, 'pending').map((x) => `${x.value} ${x.action}`).join());
+    return OK;
+  };
+  const h = open({ server });
+  await h.send({ type: 'addWord', value: 'ヴァルド' });
+  await h.send({ type: 'removeMyWord', value: 'ヴァルド' });
+  assert.deepEqual(kept, ['ヴァルド add', 'ヴァルド retract']);
+  assert.equal(words(h, 'pending').length, 0, '答えが来たら、控えから外す');
+  // 途中で閉じたときに残る控え。次の同期で送る
+  h.data.pending = h.SF.encode([{ n: 'a', kind: 'spoiler', value: 'ミルシェ', action: 'add', sent: 1 }]);
+  await h.call('flushPending');
+  assert.deepEqual(kept.slice(2), ['ミルシェ add']);
+});
+
+test('登録を送っている途中や、答えだけが届かなかったあとに取り消しても、サーバーに票を残さない', async () => {
+  const votes = new Set(); // サーバーに残る票
+  let answer = () => OK;
+  const h = open({
+    server: (p, b) => {
+      if (p !== '/v1/report') return OK;
+      votes[b.action === 'retract' ? 'delete' : 'add'](b.value);
+      return answer();
+    },
+  });
+  // 送っている途中。前の答えを待ってから、取り下げを送る（順が入れ替わらないように）
+  let arrive;
+  answer = () => new Promise((r) => (arrive = () => r(OK)));
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.advance(8500);
+  assert.deepEqual([...votes], ['ヴァルド']);
+  const undo = h.send({ type: 'removeMyWord', value: 'ヴァルド' });
+  await h.settle();
+  assert.equal(h.reports().length, 1);
+  answer = () => OK;
+  arrive();
+  await undo;
+  assert.deepEqual([...votes], []);
+  // 答えだけが届かなかった
+  answer = () => Promise.reject(new Error('lost'));
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: true });
+  await h.advance(8500);
+  assert.deepEqual([...votes], ['someone']);
+  answer = () => OK;
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
+  assert.deepEqual([...votes], []);
+  assert.equal(words(h, 'pending').length, 0);
+});
+
+test('送れなかった登録を取り消したとき、取り下げを送るのは、サーバーに届いているかもしれないときだけ', async () => {
+  // 1 日の上限で断られた登録は、届いていない
+  const full = open({ server: () => ({ status: 429, body: { ok: false, error: 'rate_limited' } }) });
+  await full.send({ type: 'addWord', value: 'ヴァルド' });
+  await full.send({ type: 'removeMyWord', value: 'ヴァルド' });
+  assert.deepEqual(full.reports().map((r) => r.action), ['add']);
+  assert.equal(words(full, 'pending').length, 0);
+  // 以前の版が控えた登録は、答えだけが届かなかったのかもしれない
+  const old = open({ server: () => OK });
+  old.data.myWords = old.SF.encode([{ v: 'ヴァルド', raw: 'ヴァルド', kind: 'spoiler', t: 1 }]);
+  old.data.pending = old.SF.encode([{ kind: 'spoiler', value: 'ヴァルド', action: 'add' }]);
+  await old.send({ type: 'removeMyWord', value: 'ヴァルド' });
+  assert.deepEqual(old.reports().map((r) => r.action), ['retract']);
+});
+
+test('時計を戻しても、X からの確認を何時間も止めない', async () => {
+  const h = open({ server: () => ({ status: 200, body: { list: 1, config: 0 } }), data: { shared: { version: 1 } } });
+  h.session.lastCheck = h.now() + 9 * 60 * 60 * 1000;
+  assert.equal((await h.send({ type: 'check' })).skipped, undefined);
+  assert.equal((await h.send({ type: 'check' })).skipped, 'throttled', 'ふだんは間隔を空ける');
+});
+
 test('すべて消すと、設定だけを残して消え、匿名 ID も作り直す', async () => {
   const h = open({ server: () => OK, data: { settings: { level: 5, levelChosen: true, sendMetrics: false }, uid: '00000000-0000-4000-8000-000000000001' } });
   await h.send({ type: 'addWord', value: 'ヴァルド' });
@@ -139,7 +212,7 @@ test('「この語は間違い」は、確認なしですぐ効き、取り消�
   h.data.ignoredWords = h.SF.encode(['マエノ語']);
   await h.send({ type: 'reportWrong', words: ['ヴァルド', 'マエノ語'] });
   assert.deepEqual(words(h, 'ignoredWords'), ['マエノ語', 'ヴァルド']);
-  await h.send({ type: 'undoWrong' });
+  await h.send({ type: 'undoWrong', words: ['ヴァルド', 'マエノ語'] });
   assert.deepEqual(words(h, 'ignoredWords'), ['マエノ語'], '前から外していた語は外したまま');
   assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [
     ['spoiler', 'ヴァルド', 'wrong'],
@@ -149,7 +222,18 @@ test('「この語は間違い」は、確認なしですぐ効き、取り消�
   ]);
   assert.equal(h.data.metrics.reports.wrongWord, 0);
   // 2 度目は何もしない
-  assert.equal((await h.send({ type: 'undoWrong' })).ok, false);
+  assert.equal((await h.send({ type: 'undoWrong', words: ['ヴァルド'] })).ok, false);
+});
+
+test('2 つのタブで続けて「この語は間違い」にしても、取り消しは、押したほうの語にだけ効く', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  await h.send({ type: 'reportWrong', words: ['ミルシェ'] });
+  assert.equal((await h.send({ type: 'undoWrong', words: ['ヴァルド'] })).ok, true);
+  assert.deepEqual(words(h, 'ignoredWords'), ['ミルシェ']);
+  assert.deepEqual(h.reports().slice(2).map((r) => [r.value, r.action]), [['ヴァルド', 'retract']]);
+  assert.equal((await h.send({ type: 'undoWrong', words: ['ミルシェ'] })).ok, true);
+  assert.deepEqual(words(h, 'ignoredWords'), []);
 });
 
 test('自分で登録した語を「間違い」にして取り消すと、登録も票も戻る', async () => {
@@ -158,7 +242,7 @@ test('自分で登録した語を「間違い」にして取り消すと、登�
   const mine = words(h, 'myWords');
   await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
   assert.deepEqual(words(h, 'myWords'), []);
-  await h.send({ type: 'undoWrong' });
+  await h.send({ type: 'undoWrong', words: ['ヴァルド'] });
   assert.deepEqual(words(h, 'myWords'), mine);
   assert.deepEqual(h.reports().map((r) => r.action), ['add', 'wrong', 'add']);
 });
@@ -306,6 +390,22 @@ test('終わりの日に、ずっと昔の日付が届いても、確かめる�
   assert.equal(h.alarms.get('sync').periodInMinutes, 15);
 });
 
+test('早めに終わらせたときも、確かめるのは 30 日のあいだだけ（site/privacy.html の約束）', async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const endDate = '2027-03-01T00:00:00+09:00';
+  const h = open({
+    now: Date.parse(endDate) + 29 * DAY,
+    data: { remoteConfig: { version: 1, body: { endDate } }, shared: { version: 1 } },
+    server: (p) => (p === '/v1/version' ? { status: 200, body: { list: 1, config: 1 } } : OK),
+  });
+  await h.send({ type: 'syncNow' });
+  assert.equal(h.calls.length, 1);
+  await h.advance(2 * DAY);
+  await h.alarm('sync');
+  assert.equal(h.calls.length, 1, 'もう、サーバーと通信しない');
+  assert.equal(h.alarms.has('sync'), false);
+});
+
 test('語の配布が終わったあとは、ブラウザーを開き直しても、1 日 1 回しか確かめない', async () => {
   const asks = (h) => h.calls.filter((c) => c.path === '/v1/version').length;
   const server = (p) => (p === '/v1/version' ? { status: 200, body: { list: 1, config: 0 } } : OK);
@@ -340,11 +440,10 @@ test('もう送ってある語・人を登録し直して、待っているあ�
   await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
   await h.send({ type: 'setAuthor', handle: 'someone', isFF14: true });
   await h.advance(2000);
-  await h.send({ type: 'changeHeld', value: 'ヴァルド', kind: null });
+  await h.send({ type: 'removeMyWord', value: 'ヴァルド' });
   await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
   await h.advance(20000);
-  const now = sent().slice(2);
-  assert.deepEqual(now.filter((r) => r[0] !== 'related'), [['spoiler', 'retract'], ['author', 'retract']]);
+  assert.deepEqual(sent().slice(2), [['spoiler', 'retract'], ['author', 'retract']]);
   assert.deepEqual([words(h, 'myWords').length, words(h, 'pending').length, plain(h.data.manualAuthors)], [0, 0, {}]);
 });
 
@@ -354,7 +453,7 @@ test('8 秒のあいだに 2 回登録して取り消した語は、何も送ら
   await h.advance(3000);
   await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
   await h.advance(3000);
-  await h.send({ type: 'changeHeld', value: 'ヴァルド', kind: null });
+  await h.send({ type: 'removeMyWord', value: 'ヴァルド' });
   await h.advance(20000);
   assert.equal(h.reports().length, 0);
 });
@@ -372,7 +471,7 @@ test('外してあった語を登録して取り消したら、外したまま�
     assert.equal(!!r.local, value === 'ラスボス', 'ありふれた言葉は、このパソコンだけ');
     assert.ok(!marks().flat().includes(value), '登録したら、また使う');
     await h.send({ type: 'addWordHeld', value }); // 続けて 2 回登録しても、はじめの印を覚えておく
-    await h.send(r.local ? { type: 'removeMyWord', value } : { type: 'changeHeld', value, kind: null });
+    await h.send({ type: 'removeMyWord', value });
   }
   assert.deepEqual([words(h, 'myWords'), ...marks()], [[], ...before]);
   // あとで設定ページの一覧から消したときは、戻さない（みんなのリストにもある語が、知らないうちに隠れなくなる）

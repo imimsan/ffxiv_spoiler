@@ -116,14 +116,14 @@ const B = 'blurMedia';
     // 選んで登録（取り置き）
     await call({ type: 'addWordHeld', value: W, kind: 'spoiler' });
     await expect('選んで登録すると隠れる', all({ taro1: H }));
-    await call({ type: 'changeHeld', value: W });
+    await call({ type: 'removeMyWord', value: W });
     await expect('取り置きを取り消すと出る', all({}));
     await call({ type: 'addWordHeld', value: W, kind: 'spoiler' });
     await expect('取り置きを取り消したあと選び直すと隠れる', all({ taro1: H }));
     await call({ type: 'reportWrong', words: [W] });
-    await call({ type: 'changeHeld', value: W, kind: 'spoiler' });
+    await call({ type: 'addWordHeld', value: W, kind: 'spoiler' });
     await expect('間違った語にしたあと取り置き直すと隠れる', all({ taro1: H }));
-    await call({ type: 'changeHeld', value: W });
+    await call({ type: 'removeMyWord', value: W });
     await expect('取り置きをもう一度取り消すと出る', all({}));
     // FF14 関連語
     await call({ type: 'addWord', value: 'カボチャ', kind: 'related' });
