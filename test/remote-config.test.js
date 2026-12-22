@@ -120,6 +120,11 @@ test('アーリーアクセスの日まで閉じる・その日から強くす�
   assert.equal(SF.nextTurn(booked, conf, before), start);
   assert.equal(SF.effectiveLevel({ level: 5, levelChosen: true, startLevel: 3 }, conf, start), 5, '予約で弱めない');
   assert.equal(SF.effectiveLevel({ startLevel: 5 }, conf, start), 5, '強さを選んでいない人の予約も効く');
+  // 前の晩に閉じて、日付が変わってから自分でひらいた人にも、予約した強さで守る（前の強さに戻り、予約も消えていた）
+  const overnight = SF.changeSettings({ level: 3, levelChosen: true, startLevel: 5 }, { level: 0, offUntil: start + 6 * 3600000 }, conf, before);
+  assert.equal(SF.reopenLevel(overnight, conf, before), 3);
+  assert.equal(SF.reopenLevel(overnight, conf, start), 5);
+  assert.equal(SF.reopenLevel({ lastLevel: 5, startLevel: 3 }, conf, start), 5, '予約で弱めない');
   // 予約があっても、「ずっと」閉じた傘はひらかない
   assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, startLevel: 5 }, conf, start), 0);
   // 日付が延びたら、予約も延びる

@@ -9,6 +9,8 @@
   // 変わったときだけ書く（同じ文を書き直すと、読み上げが何度も鳴るため）
   const text = (id, v) => $(id).textContent !== v && ($(id).textContent = v);
   const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
+  // 押すと消えるボタンに、フォーカスを置き去りにしない: 並べた順で、いま見えている最初のものへ移す
+  const moveTo = (...ids) => ids.map($).find((e) => e.checkVisibility()).focus();
   $('title').textContent = SF.CONFIG.APP_NAME;
   document.title = SF.CONFIG.APP_NAME;
 
@@ -31,8 +33,10 @@
     render();
   }
 
-  // 強さを選び直したら、いまの節目の案内は済んだことにする（設定の書き込みが重ならないよう順に）
+  // 強さを選び直したら、いまの節目の案内は済んだことにする（設定の書き込みが重ならないよう順に）。
+  // 閉じるまで数えているあいだに選んだ人は、まだ守っていてほしい人なので、数えるのもやめる
   async function chooseLevel(v) {
+    if (countdown) stopCount();
     if (cur.state === 'on' && st && st.review) {
       await send({ type: 'reviewSeen', day: st.review });
       st.review = null;
@@ -77,11 +81,11 @@
   // ひらくのは待たせない。すぐ、閉じる前の強さで守る
   const open = () => chooseLevel(SF.reopenLevel(cur, cur.config));
 
-  $('power').addEventListener('click', () => {
+  $('power').addEventListener('click', (e) => {
     if (!cur || cur.state === 'stopped') return;
     if (countdown) return cancelClose();
-    if (cur.state === 'on') return startClose();
-    open();
+    if (cur.state !== 'on') return open();
+    if (e.detail < 2) startClose(); // 続けて 2 回押してひらいた人の傘を、すぐ閉じはじめない
   });
   $('power-cancel').addEventListener('click', () => {
     cancelClose();
@@ -118,6 +122,7 @@
     d.setHours(6, 0, 0, 0);
     return d.getTime();
   }
+  let dropped = null; // 「ずっと」を選んで終わりにした予約。ほかの長さに選び直したら戻す
   function renderUntil() {
     const start = SF.startTime(cur.config);
     const items = [
@@ -126,9 +131,15 @@
       ...(Date.now() < start ? [{ v: 'start', name: dayText(start), label: `${dayText(start)} まで（アーリーアクセスの日）` }] : []),
       { v: 'none', name: 'ずっと' },
     ];
-    SF.renderChoices($('until'), items, untilOf(cur), (v) =>
+    SF.renderChoices($('until'), items, untilOf(cur), (v) => {
+      const patch = { offUntil: untilTime(v) };
       // 「ずっと」を選んだら、その日から強くする予約も終わり（残すと、設定ページだけが「上げます」と言い続ける）
-      save(Object.assign({ offUntil: untilTime(v) }, v === 'none' ? { startLevel: null } : {})));
+      if (v === 'none') {
+        dropped = cur.startLevel || dropped;
+        patch.startLevel = null;
+      } else if (dropped && !cur.startLevel) patch.startLevel = dropped;
+      save(patch);
+    });
   }
 
   // ---------- 描く ----------
@@ -142,12 +153,12 @@
     return `発売から ${d.day} 日目${d.left <= 14 ? `・語の配布は、あと ${d.left} 日` : ''}`;
   }
 
-  /** 時間の長さを、数字 1 つと単位にする */
-  function span(ms) {
+  /** 時間の長さを、数字 1 つと単位にする。残りの日数は、見出しの「あと N 日」と同じ切り上げ。過ぎた日数は切り捨て */
+  function span(ms, round = Math.ceil) {
     const min = Math.max(1, Math.round(ms / 60000));
     if (min < 60) return [String(min), '分'];
     if (min < 48 * 60) return [String(Math.round(min / 60)), '時間'];
-    return [String(Math.ceil(min / 1440)), '日']; // 見出しの「あと N 日」と同じ数え方（切り上げ）
+    return [String(round(min / 1440)), '日'];
   }
 
   /** 大きな数字 1 つ。いちばん知りたいものに、状態で入れ替える */
@@ -156,7 +167,7 @@
     if (cur.state === 'off') {
       const at = SF.reopenTime(cur, cur.config);
       if (at) return [...span(at - Date.now()), `${SF.timeText(at)} に、自動でひらきます`];
-      if (cur.offAt) return [...span(Date.now() - cur.offAt), '前から、何も隠していません'];
+      if (cur.offAt) return [...span(Date.now() - cur.offAt, Math.floor), '前から、何も隠していません'];
       return ['', '', '何も隠していません'];
     }
     if (trouble) return ['', '', trouble.text];
@@ -204,7 +215,8 @@
     text('status-sub', countdown
       ? '5 秒後に傘を閉じます。もう一度押すと取り消せます'
       : trouble ? trouble.text
-        : { on: `強さは「${SF.levelName(cur.level)}」。傘を押すと、5 秒後に閉じます`, stopped: '今は何も隠しません' }[state] || `何も隠していません。傘を押すと、すぐ「${back}」で守ります`);
+        : { on: `強さは「${SF.levelName(cur.level)}」。傘を押すと、5 秒後に閉じます`, stopped: '今は何も隠しません' }[state]
+          || `${state === 'cleared' ? 'クリアおめでとう！' : ''}何も隠していません。傘を押すと、すぐ「${back}」で守ります`);
     const big = bigNumber(trouble);
     if (big) {
       text('big-num', big[0]);
@@ -287,10 +299,13 @@
     await send({ type: 'reviewSeen', day: st.review });
     st.review = null;
     render();
+    moveTo('power');
   });
-  $('offer-ok').addEventListener('click', () => save({ startLevel: SF.startOffer(cur, cur.config) }));
-  $('offer-no').addEventListener('click', () => save({ startAsked: SF.startOffer(cur, cur.config) }));
-  $('booked-no').addEventListener('click', () => save({ startLevel: null }));
+  // 「予約を取り消す」は説明（booked-text）といっしょに読まれるので、フォーカスを移すだけで、何を予約したかも伝わる
+  const book = (patch) => save(patch).then(() => moveTo('booked-no', 'offer-ok', 'power'));
+  $('offer-ok').addEventListener('click', () => book({ startLevel: SF.startOffer(cur, cur.config) }));
+  $('offer-no').addEventListener('click', () => book({ startAsked: SF.startOffer(cur, cur.config) }));
+  $('booked-no').addEventListener('click', () => book({ startLevel: null }));
 
   function ago(t) {
     if (!t) return 'まだ受け取っていません';
@@ -307,7 +322,7 @@
     text('c-mine', fmt(st.mine.spoiler + st.mine.related + st.mine.ff14));
     text('stats-sum', `ネタバレ語 ${fmt(c.spoiler)}`);
     show('sync', !cur.ended); // 語の配布が終わったら、受け取るものがない
-    text('sync-info', ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : ''));
+    text('sync-info', ago(st.shared && st.shared.fetchedAt) + (st.pending && !cur.ended ? `・未送信 ${st.pending} 件` : ''));
   }
 
   // ---------- いま見ているタブ ----------
@@ -375,22 +390,24 @@
   let toastTimer = null;
   function toast(text, { ms = 4000, actions = [] } = {}) {
     clearTimeout(toastTimer);
-    $('toast-text').textContent = text;
     const row = $('toast-actions');
-    row.textContent = '';
-    for (const [label, fn] of actions) {
+    const using = row.contains(document.activeElement);
+    $('toast-text').textContent = text;
+    row.replaceChildren(...actions.map(([label, fn]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn small';
       b.textContent = label;
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        await fn();
-      });
-      row.appendChild(b);
-    }
+      b.addEventListener('click', fn, { once: true }); // 続けて押しても 1 回だけ
+      return b;
+    }));
     $('toast').classList.remove('hidden');
-    toastTimer = setTimeout(() => $('toast').classList.add('hidden'), ms);
+    if (using && actions.length) row.firstChild.focus();
+    else if (using) moveTo('add-word', 'power');
+    toastTimer = setTimeout(() => {
+      if (row.contains(document.activeElement)) moveTo('add-word', 'power');
+      $('toast').classList.add('hidden');
+    }, ms);
   }
   // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）。
   // 登録した結果を伝える。8 秒のあいだは取り消せる（みんなに送るのも 8 秒後）。言葉は X の上と同じ（texts.js）
@@ -422,7 +439,6 @@
     const value = input.value.trim();
     if (!value) return input.focus();
     adding = true;
-    $('add-go').disabled = true;
     try {
       const r = await send({ type: 'addWordHeld', value, kind: 'spoiler' });
       toastAdded(r);
@@ -431,7 +447,6 @@
       refresh();
     } finally {
       adding = false;
-      $('add-go').disabled = false;
     }
   });
 
@@ -456,14 +471,16 @@
   }
 
   // 押したら「更新しています…」→ 結果（受け取った・変わりなし・つながらない）を出す
+  let syncing = false;
   $('sync').addEventListener('click', async () => {
+    if (syncing) return; // disabled にすると、押したボタンからフォーカスが外れる
+    syncing = true;
     const msg = $('sync-msg');
-    $('sync').disabled = true;
     $('sync').textContent = '更新しています…';
     show('sync-msg', false);
     show('sync-info', true);
-    const r = await send({ type: 'syncNow' });
-    $('sync').disabled = false;
+    const r = await send({ type: 'syncNow' }).catch(() => null);
+    syncing = false;
     $('sync').textContent = '今すぐ更新';
     if (r) st = r;
     render();

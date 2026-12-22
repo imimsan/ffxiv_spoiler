@@ -131,9 +131,10 @@
     return Number.isFinite(until) ? until : null;
   }
 
-  /** ひらいたときの強さ（閉じる前の強さ。わからなければ標準） */
-  function reopenLevel(settings, config) {
-    return validLevel(settings && settings.lastLevel) || validLevel((config || DEFAULT_CONFIG).defaultLevel) || DEFAULT_CONFIG.defaultLevel;
+  /** ひらいたときの強さ（閉じる前の強さ。わからなければ標準）。閉じているあいだに予約の日が来ていたら、予約した強さまで上げる */
+  function reopenLevel(settings, config, now = Date.now()) {
+    const level = validLevel(settings && settings.lastLevel) || validLevel((config || DEFAULT_CONFIG).defaultLevel) || DEFAULT_CONFIG.defaultLevel;
+    return now >= startTime(config) ? Math.max(level, validLevel(settings && settings.startLevel)) : level;
   }
 
   /** 実際に使うレベル。自分で選んでいなければ遠隔設定の初期レベル */
@@ -146,7 +147,7 @@
       // 閉じた時刻が「これから」になっている = 時計が戻った。長く閉じたままにせず、ひらく（迷ったら隠すほうへ）
       const clockBack = Number.isFinite(s.offUntil) && s.offAt > now + 60000;
       if (!clockBack && (at === null || now < at)) return 0;
-      level = reopenLevel(s, config);
+      level = reopenLevel(s, config, now);
     }
     return now >= startTime(config) ? Math.max(level, validLevel(s.startLevel)) : level;
   }

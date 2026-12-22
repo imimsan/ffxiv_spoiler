@@ -3,6 +3,7 @@
 //   - 閉じる長さ（1 時間・朝 6 時・アーリーアクセスの日・ずっと）と、クリアした人の画面
 //   - 3 つの強さ（ゆるめ=1・ふつう=3・がっちり=5）と矢印キー。2・4 は「細かく」を開いて見せる
 //   - アーリーアクセスの日から強くする予約
+//   - 続けて 2 回押しても、入れ替わった別のボタンは押されない。押し続けた Enter も 1 回だけ。押したあともフォーカスが残る
 //   - その場で語を登録 → 8 秒の間に「取り消す」（取り置き中なので何も送らない）。種類は「ネタバレ語」だけで、切り替えはない
 //   - 開いているタブで効いていないときは「守っています」と言わない
 const assert = require('node:assert/strict');
@@ -41,6 +42,16 @@ const { launch } = require('./harness.js');
   const settled = async (fn) => {
     for (let i = 0; i < 50 && !fn(await settings()); i++) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 200));
+  };
+  // 続けて 2 回押す（2 回目は、1 回目で画面が変わったあとに、同じ場所を押す）
+  const twice = async (pop, sel) => {
+    const b = await pop.locator(sel).boundingBox();
+    await pop.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    for (const clickCount of [1, 2]) {
+      await pop.mouse.down({ clickCount });
+      await pop.mouse.up({ clickCount });
+      await pop.waitForTimeout(150);
+    }
   };
   const myWords = () =>
     h.sw.evaluate(async () => SF.decode((await chrome.storage.local.get('myWords')).myWords, []).map((w) => `${w.kind}:${w.raw}`));
@@ -170,6 +181,50 @@ const { launch } = require('./harness.js');
     assert.equal((await settings()).level, 5, '閉じる前が「がっちり」なら「がっちり」に戻る');
     assert.equal(await pop.evaluate(() => document.activeElement.id), 'power', '消えたボタンにフォーカスを残さない');
 
+    // 続けて 2 回押すくせのある人: 1 回目で入れ替わった別のボタンは押されない（「傘をひらく」の下に出た「ふつう」に変わっていた）
+    const focused = () => pop.evaluate(() => document.activeElement.id);
+    const counting = () => pop.$eval('#power', (e) => e.classList.contains('counting'));
+    for (const sel of ['#reopen', '#power']) {
+      await patch({ level: 0, offUntil: null });
+      await load();
+      await twice(pop, sel);
+      await settled((x) => x.level > 0);
+      assert.equal((await settings()).level, 5, `${sel} を続けて 2 回押しても、閉じる前の強さでひらく`);
+      assert.ok(!(await counting()), 'ひらいた傘を、すぐ閉じはじめない');
+    }
+    // 押し続けた Enter は、1 回だけ数える（ひらく・閉じはじめる・取り消すを繰り返していた）
+    await patch({ level: 0, offUntil: null });
+    await load();
+    await pop.focus('#power');
+    for (let i = 0; i < 4; i++) {
+      await pop.keyboard.down('Enter');
+      await pop.waitForTimeout(i ? 50 : 400); // 本物のキーと同じ間あい
+    }
+    await pop.keyboard.up('Enter');
+    await settled((x) => x.level > 0);
+    assert.equal((await settings()).level, 5);
+    assert.ok(!(await counting()));
+    // 閉じるまで数えているあいだに強さを選んだら、閉じるのはやめる
+    await pop.click('#power');
+    await pop.waitForSelector('#power.counting');
+    await pop.click('.preset[data-level="3"]');
+    await settled((x) => x.level === 3);
+    assert.ok(!(await counting()), '選んだら、数えるのをやめる');
+    await pop.waitForTimeout(5300);
+    assert.equal((await settings()).level, 3, '5 秒たっても守ったまま');
+    // 「ずっと」を選ぶと予約は終わる。ほかの長さに選び直したら、予約も戻る
+    await patch({ startLevel: 5 });
+    await patch({ level: 0, offUntil: Date.now() + 3600000 });
+    await load();
+    await pop.click('#until button[data-value="none"]');
+    await settled((x) => !x.startLevel);
+    assert.equal((await settings()).offUntil, null);
+    await pop.click('#until button[data-value="hour"]');
+    await settled((x) => x.startLevel);
+    assert.equal((await settings()).startLevel, 5, '選び直しただけで、予約が消えない');
+    await patch({ level: 5, startLevel: null });
+    await load();
+
     // 3 つの強さと矢印キー
     await pop.click('.preset[data-level="5"]');
     await pop.waitForSelector('.preset[data-level="5"][aria-checked="true"]');
@@ -200,16 +255,22 @@ const { launch } = require('./harness.js');
     await early(40);
     await load();
     assert.match(await pop.textContent('#offer-box'), /「ふつう」に上げますか/);
-    await pop.click('#offer-ok');
+    await twice(pop, '#offer-ok');
     await settled((x) => x.startLevel === 3);
+    assert.equal((await settings()).startLevel, 3, '続けて 2 回押しても、予約は残る');
     assert.equal((await settings()).level, 1, '予約だけして、いまの強さは変えない');
     assert.ok(await pop.isHidden('#offer-box'));
     assert.match(await pop.textContent('#booked-text'), /から「ふつう」に上げます$/);
+    // 押したボタンは消えるので、フォーカスは代わりのボタンへ移す（何を予約したかも、いっしょに読まれる）
+    assert.equal(await focused(), 'booked-no');
+    assert.equal(await pop.getAttribute('#booked-no', 'aria-describedby'), 'booked-text');
     await pop.click('#booked-no');
     await settled((x) => !x.startLevel);
     assert.ok(await pop.isVisible('#offer-box'), '取り消すと、また予約できる');
+    assert.equal(await focused(), 'offer-ok');
     await pop.click('#offer-no');
     await settled((x) => x.startAsked === 3);
+    assert.equal(await focused(), 'power');
     await load();
     assert.ok(await pop.isHidden('#offer-box'), '断ったら、もうすすめない');
     // ふつうの人には、2 週間前から「がっちり」をすすめる
@@ -232,8 +293,10 @@ const { launch } = require('./harness.js');
     assert.deepEqual(await myWords(), ['spoiler:テストノゴ']);
     assert.equal(await pop.inputValue('#add-word'), '', '登録したら欄を空にする');
     assert.deepEqual(await pop.$$eval('#toast-actions button', (bs) => bs.map((b) => b.textContent)), ['取り消す'], '種類を切り替えるボタンは出さない');
-    await pop.click('#toast-actions button:has-text("取り消す")');
+    await pop.focus('#toast-actions button');
+    await pop.keyboard.press('Enter');
     await pop.waitForFunction(() => /取り消しました/.test(document.getElementById('toast-text').textContent));
+    assert.equal(await focused(), 'add-word', '「取り消す」を押したあとも、登録の欄にいる');
     assert.deepEqual(await myWords(), []);
     await pop.waitForTimeout(500);
     assert.equal(sent.filter((u) => u.includes('/v1/report')).length, 0, '8 秒以内に取り消した語は送らない');
@@ -272,10 +335,12 @@ const { launch } = require('./harness.js');
     await pop.keyboard.press('Tab');
     assert.equal(await tipShown('tip-authors'), true, '選び直すとまた出る');
 
-    // 「今すぐ更新」は押したら結果を出す（つながらない・受け取った・変わりなし）
-    await pop.click('#sync');
+    // 「今すぐ更新」は押したら結果を出す（つながらない・受け取った・変わりなし）。フォーカスはボタンに残る
+    await pop.focus('#sync');
+    await pop.keyboard.press('Enter');
     await pop.waitForSelector('#sync-msg:not(.hidden)');
     assert.match(await pop.textContent('#sync-msg'), /つながりませんでした/);
+    assert.equal(await focused(), 'sync');
     online = true;
     await pop.click('#sync');
     await pop.waitForFunction(() => /新しい登録を受け取りました/.test(document.getElementById('sync-msg').textContent));

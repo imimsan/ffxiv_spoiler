@@ -258,8 +258,8 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
   position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
   background: linear-gradient(var(--selbg), var(--selbg)), var(--base); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
 }
-.toast { display: flex; align-items: center; gap: 12px; }
-.toast p { flex: 1; margin: 0; }
-.toast .row { flex: none; }
+.toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.toast p { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; } /* ボタンが 2 つあるときは、文の下に並べる */
+.toast .row { flex: none; display: flex; gap: 8px; margin-left: auto; }
 .toast .row:empty { display: none; }
 .toast .btn { border-radius: 999px; border-color: currentColor; background: transparent; color: inherit; }

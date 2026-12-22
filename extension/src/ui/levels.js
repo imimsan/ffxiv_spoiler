@@ -2,6 +2,23 @@
 (function (root) {
   const SF = root.SF || (root.SF = {});
 
+  // 続けて 2 回押した人の 2 回目が、1 回目で入れ替わった別のボタンに当たることがある（「傘をひらく」の下から、強さのボタンが出てくる など）。
+  // 押そうとしたボタンではないので、数えない。押し続けた Enter も、1 回だけ数える
+  if (root.document) {
+    let first = null;
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (e.detail < 2) first = b;
+      else if (b !== first) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.repeat && e.target.closest('button')) e.preventDefault();
+    }, true);
+  }
+
   // 3 つの強さ（ゆるめ・ふつう・がっちり）。2 と 4 は「細かく」で選ぶ（ポップアップ・設定。仕様 2.23）
   SF.LEVEL_PRESETS = [1, 3, 5].map((v) => {
     const l = SF.LEVELS.find((x) => x.value === v);
