@@ -132,6 +132,8 @@ curl "$API/v1/version"     # {"list":1,"config":0,"checkSeconds":60} のよう�
 API_BASE: 'https://ffxiv-spoiler-api.<サブドメイン>.workers.dev',
 ```
 
+`site/_headers` の `connect-src` も、同じ URL に直します（違う URL のままだと、ブラウザがサーバーへの通信を止めます）。
+
 `EXTENSION_ID` は 9 で入れます（いまは仮のままでかまいません）。
 
 Pages のプロジェクトを作って公開します（`server/` の中から実行します）。
@@ -182,8 +184,8 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 | サーバーが動いている | `curl "$API/v1/version"` | `list` と `config` の版番号が返る |
 | 初期リストが入っている | `curl -H "Authorization: Bearer <ADMIN_TOKEN>" "$API/v1/admin/summary"` | `entries` に初期リストの語が並ぶ |
 | 拡張機能がサーバーとつながる | ツールバーの傘のアイコン → ポップアップの「今すぐ更新」 | 「最終更新 たった今」になり、みんなの登録の件数が出る |
-| サイトと拡張機能がつながる | SITE を開く | 「クリアしましたか？」の確認が出る（「拡張機能を入れる」が出たら 9 の ID を見直す） |
-| 語一覧 | SITE の下の「みんなが登録したネタバレ語」 | 伏せ字の一覧と件数が出る |
+| サイトと拡張機能がつながる | SITE の `register.html` を開く | 「ストーリーはクリアしましたか？」の確認が出る（「拡張機能が見つかりません」と出たら 9 の ID を見直す） |
+| 語一覧 | SITE の「みんなの傘」→「1 語ずつの状態を見る」 | 伏せ字の一覧と件数が出る |
 | X で隠れる | X を開き、初期リストの語を含む投稿を探すか、自分で語を登録 | 折りたたまれて「ネタバレの可能性があります」と出る |
 
 開発者として語を足す・消す、遠隔設定や緊急停止を使う方法は README の「サーバー」の節にあります（`$API` と `ADMIN_TOKEN` を使います）。
@@ -203,16 +205,15 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 
 - `wrangler` が Node.js の版が古いと言う → Node.js を 22.19 以上にする（0 を参照）
 - `npm run migrate:remote` で `database_id` のエラー → 3 の ID の貼り付けを見直す
-- サイトで「拡張機能を入れる」と出続ける → `site/config.js` の `EXTENSION_ID` と、`manifest.json` の `externally_connectable` に SITE が入っているかを見直し、拡張機能を再読み込みする
+- 拡張機能を入れたのに、サイトで「ストアで公開準備中」や「拡張機能を入れる」と出続ける → `site/config.js` の `EXTENSION_ID` と、`manifest.json` の `externally_connectable` に SITE が入っているかを見直し、拡張機能を再読み込みする
 - ポップアップの件数が出ない → `extension/src/shared/config.js` の `API_BASE` を見直し、`chrome://extensions` で拡張機能を再読み込みする
 - 秘密の値を変えたい → `npx wrangler secret put ADMIN_TOKEN` をもう一度実行（`REPORTER_SALT` は公開後は変えない）
 
 ## 片付け（終了日のあと）
 
-仕様 5.7 のとおり、提供を終えたらサーバーとデータを消します（終了日は遠隔設定の `endDate`。初期値は発売から 1 か月後）。
+仕様 5.7 のとおり、語の配布を終えたらサーバーとデータを消します。入れてある拡張機能は、最後に受け取った語で守り続けます。登録サイト（Pages）は「雨は、あがりました。」の案内として残します（終了日は遠隔設定の `endDate`。初期値は発売から 1 か月後）。
 
 ```sh
 npx wrangler delete ffxiv-spoiler-api          # Worker を消す
 npx wrangler d1 delete ffxiv-spoiler           # データベースを消す（元に戻せない）
-npx wrangler pages project delete ffxiv-spoiler  # 登録サイトを消す
 ```

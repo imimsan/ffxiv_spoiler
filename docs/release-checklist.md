@@ -4,7 +4,7 @@
 
 ## 1. PR をマージして手元を最新にする
 
-- GitHub で PR #1 を main にマージします（既定ブランチはもう main なので、切り替えは不要です）。
+- GitHub で、いちばん新しい PR を main にマージします。
 - 手元で `git switch main && git pull` を実行します。
 
 ## 2. サーバーを最新のコードで公開し直す（無料）
@@ -26,7 +26,7 @@ curl https://ffxiv-spoiler-api.spoiler-umbrella.workers.dev/v1/version
 - 配る設定（遠隔設定）の更新は不要です。新しい項目の初期値（発売日 2027-02-23、見直しの日 7・14・21 日目など）は拡張機能に入っています。
 - 最後の `curl` で `{"list":…,"config":…}` が返れば OK です。
 
-## 3. 初期の確定語の綴りを確かめる
+## 3. 初期のネタバレ語の綴りを確かめる
 
 - `lists/initial.json` の語を、公式の表記と 1 つずつ照らし合わせます。
 - 直したら、次を実行します。
@@ -40,16 +40,21 @@ cd server && npm run seed:remote
 
 ## 4. 登録サイトを公開する（無料）
 
+- 公開する前に、`site/privacy.html` の「連絡先」と `docs/store-listing.md` の「サポートの URL」にある【 】を、本当の内容に書き換えます（【 】のまま公開すると、書きかけの文がだれにでも見えます）。
+
 ```sh
 cd server
+node ../tools/check-site.mjs        # 「公開して大丈夫です」と出たら、次へ
 npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 ```
 
 - 最後に出る URL が `https://ffxiv-spoiler.pages.dev` であることを確かめます。
-- 違う URL になったときは、次の 3 か所をその URL に直してから、手順 6 の zip を作ります。
+- 違う URL になったときは、次の場所をその URL に直してから、サイトを公開し直し、手順 6 の zip を作ります。
   - `extension/src/shared/config.js` の `SITE_ORIGINS` と `SITE_URL`
   - `extension/manifest.json` の `externally_connectable`
-  - `docs/store-listing.md` のプライバシーポリシーの URL
+  - `docs/store-listing.md` の 3 つの URL（ホームページ・サポート・プライバシーポリシー）
+  - `site/` の各ページの `canonical`・`og:url`・`og:image` と、`site/remind.ics` の URL（`grep -rn pages.dev site` で見つかります）
+- サーバーの URL を変えたときは、`site/config.js` の `API_BASE` と `site/_headers` の `connect-src` の両方を直します（片方だけだと、サイトはサーバーを読めません）。
 
 ## 5. 本物の X で確かめる（必須）
 
@@ -62,12 +67,13 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 | 確かめること | 期待する結果 |
 |---|---|
 | 初期リストの語を含む投稿 | 「ネタバレの可能性があります」とたたまれる |
-| 「#ネタバレ注意」が付いた投稿 | たたまれ、理由が「ネタバレ注意のタグ」 |
+| 「#ネタバレ注意」が付いた投稿 | たたまれ、理由が「ネタバレの断り書きがあります」 |
 | ホームを開く | 「フォロー中」タブに切り替わる |
-| 投稿欄に登録語を書く | 下に注意が出て、「付ける」でタグが入る（送らずに消してよい） |
+| 投稿欄に登録語を書く | 下に注意が出て、「タグを付ける」でタグが入る（送らずに消してよい） |
 | 右の「おすすめユーザー」枠 | 出てこない |
 | トレンド欄・検索候補 | 隠れる |
-| ポップアップ | 件数と「発売まであと N 日」が出る |
+| ポップアップ | はじいた投稿の数と「アーリーアクセスまであと N 日」が出る |
+| 大きな傘を押す | 5 秒で閉じ、「いつまで閉じますか？」が出る。ツールバーの傘も、灰色の閉じた傘になる |
 
 - うまく動かない項目は、画面ごとスクリーンショットを送ってください。X の画面の見つけ方は、遠隔設定の `selectors` で直せます。拡張機能の更新は要りません。
 
@@ -76,16 +82,16 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 > デベロッパー登録には Google の登録料（一度だけ 5 米ドル）がかかります。
 
 1. https://chrome.google.com/webstore/devconsole でデベロッパー登録をします。
-2. 「新しいアイテム」から `dist/spoiler-umbrella-0.1.0.zip` を上げます。この時点ではまだ公開されません。拡張機能の ID が決まります。
-3. 決まった ID を `site/config.js` の `EXTENSION_ID` に入れます。`STORE_URL` も、そのアイテムのストアの URL にします。
+2. 「新しいアイテム」から `dist/spoiler-umbrella-<版>.zip` を上げます。この時点ではまだ公開されません。拡張機能の ID が決まります。
+3. 決まった ID を `site/config.js` の `EXTENSION_ID` に入れます。ストアの URL は ID から自動で決まります。`STORE_PUBLIC` は、まだ `false` のままにします（審査中のストアのページは、ほかの人には開けません）。
 4. 手順 4 のコマンドで、サイトを公開し直します。
 5. 掲載情報を `docs/store-listing.md` のとおりに入れます。入れるのは次のものです。
    - 名前、概要、説明、カテゴリ
    - 単一用途、権限の理由、データの使用
    - プライバシーポリシーの URL
-6. `docs/store/` の画像 6 枚を入れます。
+6. `TZ=Asia/Tokyo node test/e2e/screens.js` で画像を作り直し、`docs/store/` の 7 枚を入れます。
    - スクリーンショット 5 枚
-   - プロモーション タイル 1 枚
+   - プロモーション タイル 2 枚（440×280 と 1400×560）
 7. 紹介動画を入れる場合（任意）は、`spoiler-umbrella-promo-16x9-30s.mp4` を YouTube に上げ、その URL を入れます。動画は project files の `promo-video/` にあります。
 8. 審査に出します。
    - 目安は、アーリーアクセス開始の 1 週間前です（仕様 2.11）。
@@ -93,9 +99,21 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 
 ## 7. 公開したあと
 
+- `site/config.js` の `STORE_PUBLIC` を `true` にして、サイトを公開し直します。ここで初めて「拡張機能を入れる」が出ます。
+- 別のブラウザ（ログインしていないもの）で、サイトの「拡張機能を入れる」からストアのページが開くことを確かめます。
+- サイトの URL を X の下書きに貼り、絵のついたリンクの見本が出ることを確かめます（送らずに消してよい）。
 - ストアから入れた拡張機能で、登録サイトの「クリアしましたか？」が出ることを確かめます。
   - 出ない場合は、`EXTENSION_ID` がストアの ID になっているかを見直します。
 - 版を上げて出し直すときは、次の順に進めます。
   1. `extension/manifest.json` の `version` を上げる
   2. `node tools/build-zip.mjs` で zip を作る
   3. その zip を上げる
+
+## 8. 語の配布を終えるとき
+
+- 終了日（遠隔設定の `endDate`）がくると、拡張機能は登録・報告・計測を送らなくなります。傘は閉じません。まだ遊んでいる人の画面を予告なく見せないよう、最後に受け取った語で守り続けます。
+- 延ばしたいときは、終了日の前に `endDate` を書き換えます。過ぎてしまっても、30 日のあいだは 1 日 1 回確かめに来るので、書き換えれば元に戻ります。
+
+1. ストアの管理画面で、公開をやめます（新しく入れる人を止める）。
+2. 終了日を過ぎたら、Worker と D1 を消します（`docs/deploy-cloudflare.md` の「片付け」）。
+3. **登録サイト（Pages）は消しません。** 静的なページなのでお金はかからず、終了日からは自動で「雨は、あがりました。」に切り替わります。拡張機能は `guide.html`・`privacy.html`・`register.html` をこの住所で開き、`externally_connectable` でもこの住所を信用しています。プロジェクトを消して名前が空くと、知らない人が同じ住所を使えるおそれがあります。
