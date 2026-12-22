@@ -567,7 +567,8 @@ function validWord(raw) {
 async function isCommon(value) {
   if (SF.isEveryday(value)) return true;
   const { shared } = await store.get('shared');
-  return listOf(shared, 'related').includes(value);
+  const bare = SF.bareWord(value); // 「#FF14」は「FF14」と同じに当たる
+  return listOf(shared, 'related').some((w) => w === value || SF.bareWord(w) === bare);
 }
 // みんなのリスト。まだ一度も受け取っていないときは、同梱の一覧
 const listOf = (shared, kind) => SF.decode((shared && shared.version ? shared : SF.INITIAL_LISTS)[kind], []);

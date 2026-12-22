@@ -201,9 +201,9 @@ test('取り込み: 同じファイルなら何もしない。force で読み直
 test('取り込み: 1 回の上限を超えた分は次の回に足す', async () => {
   const e = env({ IMPORT_MAX_PER_RUN: '2' });
   const body = file([
-    ['アアアア', '50', '確定'],
-    ['イイイイ', '40', '確定'],
-    ['ウウウウ', '30', '関連'],
+    ['アケノト', '50', '確定'],
+    ['イスルガ', '40', '確定'],
+    ['ウツロギ', '30', '関連'],
   ]);
   const r1 = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} });
   assert.equal(r1.added, 2);
@@ -218,9 +218,9 @@ test('取り込み: 1 回の上限を超えた分は次の回に足す', async (
 test('取り込み: force で読み直して上限を超えたら、次の回も読み直す', async () => {
   const e = env({ IMPORT_MIN_COUNT: '50' });
   const body = file([
-    ['アアアア', '50', '確定'],
-    ['イイイイ', '40', '確定'],
-    ['ウウウウ', '30', '関連'],
+    ['アケノト', '50', '確定'],
+    ['イスルガ', '40', '確定'],
+    ['ウツロギ', '30', '関連'],
   ]);
   assert.equal((await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} })).added, 1);
   // しきい値を下げ、上限 1 で同じファイルを読み直す
