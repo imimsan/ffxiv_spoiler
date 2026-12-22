@@ -18,24 +18,21 @@
     </header>
     <div class="wiz-bar" aria-hidden="true"><span id="bar"></span></div>
 
-    <section class="card step" data-step="1">
-      <h1>どこまで守りますか？</h1>
-      <p class="sub">X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを含みそうな投稿を隠します。あとからツールバーのアイコンでいつでも変えられます。</p>
-      <div class="choices" role="radiogroup" aria-label="守りの強さ">
-        <button type="button" class="choice" data-level="1" role="radio">
-          <b>ゆるめ</b><span>ネタバレとして登録された語を含む投稿と、トレンド欄を隠します。</span><small>レベル 1</small>
-        </button>
-        <button type="button" class="choice" data-level="3" role="radio">
-          <b>ふつう <em>おすすめ</em></b><span>ネタバレ語・FF14の話題の語を含む投稿と、トレンド欄を隠します。FF14をプレイしている人の画像と動画も隠します。</span><small>レベル 3</small>
-        </button>
-        <button type="button" class="choice" data-level="5" role="radio">
-          <b>がっちり</b><span>FF14をプレイしている人の投稿をまるごと隠し、だれの投稿でも画像と動画を隠します。ネタバレ語・FF14の話題の語を含む投稿とトレンド欄も隠します。</span><small>レベル 5</small>
-        </button>
+    <!-- 強さは文章で説明せず、見本のタイムラインで見せる。隠す・隠さないは本物の判定（shared/judge.js）で決める -->
+    <section class="card step step-try" data-step="1">
+      <div class="try-ask">
+        <h1>どこまで守りますか？</h1>
+        <p class="sub">X（PC 版）で、FF14 8.0「白銀のワンダラー」のネタバレを隠します。強さは、あとからいつでも変えられます。</p>
+        <div id="choices" class="choices" role="radiogroup" aria-label="守りの強さ"></div>
+        <details id="fine">
+          <summary>5 段階から選ぶ</summary>
+          <div id="levels" class="fine-levels"></div>
+        </details>
       </div>
-      <details id="fine">
-        <summary>レベル 2・4 も含めて細かく選ぶ</summary>
-        <div id="levels" class="fine-levels"></div>
-      </details>
+      <div class="try-view">
+        <p class="try-head"><span>見本（架空の投稿）</span><b id="try-count" aria-live="polite"></b></p>
+        <ol id="try" class="try"></ol>
+      </div>
     </section>
 
     <section class="card step hidden" data-step="2">
@@ -76,8 +73,11 @@
         </li>
       </ol>
       <p class="sub">開いていた X のタブにも、もう効いています。</p>
-      <h2 class="after">クリアしたら</h2>
-      <p class="sub">傘のアイコンを押して、画面の大きな傘を押すと、5 秒数えてからオフになります（数えている間にもう一度押せば取り消せます）。そのあとは同じ画面の「ネタバレ語を登録する」か、投稿の文字を選んで「ネタバレに追加」で、後から追う人を守れます。</p>
+      <h2 class="after">傘を閉じたいとき・クリアしたとき</h2>
+      <ul class="tips">
+        <li>少しだけ見たいときは、傘のアイコンを押して、画面の大きな傘を押します。5 秒数えてから閉じて、1 時間たつと自動でひらきます（長さは選べます）。</li>
+        <li>ストーリーをクリアしたら、傘を閉じたあとの画面で「ストーリーをクリアした」を選びます。隠していた投稿を、まとめて読めます。</li>
+      </ul>
       <p class="center"><a href="https://x.com/home" class="btn accent">X を開く</a></p>
       <p class="center small">くわしい使い方は <a id="guide2" href="#">使い方ガイド</a> にまとめています。</p>
     </section>
@@ -94,6 +94,7 @@
   <script src="../shared/brand.js"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/remote-config.js"></script>
+  <script src="../shared/judge.js"></script>
   <script src="../ui/levels.js"></script>
   <script src="welcome.js"></script>
 </body>

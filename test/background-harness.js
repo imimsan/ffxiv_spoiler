@@ -49,7 +49,7 @@ function open({ data = {}, session = {}, server = () => ({ status: 503, body: {}
   let clock = now;
   const timers = new Map();
   let timerId = 0;
-  const listeners = { changed: [], message: [], external: [], installed: [], startup: [], alarm: [], menu: [] };
+  const listeners = { changed: [], message: [], external: [], installed: [], startup: [], alarm: [], menu: [], permission: [] };
   const on = (k) => ({ addListener: (f) => listeners[k].push(f) });
   const calls = []; // サーバーへ送ったもの { path, body }
   const icons = []; // ツールバーの印を変えた記録
@@ -93,6 +93,7 @@ function open({ data = {}, session = {}, server = () => ({ status: 503, body: {}
       openOptionsPage: () => {},
     },
     tabs: { create: () => {}, query: async () => [], sendMessage: async (id, m) => void tabMessages.push({ id, m }) },
+    permissions: { onAdded: on('permission') },
     scripting: { insertCSS: async () => {}, executeScript: async () => {} },
   };
 

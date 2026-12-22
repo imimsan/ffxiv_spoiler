@@ -9,27 +9,63 @@
   $('guide').href = new URL('guide.html', SF.CONFIG.SITE_URL).toString();
   $('guide2').href = $('guide').href;
 
-  // ---- 1. レベル ----
+  // ---- 1. 強さ（説明は shared/config.js の LEVELS 1 か所から。仕様 2.23） ----
+  const PRESETS = SF.LEVEL_PRESETS.map((p) => (p.v === 3 ? Object.assign({ tag: 'おすすめ' }, p) : p));
+  let shown = 0; // いま選ばれて見えている強さ
   function drawLevel(level) {
-    document.querySelectorAll('.choice').forEach((c) => {
-      const on = Number(c.dataset.level) === level;
-      c.classList.toggle('on', on);
-      c.setAttribute('aria-checked', String(on));
-    });
+    shown = level;
+    SF.renderChoices($('choices'), PRESETS, level, choose, { cls: 'choice', key: 'level' });
     SF.renderLevelSegment($('levels'), level, choose);
-    // 2・4・オフのときは細かい選び方を開いておく
-    if (![1, 3, 5].includes(level)) $('fine').open = true;
+    if (level === 2 || level === 4) $('fine').open = true;
+    drawTry(level);
   }
   async function choose(v) {
     drawLevel((await SF.saveSettings({ level: v })).level);
   }
-  // 説明は shared/config.js の LEVELS 1 か所から（仕様 2.23）
-  document.querySelectorAll('.choice').forEach((c) => {
-    const lv = SF.LEVELS.find((l) => l.value === Number(c.dataset.level));
-    if (lv) c.querySelector('span').textContent = lv.long;
-  });
-  document.querySelectorAll('.choice').forEach((c) => c.addEventListener('click', () => choose(Number(c.dataset.level))));
-  drawLevel((await SF.getSettings()).level);
+
+  // 見本のタイムライン。語も人もすべて架空。隠すかどうかは X の上と同じ判定（SF.judge）で決める
+  const TRY = [
+    { h: 'mog_example', name: 'もぐ', text: 'ヴァルドが最後にあんなことになるなんて', av: '#7C9CE6' },
+    { h: 'kotori_example', name: 'ことり@Tiamat', text: '今日のスクショ！', av: '#E6A8C4', pic: 'linear-gradient(135deg, #35507F, #B9C8E8 55%, #F3E3C8)' },
+    { h: 'sora_example', name: 'そら', text: 'FF14 のメンテ、朝までだって', av: '#8FC7B5' },
+    { h: 'neko_example', name: 'ねこごはん', text: 'オムライス、卵がうまく巻けた', av: '#E9C46A', pic: 'linear-gradient(135deg, #F6D26B, #F2A65A 60%, #D9583B)' },
+  ];
+  const TRY_STATE = {
+    spoilerWords: [SF.normalize('ヴァルド')], relatedWords: [SF.normalize('FF14')], ignoredWords: new Set(),
+    sharedAuthors: new Set(['kotori_example']), manualAuthors: {}, worlds: ['Tiamat'],
+  };
+  function drawTry(level) {
+    let hidden = 0;
+    const rows = TRY.map((t) => {
+      const r = SF.judge({ id: '', text: SF.normalize(t.text), handle: t.h, displayName: t.name, hasMedia: !!t.pic }, Object.assign({ level }, TRY_STATE));
+      if (r.action !== SF.ACTION.SHOW) hidden++;
+      const li = el('li');
+      const av = el('span', 'av');
+      av.style.background = t.av;
+      const who = el('div', 'who', `${t.name} `);
+      who.appendChild(el('span', null, `@${t.h}`));
+      li.append(av, who);
+      if (r.action === SF.ACTION.HIDE) {
+        li.appendChild(cover('ネタバレの可能性があります', t.pic && 'all'));
+        return li;
+      }
+      li.appendChild(el('p', 'txt', t.text));
+      if (t.pic) {
+        const pic = el('div', 'pic');
+        pic.style.background = t.pic;
+        if (r.action === SF.ACTION.BLUR_MEDIA) pic.appendChild(cover('画像を隠しています'));
+        li.appendChild(pic);
+      }
+      return li;
+    });
+    $('try').replaceChildren(...rows);
+    $('try-count').replaceChildren(`${TRY.length} 件のうち`, el('i', null, String(hidden)), '件をはじきます');
+  }
+  function cover(text, cls) {
+    const c = el('div', `cov ${cls || ''}`);
+    c.append(umbrellaIcon(), el('span', null, text));
+    return c;
+  }
 
   // ---- 2. 押して試せる見本（例の語はすべて架空） ----
   const demo = $('demo');
@@ -99,6 +135,7 @@
     return svg;
   }
   drawHidden();
+  drawLevel((await SF.getSettings()).level);
 
   // ---- 画面の切り替え ----
   let step = 1;
@@ -116,7 +153,11 @@
       h.focus({ preventScroll: true });
     }
   }
-  $('next').addEventListener('click', () => go(step + 1));
+  $('next').addEventListener('click', async () => {
+    // 選ばれて見えている強さのまま進んだら、それを選んだことにする（あとで初期の強さが変わっても、つられて変わらないように）
+    if (step === 1 && shown > 0) await SF.saveSettings({ level: shown });
+    go(step + 1);
+  });
   $('back').addEventListener('click', () => go(step - 1));
   $('later').addEventListener('click', () => go(3));
   go(1);

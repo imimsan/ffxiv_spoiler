@@ -335,8 +335,11 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.type === 'added') toastAdded(msg.result);
-    // ポップアップが「このタブで隠した投稿」の数を聞く
-    if (msg && msg.type === 'tabCount') sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null });
+    // ポップアップが「このタブで隠した投稿」の数を聞く。「これまで」の数にもいまの分が入るよう、まだ送っていない分を先に渡す
+    if (msg && msg.type === 'tabCount') {
+      flushMetrics().then(() => sendResponse({ count: hiddenCount }));
+      return true;
+    }
   });
 
   // ---------- 判定と適用 ----------
@@ -556,7 +559,7 @@
     if (result.stage !== 'off' && !counted.has(key)) {
       capSet(counted);
       counted.add(key);
-      recordMetrics(result, ms);
+      recordMetrics(result, ms, info.id);
     }
     if (result.related && info.handle && info.id && !relatedSent.has(info.id)) {
       capSet(relatedSent);
@@ -1104,23 +1107,24 @@
   // ---------- 計測 ----------
 
   let metricsTimer = null;
-  function recordMetrics(result, ms) {
-    const d = metricsDelta || (metricsDelta = { judged: 0, totalMs: 0, maxMs: 0, stages: {}, actions: {} });
+  function recordMetrics(result, ms, id) {
+    const d = metricsDelta || (metricsDelta = { judged: 0, totalMs: 0, maxMs: 0, stages: {}, actions: {}, ids: [] });
     d.judged += 1;
     d.totalMs += ms;
     d.maxMs = Math.max(d.maxMs, ms);
     d.stages[result.stage] = (d.stages[result.stage] || 0) + 1;
     d.actions[result.action] = (d.actions[result.action] || 0) + 1;
+    if (id && result.action !== SF.ACTION.SHOW) d.ids.push(id); // はじいた投稿（背景が、同じ投稿を二重に数えないように数える）
     // 10 秒ぶんまとめて送る（何もないときはタイマーも動かさない）
     if (!metricsTimer) metricsTimer = setTimeout(flushMetrics, 10000);
   }
   function flushMetrics() {
     clearTimeout(metricsTimer);
     metricsTimer = null;
-    if (!metricsDelta) return;
+    if (!metricsDelta) return Promise.resolve();
     const delta = metricsDelta;
     metricsDelta = null;
-    send({ type: 'metrics', delta });
+    return send({ type: 'metrics', delta });
   }
 
   // ---------- 監視と、まとめて判定する仕組み ----------

@@ -1,202 +1,350 @@
 // ポップアップ（仕様 2.5 / 2.6 / 2.16 / 2.23）
-// 大きな傘でオン・オフ（オフは 5 秒数えてから。その間にもう一度押すと取り消し）。強さは 3 つから選ぶ（1〜5 は「細かく」）、その場で語を登録、登録数はたたむ
-// 見た目はガラスのデザイン（2026-12-21。popup.css）。ここの動きと文言は変えていない
+//   大きな傘でひらく・閉じる。閉じるのは 5 秒数えてから（その間にもう一度押すと取り消し）。閉じたあとは「いつまで」を選べ、
+//   決めた時刻に自分でひらく（shared/remote-config.js の effectiveLevel）。「クリアした」は、閉じるのとは別に選ぶ。
+//   強さは 3 つから選ぶ（1〜5 は「細かく」）。その場で語を登録でき、登録数はたたんでおく
 (function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  // 変わったときだけ書く（同じ文を書き直すと、読み上げが何度も鳴るため）
+  const text = (id, v) => $(id).textContent !== v && ($(id).textContent = v);
+  const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
   $('title').textContent = SF.CONFIG.APP_NAME;
   document.title = SF.CONFIG.APP_NAME;
 
   const send = (msg) => chrome.runtime.sendMessage(msg);
-  const DEFAULT_ON = SF.DEFAULT_CONFIG.defaultLevel || 3;
-  let cur = null; // いまの設定
-  let reviewDay = null;
-  let firstRender = true;
+  const HOUR = 3600000;
+  let cur = null; // いまの設定（SF.getSettings の答え。state が傘の状態）
+  let st = null; // 背景からの状態（getStatus の答え）
+  let tab = null; // いま見ているタブ: null（X ではない・まだ聞いていない）| { count } | { trouble }
 
-  async function saveSettings(patch) {
-    render(await SF.saveSettings(patch));
+  // このタブで効いていないとき
+  const TROUBLE = {
+    // 拡張機能が新しくなる前から開いていて、返事がない
+    stale: { text: 'このタブの X は、拡張機能が新しくなる前に開いたものです。', go: 'X を読み込み直して守る' },
+    // ブラウザーの設定で、X を見る許可が外れている
+    denied: { text: 'ブラウザの設定で、X を見る許可が外れています。', go: 'X を見ることを許可する' },
+  };
+
+  async function save(patch) {
+    cur = await SF.saveSettings(patch);
+    render();
   }
 
   // 強さを選び直したら、いまの節目の案内は済んだことにする（設定の書き込みが重ならないよう順に）
   async function chooseLevel(v) {
-    if (reviewDay) {
-      await send({ type: 'reviewSeen', day: reviewDay });
-      reviewDay = null;
-      $('review-box').classList.add('hidden');
+    if (cur.state === 'on' && st && st.review) {
+      await send({ type: 'reviewSeen', day: st.review });
+      st.review = null;
     }
-    await saveSettings({ level: v });
+    await save({ level: v });
+    askSoon();
   }
 
-  function levelName(level) {
-    const p = SF.LEVEL_PRESETS.find((x) => x.v === level);
-    return p ? `${p.name}（レベル ${level}）` : `レベル ${level}`;
-  }
-
-  // ---- 傘のスイッチ ----
+  // ---------- 傘のスイッチ ----------
   const OFF_SECONDS = 5;
   let countdown = null; // { end, timer }
-
-  function renderPower(s) {
-    const on = s.level > 0 && !s.stop;
-    const p = $('power');
-    p.classList.toggle('off', !on);
-    p.classList.remove('counting');
-    p.setAttribute('aria-checked', String(on));
-    $('power-label').textContent = s.stop ? '停止中' : on ? 'オン' : 'オフ';
-    $('status').textContent = s.stop ? '停止中' : on ? '守っています' : 'オフ';
-    const back = s.lastLevel > 0 ? s.lastLevel : DEFAULT_ON;
-    $('status-sub').textContent = s.stop
-      ? '今は何も隠しません'
-      : on
-        ? `強さ: ${levelName(s.level)}。傘を押すと 5 秒後にオフ`
-        : `何も隠していません。傘を押すと、すぐ「${(SF.LEVEL_PRESETS.find((x) => x.v === back) || { name: `レベル ${back}` }).name}」で守ります`;
-    $('power-cancel').classList.add('hidden');
-  }
 
   function tick() {
     const leftMs = Math.max(0, countdown.end - Date.now());
     const sec = Math.ceil(leftMs / 1000);
     $('power').style.setProperty('--left', String(leftMs / (OFF_SECONDS * 1000)));
-    if ($('power-label').textContent !== String(sec)) {
-      $('power-label').textContent = String(sec);
-      $('status').textContent = `${sec} 秒後にオフにします`;
-    }
-    if (leftMs <= 0) finishOff();
+    text('power-label', String(sec));
+    text('status', `あと ${sec} 秒で閉じます`);
+    if (leftMs <= 0) finishClose();
   }
-
-  function startOff() {
-    countdown = { end: Date.now() + OFF_SECONDS * 1000, timer: setInterval(() => tick(), 100) };
-    $('power').classList.add('counting');
-    $('status-sub').textContent = 'もう一度傘を押すか「取り消す」で、守ったままにできます';
-    $('power-cancel').classList.remove('hidden');
-    $('power-label').textContent = '';
+  function startClose() {
+    countdown = { end: Date.now() + OFF_SECONDS * 1000, timer: setInterval(tick, 100) };
+    render();
     tick();
   }
-
-  function cancelOff() {
+  function stopCount() {
+    clearInterval(countdown.timer);
+    countdown = null;
+  }
+  function cancelClose() {
     if (!countdown) return;
-    clearInterval(countdown.timer);
-    countdown = null;
-    renderPower(cur);
-    $('status-sub').textContent = `取り消しました。強さ: ${levelName(cur.level)}のまま守っています`;
+    stopCount();
+    render();
+    text('status-sub', `取り消しました。「${SF.levelName(cur.level)}」のまま守っています`);
   }
-
-  function finishOff() {
-    clearInterval(countdown.timer);
-    countdown = null;
-    // 前の強さを覚えておき、傘を押せばすぐそこに戻す。clearedAt は「クリアしたら読む」を開けるようにするため
-    saveSettings({ level: 0, lastLevel: cur && cur.level > 0 ? cur.level : DEFAULT_ON, clearedAt: Date.now() });
+  function finishClose() {
+    stopCount();
+    if (document.activeElement === $('power-cancel')) $('power').focus(); // 消えるボタンに置き去りにしない
+    // 閉じる長さは「1 時間」から始める。閉じたのを忘れて読んでしまったネタバレは元に戻せないが、早くひらいたのは押せば直せる
+    save({ level: 0, offUntil: Date.now() + HOUR });
   }
+  // ひらくのは待たせない。すぐ、閉じる前の強さで守る
+  const open = () => chooseLevel(SF.reopenLevel(cur, cur.config));
 
   $('power').addEventListener('click', () => {
-    if (!cur || cur.stop) return;
-    if (countdown) return cancelOff();
-    if (cur.level > 0) return startOff();
-    // オフから押したときは、すぐ前の強さで守る（守る側に倒すのは待たせない）
-    chooseLevel(cur.lastLevel > 0 ? cur.lastLevel : DEFAULT_ON);
+    if (!cur || cur.state === 'stopped') return;
+    if (countdown) return cancelClose();
+    if (cur.state === 'on') return startClose();
+    open();
   });
   $('power-cancel').addEventListener('click', () => {
-    cancelOff();
+    cancelClose();
     $('power').focus();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && countdown) {
-      e.preventDefault(); // ポップアップは閉じず、オフを取り消す
-      cancelOff();
+      e.preventDefault(); // ポップアップは閉じず、傘を閉じるのを取り消す
+      cancelClose();
     }
   });
+  $('reopen').addEventListener('click', async () => {
+    await open();
+    $('power').focus();
+  });
+  $('clear-go').addEventListener('click', async () => {
+    await save({ level: 0, clearedAt: Date.now(), offUntil: null });
+    $('power').focus();
+  });
 
-  function render(s) {
-    cur = s;
-    const on = s.level > 0 && !s.stop;
-    SF.renderLevelPresets($('presets'), s.level, chooseLevel);
-    SF.renderLevelSegment($('levels'), s.level, chooseLevel);
-    // 2 と 4 は 3 つの中にないので「細かく」を開いて見せる
-    if (s.level === 2 || s.level === 4) $('fine').open = true;
-    // いまの強さの説明は、切り替えボタンの下に 1 つだけ出す（文は shared/config.js の LEVELS から）
-    $('level-desc').textContent = (SF.LEVELS.find((l) => l.value === s.level) || { long: '' }).long;
-
-    // 大きな傘のスイッチ。数えている間は数えている表示のまま（設定が書き換わっても止めない）
-    if (!countdown) renderPower(s);
-    $('power').disabled = !!s.stop;
-    // 緊急停止中・終了後はその旨を出す（仕様 2.15）
-    $('stop').classList.toggle('hidden', !s.stop);
-    if (s.stop) $('stop').textContent = SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '');
-    // オフのときは強さを出さない（傘を押すと前の強さに戻る）
-    $('strength').classList.toggle('hidden', !on);
-    $('tabcount-box').classList.toggle('hidden', !on);
-    // クリア後の案内は一度だけ（閉じるか登録ページを開いたら出さない）
-    $('thanks-box').classList.toggle('hidden', on || !!s.clearGuideSeen || !s.clearedAt);
-    // オフ（クリア後）なら、登録の欄を最初から開いておく
-    if (firstRender) {
-      $('add-box').open = !on && !s.stop;
-      firstRender = false;
-    }
+  // ---------- いつまで閉じるか ----------
+  const atSix = (t) => new Date(t).toTimeString().startsWith('06:00:00');
+  function untilOf(s) {
+    if (s.offUntil === 'start') return 'start';
+    if (!s.offUntil) return 'none';
+    return atSix(s.offUntil) ? 'morning' : 'hour';
+  }
+  function untilTime(v) {
+    if (v === 'start') return 'start';
+    if (v === 'hour') return Date.now() + HOUR;
+    if (v === 'none') return null;
+    const d = new Date();
+    if (d.getHours() >= 5) d.setDate(d.getDate() + 1); // 次に来る朝 6 時（1 時間は空ける）
+    d.setHours(6, 0, 0, 0);
+    return d.getTime();
+  }
+  function renderUntil() {
+    const start = SF.startTime(cur.config);
+    const items = [
+      { v: 'hour', name: '1 時間' },
+      { v: 'morning', name: '朝 6 時' },
+      ...(Date.now() < start ? [{ v: 'start', name: `${dayText(start)}まで`, label: `アーリーアクセスの日（${SF.dateText(start)}）まで` }] : []),
+      { v: 'none', name: 'ずっと' },
+    ];
+    SF.renderChoices($('until'), items, untilOf(cur), (v) => save({ offUntil: untilTime(v) }));
   }
 
+  // ---------- 描く ----------
+  const dayText = (t) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
+
+  function daysText(d) {
+    if (d.early > 0) return `アーリーアクセスまであと ${d.early} 日`;
+    if (d.day < 1) return `アーリーアクセス中・発売まであと ${1 - d.day} 日`;
+    return `発売から ${d.day} 日目・終了まであと ${d.left} 日`;
+  }
+
+  /** 時間の長さを、数字 1 つと単位にする */
+  function span(ms) {
+    const min = Math.max(1, Math.round(ms / 60000));
+    if (min < 60) return [String(min), '分'];
+    if (min < 48 * 60) return [String(Math.round(min / 60)), '時間'];
+    return [String(Math.round(min / 1440)), '日'];
+  }
+
+  /** 大きな数字 1 つ。いちばん知りたいものに、状態で入れ替える */
+  function bigNumber(trouble) {
+    if (cur.state === 'stopped') return ['', '', '今は何も隠しません'];
+    if (cur.state === 'off') {
+      const at = SF.reopenTime(cur, cur.config);
+      if (at) return [...span(at - Date.now()), `${SF.timeText(at)} に、自動でひらきます`];
+      if (cur.offAt) return [...span(Date.now() - cur.offAt), '前から、何も隠していません'];
+      return ['', '', '何も隠していません'];
+    }
+    if (trouble) return ['', '', trouble.text];
+    if (!st) return null; // まだ読み込み中
+    const hits = Math.max(st.hits, (tab && tab.count) || 0);
+    if (cur.state === 'cleared') return [fmt(hits), '件', 'ここまでにはじいた投稿'];
+    if (hits) return [fmt(hits), '件', 'これまでにはじいた投稿'];
+    return [fmt(counts().spoiler), '語', 'ネタバレ語を見張っています'];
+  }
+  // 配布リストを受け取っていない間は、同梱の初期リストの数を使う
+  const counts = () => (st.shared && st.shared.counts) || st.initial;
+
+  let drawn = null; // 前に描いた状態
+  function render() {
+    if (!cur) return;
+    const { state } = cur;
+    const on = state === 'on';
+    const trouble = on && !countdown ? TROUBLE[tab && tab.trouble] : null;
+    const back = SF.levelName(SF.reopenLevel(cur, cur.config));
+    document.body.classList.toggle('is-off', state === 'off' || state === 'stopped' || !!trouble);
+    document.body.classList.toggle('is-trouble', !!trouble);
+    document.body.classList.toggle('is-cleared', state === 'cleared');
+    document.body.classList.toggle('is-counting', !!countdown);
+
+    // 傘
+    const p = $('power');
+    p.classList.toggle('off', !on);
+    p.classList.toggle('counting', !!countdown);
+    p.setAttribute('aria-checked', String(on));
+    p.disabled = state === 'stopped';
+    p.title = countdown || state === 'stopped' ? '' : on ? '押すと、5 秒数えてから傘を閉じます' : `押すと、すぐ「${back}」で守ります`;
+    text('power-tag', state === 'stopped' ? '停止中' : on ? 'オン' : 'オフ');
+    show('power-tag', !trouble);
+    show('power-cancel', !!countdown);
+    if (!countdown) {
+      text('power-label', '');
+      text('status', trouble ? '守れていません' : { on: '守っています', off: '傘を閉じています', cleared: 'クリアおめでとう！', stopped: '停止中' }[state]);
+    }
+    show('count-note', !!countdown);
+    text('status-sub', countdown
+      ? '5 秒後に傘を閉じます。もう一度押すと取り消せます'
+      : { on: `強さは「${SF.levelName(cur.level)}」。傘を押すと、5 秒後に閉じます`, stopped: '今は何も隠しません' }[state] || `何も隠していません。傘を押すと、すぐ「${back}」で守ります`);
+    const big = bigNumber(trouble);
+    if (big) {
+      text('big-num', big[0]);
+      text('big-unit', big[1]);
+      text('big-label', big[2]);
+      show('big', !!big[0]);
+      $('big').classList.toggle('long', big[0].length > 5);
+    }
+    show('tabcount-box', on && !!tab && tab.count >= 0);
+    if (tab && tab.count >= 0) text('tabcount', fmt(tab.count));
+
+    // このタブで効いていないとき・閉じている間・緊急停止と提供の終わり（仕様 2.15）
+    show('tab-alert', !!trouble);
+    if (trouble) text('tab-alert-go', trouble.go);
+    show('off-box', state === 'off');
+    if (state === 'off') renderUntil();
+    text('reopen-level', `「${back}」で守ります`);
+    show('clear-go', Date.now() >= SF.startTime(cur.config)); // 始まる前にクリアはできない
+    show('stop', state === 'stopped');
+    if (cur.stop) text('stop', SF.STOP_TEXT[cur.stop.reason] + (cur.stop.message ? ` ${cur.stop.message}` : ''));
+
+    // 強さ
+    show('strength', on);
+    SF.renderLevelPresets($('presets'), cur.level, chooseLevel);
+    SF.renderLevelSegment($('levels'), cur.level, chooseLevel);
+    if (cur.level === 2 || cur.level === 4) $('fine').open = true; // 3 つの中にないので「細かく」を開いて見せる
+    $('cover').replaceChildren(...SF.COVERAGE.map(coverItem));
+
+    renderNotices(on && !trouble);
+
+    // 日数・クリアしたら読む・登録
+    const d = st && st.days;
+    show('days', !!d && state !== 'stopped');
+    if (d) text('days', daysText(d));
+    show('later-box', state === 'cleared' && !!st && st.readLater > 0);
+    if (st) text('later-num', fmt(st.readLater));
+    // クリアした人には、登録の欄を最初から開いておく。閉じているだけの間は、数の行をしまって高さを空ける
+    show('stats-box', state !== 'off');
+    text('add-title', state === 'cleared' ? '次の人の傘になる（ネタバレ語を登録）' : 'ネタバレ語を登録する');
+    if (state !== drawn && (state === 'cleared' || drawn === 'cleared')) $('add-box').open = state === 'cleared';
+    drawn = state;
+    if (st) renderStats();
+  }
+
+  function coverItem(c) {
+    const on = cur.level >= c.min;
+    const li = document.createElement('li');
+    li.className = on ? 'on' : '';
+    const sr = document.createElement('span');
+    sr.className = 'sr-only';
+    sr.textContent = on ? '（隠す）' : '（隠さない）';
+    li.append(c.text, sr);
+    return li;
+  }
+
+  /** お知らせは 1 つだけ: 発売からの節目の見直し（仕様 2.21。自動ではゆるめない）か、アーリーアクセスの日から強くする予約 */
+  function renderNotices(on) {
+    const review = (on && st && st.review) || null;
+    const offer = on && !review ? SF.startOffer(cur, cur.config) : null;
+    show('review-box', !!review);
+    if (review) text('review-day', `発売から ${review} 日目です。`);
+    show('offer-box', !!offer);
+    if (offer) text('offer-ask', `「${SF.levelName(offer)}」に上げますか？`);
+    const booked = on && Date.now() < SF.startTime(cur.config) && cur.startLevel > cur.level;
+    show('booked', !!booked);
+    if (booked) text('booked-text', `${SF.dateText(SF.startTime(cur.config))} から「${SF.levelName(cur.startLevel)}」に上げます`);
+  }
+  $('review-ok').addEventListener('click', async () => {
+    await send({ type: 'reviewSeen', day: st.review });
+    st.review = null;
+    render();
+  });
+  $('offer-ok').addEventListener('click', () => save({ startLevel: SF.startOffer(cur, cur.config) }));
+  $('offer-no').addEventListener('click', () => save({ startAsked: SF.startOffer(cur, cur.config) }));
+  $('booked-no').addEventListener('click', () => save({ startLevel: null }));
+
   function ago(t) {
-    if (!t) return 'まだ受け取っていません（つながったら自動で受け取ります）';
+    if (!t) return 'まだ受け取っていません';
     const min = Math.floor((Date.now() - t) / 60000);
     if (min < 1) return '最終更新 たった今';
     if (min < 60) return `最終更新 ${min} 分前`;
     const h = Math.floor(min / 60);
     return h < 24 ? `最終更新 ${h} 時間前` : `最終更新 ${new Date(t).toLocaleDateString('ja-JP')}`;
   }
-
-  function renderStatus(st) {
-    // 配布リストを取得していない間は同梱の初期リストを使う
-    const counts = (st.shared && st.shared.counts) || st.initial;
-    const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
-    $('c-spoiler').textContent = fmt(counts.spoiler);
-    $('c-authors').textContent = fmt(counts.authors);
-    $('c-mine').textContent = fmt(st.mine.spoiler + st.mine.related + st.mine.ff14);
-    $('stats-sum').textContent = `ネタバレ語 ${fmt(counts.spoiler)}`;
-    $('sync-info').textContent = ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : '');
-    // 発売からの日数と、節目の見直しの案内（仕様 2.21。自動ではゆるめない）
-    const d = st.days || {};
-    const on = st.level > 0 && !st.stop;
-    if (d.day !== null && d.day !== undefined && !st.stop) {
-      $('days').textContent = d.day >= 1 ? `発売から ${d.day} 日目・終了まであと ${d.left} 日` : `発売まであと ${1 - d.day} 日`;
-      $('days').classList.remove('hidden');
-    }
-    reviewDay = on ? st.review : null;
-    $('review-box').classList.toggle('hidden', !reviewDay);
-    if (reviewDay) {
-      $('review-text').textContent = `発売から ${reviewDay} 日たちました。進み具合に合わせて、強さを見直しますか？（自動ではゆるめません）`;
-    }
-    // クリアしたあと、隠していた投稿を読める
-    $('later-box').classList.toggle('hidden', on || !st.readLater);
-    if (!on && st.readLater) $('later-text').textContent = `隠していた投稿が ${st.readLater} 件あります。クリアした今なら、まとめて読めます。`;
+  function renderStats() {
+    const c = counts();
+    text('c-spoiler', fmt(c.spoiler));
+    text('c-authors', fmt(c.authors));
+    text('c-mine', fmt(st.mine.spoiler + st.mine.related + st.mine.ff14));
+    text('stats-sum', `ネタバレ語 ${fmt(c.spoiler)}`);
+    text('sync-info', ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : ''));
   }
 
-  async function renderTabCount() {
-    // 開いているタブの X に聞く（ツールバーのアイコンには件数を出さない）。X 以外のタブなら、そう伝える
-    let r = null;
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      r = tab ? await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }) : null;
-    } catch (e) {
-      r = null;
+  // ---------- いま見ているタブ ----------
+  const onlyActive = () => chrome.tabs.query({ active: true, currentWindow: true }).then((t) => t[0]);
+  // 開いているタブの X に聞く。X なのに返事がなければ「守っています」と言い切らず、直し方を出す
+  async function askTab() {
+    if (cur.state !== 'on') return null;
+    const [t, allowed] = await Promise.all([
+      onlyActive().catch(() => null),
+      chrome.permissions.contains({ origins: ['https://x.com/*'] }).catch(() => true),
+    ]);
+    const onX = !!t && /^https:\/\/(x|twitter)\.com\//.test(t.url || '');
+    const ask = () => (t ? chrome.tabs.sendMessage(t.id, { type: 'tabCount' }).catch(() => null) : null);
+    let r = await ask();
+    for (let i = 0; !r && onX && allowed && i < 3; i++) {
+      await new Promise((ok) => setTimeout(ok, 250)); // 読み込み中かもしれないので、少しだけ待つ
+      r = await ask();
     }
-    const box = $('tabcount-box');
-    if (r && typeof r.count === 'number') {
-      box.textContent = 'このタブで ';
-      const b = document.createElement('b');
-      b.id = 'tabcount';
-      b.textContent = String(r.count);
-      box.append(b, ' 件隠しました');
-      // 見つけた投稿・判定の数などの診断の行は出さない（2026-12-20 決定。ふつうの人には意味のない数字のため）
+    if (r && typeof r.count === 'number') return { count: r.count };
+    if (!allowed) return { trouble: 'denied' };
+    return onX && t.status !== 'loading' ? { trouble: 'stale' } : null;
+  }
+  // 強さを変えたら、少し待って（X が判定し直してから）このタブの件数を聞き直す
+  let askTimer = null;
+  function askSoon() {
+    clearTimeout(askTimer);
+    askTimer = setTimeout(async () => {
+      tab = await askTab();
+      render();
+    }, 600);
+  }
+  $('tab-alert-go').addEventListener('click', async () => {
+    if (tab.trouble === 'denied') {
+      // 許可が戻ると、背景が開いている X のタブに差し込む（許可の画面が出るとポップアップは閉じるので、ここでは待たない）
+      if (!(await chrome.permissions.request({ origins: chrome.runtime.getManifest().host_permissions }))) return;
     } else {
-      box.textContent = 'X を開くと、隠した数がここに出ます';
+      const t = await onlyActive();
+      if (t) await chrome.tabs.reload(t.id);
     }
-  }
+    window.close();
+  });
 
   async function refresh() {
-    render(await SF.getSettings());
-    renderTabCount();
-    const st = await send({ type: 'getStatus' });
-    if (st) renderStatus(st);
+    cur = await SF.getSettings();
+    render();
+    // タブは聞かれると、まだ送っていない数を背景に渡してから答える。その数も入るよう先に聞くが、返事のないタブは待たない
+    const asked = askTab().then((r) => (tab = r));
+    await Promise.race([asked, new Promise((ok) => setTimeout(ok, 150))]);
+    st = (await send({ type: 'getStatus' })) || st;
+    render();
+    await asked;
+    render();
   }
+  // 閉じている間は、残りの時間を進める。時間がきたら、開いたままのポップアップもひらいた傘に変わる
+  setInterval(async () => {
+    if (!cur || cur.state !== 'off') return;
+    cur = await SF.getSettings();
+    render();
+  }, 10000);
 
   // ---------- お知らせ（ポップアップの中に出す。X の画面と同じ言い方） ----------
   let toastTimer = null;
@@ -220,11 +368,10 @@
     toastTimer = setTimeout(() => $('toast').classList.add('hidden'), ms);
   }
   // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
-  const KIND_LABEL = { spoiler: 'ネタバレ語', related: 'FF14の話題の語' };
-  function toastHeld(word, kind, ms) {
-    // オフのときは、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
-    const note = cur && cur.level <= 0 ? '（いまはオフなので、自分の画面では隠しません）' : cur && kind === 'related' && cur.level < 2 ? '（FF14の話題の語は強さ 2 から隠します）' : '';
-    toast(`「${word}」を${KIND_LABEL[kind]}に登録しました${note}`, {
+  function toastHeld(word, ms) {
+    // 閉じている間は、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
+    const note = cur && cur.level <= 0 ? '（いまは傘を閉じているので、自分の画面では隠しません）' : '';
+    toast(`「${word}」をネタバレ語に登録しました${note}`, {
       ms: ms || 8000,
       actions: [
         ['取り消す', async () => {
@@ -255,7 +402,7 @@
       }
       input.value = '';
       if (r.error === 'rate_limited') toast('今日の送信上限に達したため、この端末だけに登録しました');
-      else if (r.held) toastHeld(r.word, r.kind, r.holdMs);
+      else if (r.held) toastHeld(r.word, r.holdMs);
       else toast('登録しました');
       refresh();
     } finally {
@@ -264,7 +411,6 @@
     }
   });
 
-  $('close-thanks').addEventListener('click', () => saveSettings({ clearGuideSeen: true }));
   // たたんだ 2 行は、片方を開いたらもう片方を閉じる（カードの高さに収めるため）
   const folds = [$('add-box'), $('stats-box')];
   for (const f of folds) {
@@ -274,15 +420,15 @@
   }
   // 「みんなの登録」の数の説明。Esc で閉じ、カーソルが離れるか選び直すとまた出せる
   for (const tile of document.querySelectorAll('.stats .stat')) {
-    const reopen = () => tile.classList.remove('tip-closed');
+    const again = () => tile.classList.remove('tip-closed');
     tile.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || tile.classList.contains('tip-closed')) return;
       e.preventDefault(); // ポップアップ自体は閉じない
       e.stopPropagation();
       tile.classList.add('tip-closed');
     });
-    tile.addEventListener('mouseleave', reopen);
-    tile.addEventListener('blur', reopen);
+    tile.addEventListener('mouseleave', again);
+    tile.addEventListener('blur', again);
   }
 
   // 押したら「更新しています…」→ 結果（受け取った・変わりなし・つながらない）を出す
@@ -290,34 +436,28 @@
     const msg = $('sync-msg');
     $('sync').disabled = true;
     $('sync').textContent = '更新しています…';
-    msg.classList.add('hidden');
-    const st = await send({ type: 'syncNow' });
+    show('sync-msg', false);
+    show('sync-info', true);
+    const r = await send({ type: 'syncNow' });
     $('sync').disabled = false;
     $('sync').textContent = '今すぐ更新';
-    if (st) renderStatus(st);
-    const r = (st && st.syncResult) || {};
-    msg.textContent = !r.ok
-      ? 'つながりませんでした。あとで自動でもう一度受け取ります'
-      : r.changed
-        ? '更新しました。新しい登録を受け取りました'
-        : '更新しました。新しい登録はありませんでした';
-    msg.classList.toggle('ng', !r.ok);
-    msg.classList.remove('hidden');
+    if (r) st = r;
+    render();
+    const res = (r && r.syncResult) || {};
+    msg.textContent = !res.ok
+      ? 'つながりませんでした（あとで自動で受け取ります）'
+      : res.changed
+        ? '新しい登録を受け取りました'
+        : '最新です（新しい登録はありません）';
+    msg.classList.toggle('ng', !res.ok);
+    show('sync-msg', true);
+    show('sync-info', false);
   });
   // 登録ページを開く。#ext= で自分の ID を渡すので、ストアの ID が決まる前や手元で読み込んだ版でもサイトとつながる（仕様 2.22）
-  const openSite = () =>
-    chrome.tabs.create({ url: new URL(`register.html#ext=${chrome.runtime.id}`, SF.CONFIG.SITE_URL).toString() });
-  $('open-site').addEventListener('click', async () => {
-    await SF.saveSettings({ clearGuideSeen: true });
-    openSite();
-  });
-  $('open-site2').addEventListener('click', openSite);
+  $('open-site2').addEventListener('click', () =>
+    chrome.tabs.create({ url: new URL(`register.html#ext=${chrome.runtime.id}`, SF.CONFIG.SITE_URL).toString() }));
   $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('open-guide').addEventListener('click', () => chrome.tabs.create({ url: new URL('guide.html', SF.CONFIG.SITE_URL).toString() }));
-  $('review-ok').addEventListener('click', async () => {
-    await send({ type: 'reviewSeen', day: reviewDay });
-    $('review-box').classList.add('hidden');
-  });
   $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
   SF.renderPalettePicker($('palette'), { mini: true });

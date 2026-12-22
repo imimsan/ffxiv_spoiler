@@ -73,14 +73,20 @@ a.btn.accent, a.btn.primary { min-height: 48px; padding: 0 26px; border-radius: 
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
+/* 守りの強さ: 傘を閉じている間の案内と、予約 */
+.closed { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
+.closed p { flex: 1 1 240px; margin: 0; font-weight: 500; }
+.closed .btn { border-radius: 999px; }
+.check > span { display: flex; flex-direction: column; gap: 2px; }
+.check b { font-weight: 600; }
+.book { padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; }
+
 /* 便利機能: 線で区切った行。スイッチは左 */
 #sec-extra { gap: 0; }
 #sec-extra h2 { margin-bottom: 14px; }
 .feature-list { gap: 0; }
 .feature-list li { padding: 12px 0; border-radius: 0; background: none; border-top: 1px solid var(--line); }
 .feature-list .check { width: 100%; font-size: 14px; }
-.feature-list .check > span { display: flex; flex-direction: column; gap: 2px; }
-.feature-list .check b { font-weight: 600; }
 .feature-list .check .sub { font-size: 13px; }
 #sec-extra > .note { padding-top: 12px; border-top: 1px solid var(--line); }
 

@@ -212,3 +212,26 @@ test('ツールバーの傘: 緊急停止中は閉じた傘で「停止中」。
   assert.match(lastTitle(h), /（停止中）$/);
   assert.equal(h.alarms.has('turn'), false);
 });
+
+test('はじいた投稿の数: X を読み込み直して同じ投稿が届いても、二重に数えない', async () => {
+  const h = open();
+  const tab = (ids, hide) => h.send({ type: 'metrics', delta: { judged: 10, totalMs: 1, maxMs: 1, stages: { keyword: hide }, actions: { hide }, ids } });
+  await tab(['1', '2', '3'], 3);
+  assert.equal((await h.send({ type: 'getStatus' })).hits, 3);
+  await tab(['1', '2', '3'], 3); // 読み込み直した
+  assert.equal((await h.send({ type: 'getStatus' })).hits, 3);
+  await tab(['3', '4'], 2);
+  assert.equal((await h.send({ type: 'getStatus' })).hits, 4);
+  // ID は端末に残さない（ブラウザーを閉じるまでメモリーに持つだけ）。計測の数はこれまでどおり
+  assert.ok(!JSON.stringify(h.data).includes('"ids"'));
+  assert.deepEqual(plain(h.session.hitIds), ['1', '2', '3', '4']);
+  assert.equal(h.data.metrics.actions.hide, 8);
+});
+
+test('すべて消すと、はじいた投稿の数と覚えている ID も消える', async () => {
+  const h = open();
+  await h.send({ type: 'metrics', delta: { judged: 1, actions: { hide: 1 }, ids: ['1'] } });
+  await h.send({ type: 'resetAll' });
+  assert.equal((await h.send({ type: 'getStatus' })).hits, 0);
+  assert.equal(h.session.hitIds, undefined);
+});

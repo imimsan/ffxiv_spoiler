@@ -188,3 +188,29 @@ test('先の時刻の言い方: きょうは時刻だけ、あしたは「あし
   assert.equal(SF.levelName(5), 'がっちり');
   assert.equal(SF.levelName(4), 'レベル 4');
 });
+
+test('アーリーアクセスの日から強くする予約を、すすめるとき・すすめないとき', () => {
+  const c = SF.sanitizeConfig(null);
+  const start = SF.startTime(c);
+  const D = 86400000;
+  const at = (level, days, more) => SF.startOffer(Object.assign({ levelChosen: true, level }, more), c, start - days * D);
+  // ゆるめている人には、いつでも「ふつう」
+  assert.equal(at(1, 60), 3);
+  assert.equal(at(2, 60), 3);
+  assert.equal(at(1, 3), 3);
+  // ふつうの人には、2 週間前から「がっちり」
+  assert.equal(at(3, 15), null);
+  assert.equal(at(3, 14), 5);
+  assert.equal(at(4, 1), 5);
+  assert.equal(at(5, 1), null, 'もう一番強い');
+  assert.equal(SF.startOffer({}, c, start - 10 * D), 5, 'まだ選んでいない人（標準の強さ）にもすすめる');
+  // 断った強さは、続けてすすめない
+  assert.equal(at(1, 60, { startAsked: 3 }), null);
+  assert.equal(at(3, 5, { startAsked: 5 }), null);
+  assert.equal(at(3, 5, { startAsked: 3 }), 5);
+  // 予約した・傘を閉じている・当日になった
+  assert.equal(at(1, 60, { startLevel: 3 }), null);
+  assert.equal(at(0, 60, { offUntil: 'start', lastLevel: 1 }), null);
+  assert.equal(at(1, 0), null);
+  assert.equal(at(1, -3), null);
+});

@@ -85,18 +85,29 @@ async function main() {
         await pop.close();
       });
     }
+    // 傘を閉じている間と、クリアしたあと（アーリーアクセスの日を過ぎたことにする）
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
     for (const pal of ['blue', 'dark']) {
-      await step(`popup off ${pal}`, async () => {
-        await patch({ palette: pal, level: 0, levelChosen: true, lastLevel: 3, clearedAt: Date.now(), clearGuideSeen: false });
-        await h.sw.evaluate(() => chrome.storage.local.set({ readLater: [{ id: '206', handle: 'yasashii_hito', reason: 'care', t: Date.now() }] }));
-        const pop = await open(380, 600, ext('popup/popup.html'));
-        await ready(pop);
-        await pop.waitForTimeout(500);
-        await shot(pop, `popup-${pal}-off`);
-        await pop.close();
-      });
+      for (const [name, extra, config] of [
+        ['off', { offAt: Date.now(), offUntil: Date.now() + 52 * 60000, clearedAt: null }, null],
+        ['cleared', { offAt: Date.now(), offUntil: null, clearedAt: Date.now() }, { earlyAccessDate: day(-13), releaseDate: day(-9), endDate: day(19) }],
+      ]) {
+        await step(`popup ${name} ${pal}`, async () => {
+          await h.sw.evaluate(
+            (c) => chrome.storage.local.set({ remoteConfig: { version: 'shots', body: c || {} }, readLater: [{ id: '206', h: 'yasashii_hito', r: 'care', t: Date.now() }] }),
+            config
+          );
+          await patch({ palette: pal, level: 0, levelChosen: true, lastLevel: 3, ...extra });
+          const pop = await open(380, 600, ext('popup/popup.html'));
+          await ready(pop);
+          await pop.waitForTimeout(500);
+          await shot(pop, `popup-${pal}-${name}`);
+          await pop.close();
+        });
+      }
     }
-    await patch({ palette: 'blue', level: 3, levelChosen: true, clearGuideSeen: true });
+    await h.sw.evaluate(() => chrome.storage.local.remove('remoteConfig'));
+    await patch({ palette: 'blue', level: 3, levelChosen: true, offAt: null, clearedAt: null });
 
     // ---- 設定（4 色・狭い幅）とようこそ ----
     for (const [pal, w] of [['blue', 1280], ['dark', 1280], ['light', 1280], ['pink', 1280], ['blue', 640], ['blue', 400], ['dark', 860]]) {

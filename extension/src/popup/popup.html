@@ -12,12 +12,14 @@
   <svg class="rain" viewBox="0 0 380 600" width="380" height="600" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">
     <line x1="30" y1="-20" x2="-98" y2="620" /><line x1="74" y1="-20" x2="-54" y2="620" /><line x1="118" y1="-20" x2="-10" y2="620" /><line x1="162" y1="-20" x2="34" y2="620" /><line x1="206" y1="-20" x2="78" y2="620" /><line x1="250" y1="-20" x2="122" y2="620" /><line x1="294" y1="-20" x2="166" y2="620" /><line x1="338" y1="-20" x2="210" y2="620" /><line x1="382" y1="-20" x2="254" y2="620" /><line x1="426" y1="-20" x2="298" y2="620" /><line x1="470" y1="-20" x2="342" y2="620" /><line x1="514" y1="-20" x2="386" y2="620" />
   </svg>
+  <!-- 空模様: 傘を閉じると暗くなり、クリアすると雨がやんで虹がかかる（popup.css の is-off / is-cleared） -->
+  <div class="sky" aria-hidden="true"></div>
   <div class="wrap">
     <header class="head">
       <svg class="logo" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
       <div class="head-text">
         <h1 id="title"></h1>
-        <!-- 発売からの日数（仕様 2.21） -->
+        <!-- アーリーアクセス・発売までの日数と、発売からの日数（仕様 2.21） -->
         <span id="days" class="days hidden"></span>
       </div>
       <button id="open-guide" type="button" class="icon-btn" aria-label="使い方" title="使い方">
@@ -29,73 +31,96 @@
     </header>
 
     <main class="panel">
-      <!-- 大きな傘のスイッチ（2026-12-20 の決定）。開く＝守る、閉じる＝オフ。
-           押すとオフまで 5 秒数える（もう一度押すか「取り消す」で守ったまま）。オフから押すとすぐ前の強さで守る -->
-      <section class="hero" id="hero">
-        <button id="power" class="power" type="button" role="switch" aria-checked="true" aria-describedby="status-sub">
-          <span class="ring" aria-hidden="true"></span>
-          <svg class="u-open" viewBox="0 0 170 150" width="84" height="74" aria-hidden="true">
-            <g class="canopy" stroke-width="1.4" stroke-linejoin="round">
-              <path d="M85 14 A74 74 0 0 0 11 98 Q25.8 89 40.6 98 A44.4 74 0 0 1 85 14 Z" />
-              <path d="M85 14 A44.4 74 0 0 0 40.6 98 Q55.4 89 70.2 98 A14.8 74 0 0 1 85 14 Z" />
-              <path d="M85 14 A14.8 74 0 0 0 70.2 98 Q85 89 99.8 98 A14.8 74 0 0 0 85 14 Z" />
-              <path d="M85 14 A14.8 74 0 0 1 99.8 98 Q114.6 89 129.4 98 A44.4 74 0 0 0 85 14 Z" />
-              <path d="M85 14 A44.4 74 0 0 1 129.4 98 Q144.2 89 159 98 A74 74 0 0 0 85 14 Z" />
-            </g>
-            <path class="shaft" d="M85 14V5M85 98V134a8 8 0 0 0 16 0" fill="none" stroke-width="2.4" stroke-linecap="round" />
-          </svg>
-          <svg class="u-closed" viewBox="0 0 170 150" width="84" height="74" aria-hidden="true">
-            <path class="furled" d="M85 14 L71 100 Q85 107 99 100 Z" stroke-width="1.6" stroke-linejoin="round" />
-            <path class="shaft" d="M85 14V5M85 98V134a8 8 0 0 0 16 0" fill="none" stroke-width="2.4" stroke-linecap="round" />
-          </svg>
-          <span class="sr-only">ネタバレから守る</span>
-          <span class="power-label" id="power-label">オン</span>
-        </button>
+      <!-- 傘を閉じている間だけ、雨がカードの中まで降り込む（閉じた傘のまわりだけ。文字には重ねない） -->
+      <svg class="rain rain-in" viewBox="0 0 180 200" width="180" height="200" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <line x1="30" y1="-20" x2="-14" y2="200" /><line x1="66" y1="-20" x2="22" y2="200" /><line x1="102" y1="-20" x2="58" y2="200" /><line x1="138" y1="-20" x2="94" y2="200" /><line x1="174" y1="-20" x2="130" y2="200" /><line x1="210" y1="-20" x2="166" y2="200" />
+      </svg>
+
+      <!-- 大きな傘のスイッチ（2026-12-20 の決定）と、時期で入れ替わる大きな数字 1 つ。
+           ひらく＝守る、閉じる＝オフ。押すと閉じるまで 5 秒数える（もう一度押すか「守ったままにする」で取り消し）。閉じているときに押すと、すぐ前の強さで守る -->
+      <section class="hero">
+        <div class="umb">
+          <button id="power" class="power" type="button" role="switch" aria-checked="true" aria-label="ネタバレから守る" aria-describedby="status-sub">
+            <span class="ring" aria-hidden="true"></span>
+            <svg class="u-open" viewBox="0 0 170 150" width="84" height="74" aria-hidden="true">
+              <g class="canopy" stroke-width="1.4" stroke-linejoin="round">
+                <path d="M85 14 A74 74 0 0 0 11 98 Q25.8 89 40.6 98 A44.4 74 0 0 1 85 14 Z" />
+                <path d="M85 14 A44.4 74 0 0 0 40.6 98 Q55.4 89 70.2 98 A14.8 74 0 0 1 85 14 Z" />
+                <path d="M85 14 A14.8 74 0 0 0 70.2 98 Q85 89 99.8 98 A14.8 74 0 0 0 85 14 Z" />
+                <path d="M85 14 A14.8 74 0 0 1 99.8 98 Q114.6 89 129.4 98 A44.4 74 0 0 0 85 14 Z" />
+                <path d="M85 14 A44.4 74 0 0 1 129.4 98 Q144.2 89 159 98 A74 74 0 0 0 85 14 Z" />
+              </g>
+              <path class="shaft" d="M85 14V5M85 98V134a8 8 0 0 0 16 0" fill="none" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+            <svg class="u-closed" viewBox="0 0 170 150" width="84" height="74" aria-hidden="true">
+              <path class="furled" d="M85 14 L71 100 Q85 107 99 100 Z" stroke-width="1.6" stroke-linejoin="round" />
+              <path class="shaft" d="M85 14V5M85 98V134a8 8 0 0 0 16 0" fill="none" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+            <span class="power-label" id="power-label" aria-hidden="true"></span>
+          </button>
+          <span class="power-tag" id="power-tag" aria-hidden="true">オン</span>
+        </div>
         <div class="hero-text">
-          <p id="status" class="status">守っています</p>
-          <p id="status-sub" class="status-sub" aria-live="polite"></p>
-          <p class="tabcount" id="tabcount-box">このタブで <b id="tabcount">0</b> 件隠しました</p>
-          <button id="power-cancel" type="button" class="btn small hidden">取り消す（守ったまま）</button>
+          <p class="status"><i class="lamp" aria-hidden="true"></i><span id="status">守っています</span></p>
+          <p class="big" id="big"><b id="big-num"></b><span id="big-unit"></span></p>
+          <p class="big-label" id="big-label"></p>
+          <p class="tabcount hidden" id="tabcount-box">このタブでは <b id="tabcount">0</b> 件</p>
+          <!-- 傘を押すとどうなるか。目に見える画面には出さず、読み上げだけに使う -->
+          <p id="status-sub" class="sr-only" aria-live="polite"></p>
+          <p id="count-note" class="count-note hidden">いつまで閉じるかは、このあと選べます</p>
+          <button id="power-cancel" type="button" class="btn small hidden">守ったままにする</button>
         </div>
       </section>
 
+      <!-- このタブで効いていないとき（更新のあと・X を見る許可がないとき）。「守っています」と言い切らず、直すボタンを 1 つ出す -->
+      <section id="tab-alert" class="off-box hidden">
+        <button id="tab-alert-go" type="button" class="btn primary wide"></button>
+      </section>
+
+      <!-- 傘を閉じている間: すぐひらく・いつまで閉じるか・クリアしたか -->
+      <section id="off-box" class="off-box hidden">
+        <button id="reopen" type="button" class="btn primary wide">傘をひらく<small id="reopen-level"></small></button>
+        <div>
+          <h2 id="until-h">いつまで閉じますか？</h2>
+          <div id="until" class="presets seg3" role="radiogroup" aria-labelledby="until-h"></div>
+        </div>
+        <button id="clear-go" type="button" class="clear-go hidden"><span>ストーリーをクリアした</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+      </section>
+
       <p id="stop" class="notice hidden" role="status"></p>
-      <!-- 節目に強さを見直す案内。自動ではゆるめない -->
+      <!-- 節目に強さを見直す案内（自動ではゆるめない）と、アーリーアクセスの日から強くする予約の案内。どちらか 1 つだけ出す -->
       <section id="review-box" class="notice hidden" role="status">
-        <p id="review-text"></p>
+        <p id="review-text"><span id="review-day"></span><span>強さを見直しますか？</span></p>
         <button id="review-ok" type="button" class="btn small">このままでいい</button>
+      </section>
+      <section id="offer-box" class="notice hidden">
+        <p id="offer-text"><span>アーリーアクセスから</span><span id="offer-ask"></span></p>
+        <button id="offer-ok" type="button" class="btn small">予約する</button>
+        <button id="offer-no" type="button" class="close-btn" aria-label="この案内を閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </section>
 
       <!-- 強さ: 3 つから選ぶ。1〜5 は「細かく選ぶ」で切り替える -->
       <section id="strength">
         <h2 id="strength-h">守りの強さ</h2>
-        <div id="presets" class="presets" role="radiogroup" aria-labelledby="strength-h"></div>
+        <div id="presets" class="presets seg3" role="radiogroup" aria-labelledby="strength-h"></div>
         <details id="fine" class="fine">
           <summary><span class="when-closed">細かく選ぶ（1〜5）</span><span class="when-open">3 つから選ぶ</span></summary>
           <div id="levels"></div>
         </details>
-        <p id="level-desc" class="level-desc"></p>
-      </section>
-
-      <!-- オフにした直後に一度だけ出す案内（仕様 2.16） -->
-      <section id="thanks-box" class="notice hidden">
-        <p><strong>オフにしました。</strong>ストーリーをクリアしたなら、ネタバレになる語を登録すると、後から追う人を守れます。</p>
-        <div class="row">
-          <button id="open-site" type="button" class="btn primary small">登録ページを開く</button>
-          <button id="close-thanks" type="button" class="btn small">閉じる</button>
-        </div>
+        <ul id="cover" class="cover" aria-label="いまの強さで隠すもの"></ul>
+        <p id="booked" class="booked hidden"><span id="booked-text"></span><button id="booked-no" type="button" class="link">予約を取り消す</button></p>
       </section>
 
       <!-- クリアしたら読む（仕様 2.21） -->
-      <section id="later-box" class="notice hidden">
-        <p id="later-text"></p>
-        <div class="row"><button id="open-later" type="button" class="btn primary small">一覧を見る</button></div>
+      <section id="later-box" class="later hidden">
+        <p><b id="later-num">0</b><span id="later-text">件の隠した投稿</span></p>
+        <button id="open-later" type="button" class="btn primary">まとめて読む</button>
       </section>
 
       <div class="folds">
         <!-- その場で語を登録する。8 秒は取り消せる（仕様 2.16） -->
         <details id="add-box" class="fold">
-          <summary>ネタバレ語を登録する<svg class="ic-plus" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path class="v" d="M12 5v14" /></svg></summary>
+          <summary><span id="add-title">ネタバレ語を登録する</span><svg class="ic-plus" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path class="v" d="M12 5v14" /></svg></summary>
           <div class="fold-body">
             <form id="add-form" class="add" autocomplete="off">
               <label for="add-word" class="sr">登録する語</label>
@@ -116,12 +141,11 @@
                 <span class="tip" role="tooltip" id="tip-spoiler">みんなの登録から配られている、ネタバレそのものの語の数です。この語を含む投稿は、強さ 1 から隠します。</span></div>
               <!-- 「FF14の話題の語」の数は出さない。運営のリストで、利用者は登録しない（2026-12-20 決定） -->
               <div class="stat" tabindex="0" aria-describedby="tip-authors"><b id="c-authors">-</b><span>FF14 勢</span>
-                <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。強さ 5 では、この人たちの投稿をまるごと隠します。</span></div>
+                <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。強さ 3 では画像・動画を、強さ 4 からは投稿をまるごと隠します。</span></div>
               <div class="stat" tabindex="0" aria-describedby="tip-mine"><b id="c-mine">-</b><span>自分の登録</span>
                 <span class="tip" role="tooltip" id="tip-mine">あなたがこの端末で登録した語と、FF14 勢として登録した人の合計です。</span></div>
             </div>
-            <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
-            <p id="sync-msg" class="sync-msg hidden" role="status"></p>
+            <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span><span id="sync-msg" class="sync-msg hidden" role="status"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>
           </div>
         </details>
       </div>

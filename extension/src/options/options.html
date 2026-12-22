@@ -32,9 +32,14 @@
 
     <section class="card" id="sec-level">
       <h2 id="level-h">守りの強さ</h2>
+      <!-- 傘を閉じている・クリアした・停止中のときだけ -->
+      <div id="closed" class="closed hidden" role="status"><p id="closed-text"></p><button id="reopen" type="button" class="btn">傘をひらく</button></div>
       <div id="presets" class="presets" role="radiogroup" aria-labelledby="level-h"></div>
-      <h3>細かく選ぶ（オフ・1〜5）</h3>
+      <h3>細かく選ぶ（1〜5）</h3>
       <div id="levels"></div>
+      <!-- アーリーアクセスの日から強くする予約（その日が来るまで） -->
+      <label id="book" class="check book hidden"><input type="checkbox" role="switch" id="book-on" /> <span><b id="book-text"></b><span class="sub">出てすぐの数日は、まだだれも登録していないネタバレが流れます。</span></span></label>
+      <p class="note">傘を閉じる（何も隠さない）ときは、ツールバーの傘のアイコンから。いつまで閉じるかを選べます。</p>
     </section>
 
     <section class="card" id="sec-authors">
@@ -99,20 +104,20 @@
       <h2>クリアしたら読む <span class="count" id="later-count"></span></h2>
       <p class="note" id="later-note"></p>
       <ul id="later" class="list"></ul>
-      <div class="btns"><button id="later-clear" type="button" class="btn mini">すべて消す</button></div>
+      <div class="btns"><button id="later-clear" type="button" class="btn">すべて消す</button></div>
     </section>
 
     <section class="card" id="sec-data">
       <h2>この端末のデータ</h2>
       <ul class="list">
-        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn mini">隠した投稿を元に戻す</button></li>
-        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn mini">外した語を元に戻す</button></li>
+        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn">隠した投稿を元に戻す</button></li>
+        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn">外した語を元に戻す</button></li>
       </ul>
       <details class="metrics">
         <summary>計測（この端末のみ）</summary>
         <table class="kv" id="metrics"></table>
         <label class="check"><input type="checkbox" role="switch" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
-        <div class="btns"><button id="reset-metrics" type="button" class="btn mini">計測をリセット</button></div>
+        <div class="btns"><button id="reset-metrics" type="button" class="btn">計測をリセット</button></div>
       </details>
       <div class="danger-zone">
         <div class="grow"><b>この端末のデータをすべて消す</b>

@@ -1,4 +1,4 @@
-// 設定ページ: レベル、FF14 勢の手動登録、自分の語、端末のデータ（デザイン案 A・仕様 2.16）
+// 設定ページ: 守りの強さ、FF14 勢の手動登録、自分の語、端末のデータ（デザイン案 A・仕様 2.16）
 (async function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@
     e.textContent = text;
     return e;
   }
-  function btn(text, onClick, cls = 'btn mini') {
+  function btn(text, onClick, cls = 'btn') {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = cls;
@@ -30,6 +30,33 @@
   function msg(id, text, ok) {
     $(id).textContent = text;
     $(id).className = 'msg ' + (ok ? 'ok' : 'ng');
+  }
+  // 戻せない操作は、同じ場所でもう一度だけ聞く。1 回目で言葉が変わり、「やめる」が出る（8 秒で元に戻る）
+  function askTwice(button, sure, run) {
+    const label = button.textContent;
+    let since = 0;
+    let timer = null;
+    const back = () => {
+      clearTimeout(timer);
+      since = 0;
+      button.textContent = label;
+      no.remove();
+    };
+    const no = btn('やめる', () => {
+      back();
+      button.focus();
+    });
+    button.addEventListener('click', async () => {
+      if (!since) {
+        since = Date.now();
+        button.textContent = sure;
+        button.before(no);
+        timer = setTimeout(back, 8000);
+      } else if (Date.now() - since > 600) { // 続けて 2 回押してしまっただけなら、消さない
+        back();
+        await run();
+      }
+    });
   }
 
   // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
@@ -68,13 +95,34 @@
     ul.appendChild(e);
   }
 
-  // ---- レベル ----
-  async function drawLevels(level) {
-    const choose = async (v) => drawLevels((await SF.saveSettings({ level: v })).level);
-    SF.renderLevelPresets($('presets'), level, choose);
-    SF.renderLevelSegment($('levels'), level, choose);
+  // ---- 強さ ----
+  async function drawLevels() {
+    const s = await SF.getSettings();
+    const save = (patch) => SF.saveSettings(patch).then(drawLevels);
+    SF.renderLevelPresets($('presets'), s.level, (v) => save({ level: v }));
+    SF.renderLevelSegment($('levels'), s.level, (v) => save({ level: v }));
+
+    $('closed').classList.toggle('hidden', s.state === 'on');
+    $('reopen').classList.toggle('hidden', s.state === 'stopped');
+    $('reopen').onclick = () => save({ level: SF.reopenLevel(s, s.config) });
+    const at = SF.reopenTime(s, s.config);
+    $('closed-text').textContent = {
+      off: `いまは傘を閉じています。${at ? `${SF.timeText(at)} に、自動でひらきます。` : ''}`,
+      cleared: 'クリアおめでとうございます。いまは何も隠していません。',
+      stopped: s.stop ? SF.STOP_TEXT[s.stop.reason] : '',
+    }[s.state] || '';
+
+    // 予約。ポップアップで「ふつう」を予約した人には「ふつう」、ほかの人には「がっちり」を出す
+    const target = s.startLevel || 5;
+    const start = SF.startTime(s.config);
+    $('book').classList.toggle('hidden', Date.now() >= start || (s.level || SF.reopenLevel(s, s.config)) >= target);
+    $('book-text').textContent = `${SF.dateText(start)} のアーリーアクセスから「${SF.levelName(target)}」に上げる`;
+    $('book-on').checked = !!s.startLevel;
+    $('book-on').onchange = (e) => save({ startLevel: e.target.checked ? target : null });
   }
-  drawLevels((await SF.getSettings()).level);
+  drawLevels();
+  // 閉じた傘は時間がくるとひらくので、この画面に戻ってきたら描き直す
+  document.addEventListener('visibilitychange', () => document.hidden || drawLevels());
 
   // ---- FF14 勢（登録した人）と、FF14 勢から外す人。保存は同じ manualAuthors（true / false） ----
   async function drawAuthors() {
@@ -119,7 +167,7 @@
       drawAuthors();
     });
   }
-  drawAuthors();
+  const lists = [drawAuthors()]; // 開いた直後に描く一覧。そろうまで待つのは、いちばん下
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
   async function drawWords() {
@@ -165,7 +213,7 @@
       );
     }
   }
-  drawKnown();
+  lists.push(drawKnown());
   $('word-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const value = $('word-input').value.trim();
@@ -179,7 +227,7 @@
     msg('word-msg', '登録しました', true);
     drawWords();
   });
-  drawWords();
+  lists.push(drawWords());
 
   // ---- 端末のデータ ----
   function row(table, label, value) {
@@ -236,8 +284,7 @@
     await send({ type: 'clearIgnored' });
     drawData();
   });
-  $('reset-all').addEventListener('click', async () => {
-    if (!confirm('この端末に保存した登録・計測・隠した投稿をすべて消します。よろしいですか？')) return;
+  askTwice($('reset-all'), '本当にすべて消す', async () => {
     await send({ type: 'resetAll' });
     drawAuthors();
     drawWords();
@@ -268,13 +315,12 @@
     ul.textContent = '';
     $('later-count').textContent = `${items.length} 件`;
     $('later-clear').classList.toggle('hidden', !items.length);
-    const cleared = s.level === 0;
     if (!items.length) {
       $('later-note').textContent = '隠した投稿は、ここに控えておきます。ストーリーをクリアしたら、まとめて読めます。';
       return;
     }
-    if (!cleared) {
-      $('later-note').textContent = 'ストーリーをクリアして「オフ」にすると、ここから読めます（それまでは開けません）。';
+    if (s.state !== 'cleared') {
+      $('later-note').textContent = 'ストーリーをクリアしたら、傘を閉じたあとの画面で「ストーリーをクリアした」を選ぶと、ここから読めます（それまでは開けません）。';
       return;
     }
     $('later-note').textContent = 'クリアおめでとうございます。押すと X でその投稿を開きます。';
@@ -292,13 +338,13 @@
       })));
     }
   }
-  $('later-clear').addEventListener('click', async () => {
-    if (!confirm('「クリアしたら読む」に控えた投稿をすべて消します。よろしいですか？')) return;
+  askTwice($('later-clear'), '本当にすべて消す', async () => {
     await send({ type: 'removeReadLater' });
     drawLater();
   });
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.readLater || ch.settings) drawLater();
+    if (ch.settings || ch.remoteConfig) drawLevels();
   });
 
   SF.renderPalettePicker($('palette'));
@@ -318,6 +364,11 @@
   document.querySelectorAll('main .card[id]').forEach((c) => io.observe(c));
   mark((location.hash || '#sec-level').slice(1));
 
-  // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
-  Promise.all([drawFeatures(), drawLater(), drawData()]).then(() => performance.mark('sf-ready'));
+  const from = scrollY;
+  Promise.all([...lists, drawFeatures(), drawLater(), drawData()]).then(() => {
+    // 「まとめて読む」など、欄を指定して開いたとき: 上の一覧が伸びたぶんだけずれるので、出そろってから合わせ直す（自分で動かしていたら触らない）
+    const to = location.hash && document.getElementById(location.hash.slice(1));
+    if (to && Math.abs(scrollY - from) < 2) to.scrollIntoView({ behavior: 'instant' });
+    performance.mark('sf-ready'); // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
+  });
 })();

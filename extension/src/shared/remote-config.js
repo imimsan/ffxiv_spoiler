@@ -204,6 +204,23 @@
     return due.length ? due[due.length - 1] : null;
   }
 
+  // アーリーアクセスの何日前から、「がっちり」の予約をすすめるか
+  const OFFER_DAYS = 14;
+  /**
+   * 「アーリーアクセスの日から強くする」予約を、いますすめる強さ。すすめないなら null。
+   *   ゆるめている人（1・2）には、いつでも「ふつう」（始まるころには、ゆるめたことを忘れているため）
+   *   ふつうの人（3・4）には、2 週間前から「がっちり」（出てすぐは、まだだれも登録していないネタバレが流れるため）
+   * startAsked: 案内を閉じた強さ。続けて同じ強さはすすめない
+   */
+  function startOffer(settings, config, now = Date.now()) {
+    const s = settings || {};
+    const { early } = dayInfo(config, now);
+    if (!early || umbrellaState(s, config, now) !== 'on' || validLevel(s.startLevel)) return null;
+    const level = effectiveLevel(s, config, now);
+    const offer = level < 3 ? 3 : level < 5 && early <= OFFER_DAYS ? 5 : null;
+    return offer === s.startAsked ? null : offer;
+  }
+
   SF.dayInfo = dayInfo;
   SF.dueReview = dueReview;
   SF.DEFAULT_CONFIG = DEFAULT_CONFIG;
@@ -214,6 +231,8 @@
   SF.nextTurn = nextTurn;
   SF.changeSettings = changeSettings;
   SF.umbrellaState = umbrellaState;
+  SF.startTime = startTime;
+  SF.startOffer = startOffer;
   SF.stopState = stopState;
   SF.STOP_TEXT = {
     ended: '提供期間が終わったため、停止しました。ご利用ありがとうございました。',

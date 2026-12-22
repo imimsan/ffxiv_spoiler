@@ -84,7 +84,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 });
 
 // manifest の content_scripts と同じものを、いま開いている X のタブに差し込む。
-// 入れた直後（install）だけ行う。更新のときは古いスクリプトと二重に動かないよう、何もしない
+// 入れた直後（install）と、X を見る許可が戻ったとき。更新のときは古いスクリプトと二重に動かないよう、何もしない
 async function injectIntoOpenTabs() {
   if (!chrome.scripting || !chrome.tabs) return;
   const cs = chrome.runtime.getManifest().content_scripts[0];
@@ -96,6 +96,8 @@ async function injectIntoOpenTabs() {
   }
   for (const tab of tabs) {
     if (tab.discarded || !tab.id) continue;
+    // もう動いているタブには、重ねて差し込まない
+    if (await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }).catch(() => null)) continue;
     try {
       await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: cs.css });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: cs.js });
@@ -104,6 +106,11 @@ async function injectIntoOpenTabs() {
     }
   }
 }
+
+// X を見る許可が戻ったら（ポップアップの「X を見ることを許可する」）、開いている X のタブにすぐ効かせる
+chrome.permissions.onAdded.addListener((p) => {
+  if ((p.origins || []).length) injectIntoOpenTabs();
+});
 
 chrome.runtime.onStartup.addListener(() => {
   setupAlarms();
@@ -671,6 +678,26 @@ async function addMetrics(delta) {
   });
 }
 
+// X のタブから届いた分。ids は、はじいた（隠した・画像を覆った）投稿の ID。
+// ポップアップの「これまでにはじいた投稿」は、X を読み込み直しても同じ投稿を二重に数えないように数える。
+// 見た ID はブラウザーを閉じるまでメモリーに持つだけで、端末にもサーバーにも残さない
+const MAX_HIT_IDS = 3000;
+async function addTabMetrics({ ids, ...delta }) {
+  return serial(async () => {
+    const { metrics, hits = 0 } = await store.get(['metrics', 'hits']);
+    const next = { metrics: mergeMetrics(metrics || emptyMetrics(), delta) };
+    if (Array.isArray(ids) && ids.length) {
+      const { hitIds = [] } = await chrome.storage.session.get('hitIds');
+      const seen = new Set(hitIds);
+      const before = seen.size;
+      ids.forEach((id) => seen.add(id));
+      next.hits = hits + seen.size - before;
+      await chrome.storage.session.set({ hitIds: [...seen].slice(-MAX_HIT_IDS) });
+    }
+    await store.set(next);
+  });
+}
+
 // ユーザーが「匿名で送る」を選んだ場合だけ、1 日 1 回送る（仕様 5.5）
 async function sendMetrics() {
   const { settings, metrics } = await store.get(['settings', 'metrics']);
@@ -686,7 +713,7 @@ async function sendMetrics() {
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords', 'readLater']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords', 'readLater', 'hits']);
   const config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
   const my = SF.decode(s.myWords, []);
   const initial = {
@@ -717,6 +744,7 @@ async function getStatus() {
     manualHidden: (Array.isArray(s.manualHidden) ? s.manualHidden.length : 0),
     dailyUsed: s.daily && s.daily.day === today() ? s.daily.count : 0,
     metrics: s.metrics || emptyMetrics(),
+    hits: s.hits || 0,
   };
 }
 
@@ -781,7 +809,7 @@ const handlers = {
     for (const it of (Array.isArray(m.items) ? m.items : []).slice(0, 500)) if (it) await relatedPost(it.handle, it.id);
     return { ok: true };
   },
-  metrics: (m) => addMetrics(m.delta).then(() => ({ ok: true })),
+  metrics: (m) => addTabMetrics(m.delta || {}).then(() => ({ ok: true })),
   resetMetrics: () => store.set({ metrics: emptyMetrics() }).then(() => ({ ok: true })),
   syncNow: async () => {
     const syncResult = await sync();
@@ -828,6 +856,7 @@ const handlers = {
     await serial(async () => {
       const { settings } = await store.get('settings');
       await chrome.storage.local.clear();
+      await chrome.storage.session.remove(['hitIds', 'wrongUndo']);
       await store.set({ settings: Object.assign({ sendMetrics: false }, settings) });
     });
     await getUid();
