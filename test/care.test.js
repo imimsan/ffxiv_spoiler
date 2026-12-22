@@ -375,7 +375,7 @@ test('断り書きの書き方のちがい。「ありません」「言えま�
   for (const w of WAYS_HIDE) for (const rawText of [w, `${w}\n\n\n最後の扉のところで泣いた`]) assert.equal(judge({ rawText }).reason, SF.REASON.CARE, rawText);
   for (const rawText of WAYS_SHOW) assert.equal(judge({ rawText }).action, SF.ACTION.SHOW, rawText);
 });
-// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 5,500）と、見本の投稿（およそ 1,900）を、1 つずつ確かめる
+// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 5,500）と、見本の投稿（およそ 2,500）を、1 つずつ確かめる
 const cared = (rawText) => judge({ rawText }).reason === SF.REASON.CARE;
 const withBody = (w) => cared(`${w}\n\n\n最後の扉のところで泣いた`); // 断り書きのあとに、本文が続く投稿
 // 話だけの文は、下に 1 行続く投稿でも見る。1 文だけで試すと、「行の頭がネタバレ〇〇で、下に文が続く」を見出しとみなす規則の、隠しすぎに気づけない
