@@ -250,7 +250,7 @@
     // クリアした人には、登録の欄を最初から開いておく。閉じているだけの間は、数の行をしまって高さを空ける
     show('stats-box', state !== 'off');
     text('add-title', state === 'cleared' && !cur.ended ? '次の人の傘になる（ネタバレ語を登録）' : 'ネタバレ語を登録する');
-    text('add-note', cur.ended ? '3 文字以上。みんなへの配布は終わったので、このパソコンだけで使います。' : '3 文字以上。みんなの報告が集まると、全員に配られます。');
+    text('add-note', cur.ended ? '3 文字以上。みんなへの配布は終わったので、このパソコンだけで使います。' : '3 文字以上。ほかの人も登録すると、みんなに配られます。');
     if (state !== drawn && (state === 'cleared' || drawn === 'cleared')) $('add-box').open = state === 'cleared';
     drawn = state;
     if (st) renderStats();

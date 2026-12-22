@@ -82,7 +82,7 @@ async function main() {
     const results = await pb.$$eval('#results li', (lis) => lis.map((l) => l.textContent));
     console.log('B:', results);
     assert.equal(results.length, 1);
-    assert.match(results[0], /報告 2 件・全員に配布中/);
+    assert.match(results[0], /報告 2 件・みんなに配布中/);
     assert.equal(await pb.inputValue('#words'), 'ああ', 'はじいた行は入力欄に残る');
     // 自分の登録の一覧に出る
     await pb.waitForFunction((w) => document.getElementById('mine').textContent.includes(w), WORD, { timeout: 5000 });

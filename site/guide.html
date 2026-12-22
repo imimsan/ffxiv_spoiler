@@ -3,32 +3,52 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex" />
   <meta name="color-scheme" content="dark" />
   <title>使い方ガイド</title>
+  <meta name="description" content="入れたらすること、強さの選び方、隠れた投稿の見方、クリアしたあとの語の登録、困ったときの答え。" />
+  <link rel="canonical" href="https://ffxiv-spoiler.pages.dev/guide" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="ネタバレよけ傘" />
+  <meta property="og:title" content="使い方ガイド | ネタバレよけ傘" />
+  <meta property="og:description" content="入れたらすること、強さの選び方、隠れた投稿の見方、クリアしたあとの語の登録、困ったときの答え。" />
+  <meta property="og:url" content="https://ffxiv-spoiler.pages.dev/guide" />
+  <meta property="og:image" content="https://ffxiv-spoiler.pages.dev/img/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="夜の山と雨の景色の前に、開いた傘。ネタバレの雨は、傘の外で。" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b0f2a" />
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="img/icon-180.png" />
   <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="state.js"></script>
 </head>
 <body class="guide-page">
   <!-- 使い方ガイド（仕様 2.22）。ガラスのデザイン（2026-12-21）。画面写真は test/e2e/guide-shots.js で撮り直せる。語・人の名前はすべて架空 -->
   <header class="top">
     <a class="brand" href="./">
       <svg class="ic" aria-hidden="true"><use href="#umbrella" /></svg>
-      <span class="brand-name"><b data-brand></b><small data-brand-en></small></span>
+      <span class="brand-name"><b data-brand>ネタバレよけ傘</b><small data-brand-en></small></span>
     </a>
     <button type="button" class="btn menu-btn" id="menu-btn" aria-label="メニュー" aria-expanded="false" aria-controls="nav">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
     <nav id="nav" class="nav">
-      <a href="./#how">しくみ</a>
-      <a href="guide.html" aria-current="page">使い方</a>
-      <a href="./#list">ネタバレ語の一覧</a>
-      <a href="register.html">語を登録する</a>
-      <a class="btn pri" data-store href="#">拡張機能を入れる</a>
+      <a class="not-ended" href="./#how">しくみ</a>
+      <a class="not-ended" href="guide.html" aria-current="page">使い方</a>
+      <a class="not-ended" href="./#umbrella-of-words">みんなの傘</a>
+      <a class="not-ended" href="register.html">語を登録する</a>
+      <a class="on-ended" href="./#remove">外し方</a>
+      <a class="on-ended" href="privacy.html">データの扱い</a>
+      <a class="btn pri on-install" data-store>拡張機能を入れる</a>
     </nav>
   </header>
 
   <main class="main guide-main">
+    <p class="card notice on-ended">語の配布は終わりました。入れてある傘は、最後に受け取った語で、このまま守り続けます。クリアした人は、<a href="./#remove">外して大丈夫です</a>。</p>
+    <p class="card notice on-phone">スマホで読んでいる人へ: この傘は、パソコンの Chrome・Edge で使います。<button type="button" class="btn mini" data-send>パソコンに送る</button><span data-sent role="status"></span></p>
     <div class="page-head">
       <p class="eyebrow">ガイド</p>
       <h1 id="g-title" class="h-page">使い方</h1>
@@ -60,7 +80,7 @@
           <figcaption>右上のパズルのマーク → 一覧の「ネタバレよけ傘」のピン → ツールバーに傘のアイコンが出ます。</figcaption>
         </figure>
         <ul class="points">
-          <li>入れたときに開いていた X のタブにも、もう効いています。再読み込みは要りません。</li>
+          <li>入れたときに開いていた X のタブにも、もう効いています。読み込み直さなくて大丈夫です。</li>
           <li>X（パソコンのブラウザ版）で動きます。スマホのアプリやブラウザでは動きません。</li>
           <li>初めて X を開くと「守っています」と一度だけお知らせが出ます。</li>
         </ul>
@@ -74,20 +94,21 @@
             <figcaption>傘のアイコンを押すと出る画面</figcaption>
           </figure>
           <div>
-            <p>傘のアイコンを押して、「守りの強さ」を <b>ゆるめ・ふつう・がっちり</b> の 3 つから選びます。迷ったら <b>ふつう</b>がおすすめです。2 と 4 は「細かく選ぶ（1〜5）」の中にあります。</p>
-            <p>いちばん上の大きな傘がオン・オフのスイッチです（開いた傘＝守っている、閉じた傘＝オフ）。押すと 5 秒数えてからオフになり、数えている間にもう一度押すか「取り消す」で、守ったままにできます。オフのときに押すと、すぐ前の強さで守ります。</p>
+            <p>傘のアイコンを押して、「守りの強さ」を <b>ゆるめ・ふつう・がっちり</b> の 3 つから選びます。迷ったら <b>ふつう</b>（はじめの強さ）がおすすめです。そのあいだの「ゆるめ＋」「ふつう＋」は、「細かく選ぶ（1〜5）」で 2 と 4 を押します。</p>
+            <p>少しだけ見たいときは、いちばん上の大きな傘を押して閉じます。<b>閉じているあいだは、何も隠しません。</b>5 秒数えてから閉じるので、まちがえて押しても「守ったままにする」で止められます。</p>
+            <p>閉じておく長さは、はじめは 1 時間です。「朝 6 時」「2/19（アーリーアクセスの日）」「ずっと」にも変えられます。時間がくると自動でひらき、閉じる前の強さで守ります。すぐに戻すときは「傘をひらく」を押します。</p>
             <div class="gtable-wrap"><table class="gtable">
               <thead><tr><th scope="col">強さ</th><th scope="col">隠すもの</th></tr></thead>
               <tbody>
-                <tr><th scope="row">オフ</th><td>何もしません（クリアした人向け）</td></tr>
-                <tr><th scope="row">1（ゆるめ）</th><td>ネタバレとして登録された語を含む投稿と、トレンド欄</td></tr>
-                <tr><th scope="row">2</th><td>＋ FF14の話題の語を含む投稿</td></tr>
-                <tr><th scope="row">3（ふつう）</th><td>＋ FF14をプレイしている人の画像・動画</td></tr>
-                <tr><th scope="row">4</th><td>＋ FF14をプレイしている人の投稿をまるごと</td></tr>
-                <tr><th scope="row">5（がっちり）</th><td>＋ だれの投稿でも画像・動画</td></tr>
+                <tr><th scope="row">傘を閉じている</th><td>何も隠しません</td></tr>
+                <tr><th scope="row">ゆるめ</th><td>ネタバレ語を含む投稿と、トレンド欄</td></tr>
+                <tr><th scope="row">ゆるめ＋</th><td>＋ FF14の話題の語を含む投稿</td></tr>
+                <tr><th scope="row">ふつう</th><td>＋ FF14をプレイしている人の画像・動画</td></tr>
+                <tr><th scope="row">ふつう＋</th><td>＋ FF14をプレイしている人の投稿をまるごと</td></tr>
+                <tr><th scope="row">がっちり</th><td>＋ だれの投稿でも画像・動画</td></tr>
               </tbody>
             </table></div>
-            <p class="gnote">「ネタバレ語」「FF14の話題の語」は <a href="#words">4 章</a>、「FF14をプレイしている人（FF14 勢）」は <a href="#people">5 章</a>で説明します。「#ネタバレ注意」などのタグが付いた投稿は、強さ 1 から隠します。</p>
+            <p class="gnote">「ネタバレ語」「FF14の話題の語」は <a href="#words">4 章</a>、「FF14をプレイしている人（FF14 勢）」は <a href="#people">5 章</a>で説明します。「※ネタバレあり」「#ネタバレ注意」のような断り書きがある投稿は、どの強さでも隠します。</p>
           </div>
         </div>
       </section>
@@ -101,36 +122,44 @@
           </figure>
           <div>
             <h3>投稿がたたまれたとき</h3>
-            <p>だれの投稿かわかるように、アイコンと名前の行はそのまま出ます。その下に「ネタバレの可能性があります」と出て、本文・画像・引用は見えません。<b>理由</b>（「ネタバレとして登録された語が入っています」「FF14をプレイしている人の投稿です」など）だけが出ます。語そのものは出ません。</p>
+            <p>だれの投稿かわかるように、アイコンと名前の行はそのまま出ます。その下に「ネタバレの可能性があります」と出て、本文・画像・引用は見えません。出るのは<b>理由</b>（「ネタバレ語が入っています」「FF14をプレイしている人の投稿です」など）だけで、語そのものは出しません。</p>
             <dl class="gdl">
-              <dt>表示する</dt><dd>その投稿を開きます。</dd>
-              <dt>5 秒だけ見る</dt><dd>5 秒たつと、またたたみます。</dd>
-              <dt>この語を外す（自分だけ）</dt><dd>開いたあとに出ます。その語では、このパソコンでもう隠しません。ほかの人には影響しません。設定ページで戻せます。</dd>
-              <dt>この語は間違い（みんなに報告）</dt><dd>ネタバレではない語で隠れたときの報告です。報告がそろうと、みんなのリストから外れます（ほかの人の画面では、そのあと 1 日は隠れたままです）。このパソコンでは、すぐに使わなくなります。</dd>
-              <dt>隠しすぎ（みんなに報告）</dt><dd>ほかの人の「ネタバレが見えた」で隠れた投稿にだけ出ます。隠さなくてよい投稿だった、という報告です。報告がそろうと、ほかの人の画面でも隠れなくなります。</dd>
-              <dt>隠す</dt><dd>開いた投稿を、もう一度たたみます。</dd>
+              <dt>5 秒だけ見る</dt><dd>5 秒たつと、また隠します。「このまま表示」を押すと、開いたままにできます。</dd>
+              <dt>表示する</dt><dd>その投稿を開きます。「隠す」を押すと、もう一度隠します。</dd>
             </dl>
-            <p>ボタンにカーソルを合わせると、押すと何が起きるかの説明が出ます。</p>
+            <p>開いたあとは、隠すもとになった語に色がつきます。どの語で隠れたのかが、ここで初めてわかります。</p>
+            <h3>まちがって隠れたとき</h3>
+            <p>開いたあとに出る「まちがいなら」から直せます。出るボタンは、隠した理由で変わります。</p>
+            <dl class="gdl">
+<dt>この語を外す（自分だけ）</dt><dd>その語では、このパソコンでもう隠しません。ほかの人には影響しません。設定ページで戻せます。</dd>
+              <dt>この語は間違い（みんなに報告）</dt><dd>ネタバレではない語で隠れたときの報告です。このパソコンでは、すぐに使わなくなります。報告がそろうと、みんなのリストからも外れます（ほかの人の画面では、そのあと 1 日は隠れたままです）。</dd>
+              <dt>この人は隠さない（自分だけ）</dt><dd>FF14 の話題だから・FF14 をプレイしている人だから、という理由で隠れたときに出ます。これからは、その 2 つの理由では隠しません。ネタバレ語や断り書きのある投稿は、これまでどおり隠します。</dd>
+              <dt>隠しすぎ（みんなに報告）</dt><dd>ほかの人の「ネタバレが見えた」で隠れた投稿にだけ出ます。報告がそろうと、ほかの人の画面でも隠れなくなります。</dd>
+              <dt>もう隠さない</dt><dd>自分で隠した投稿に出ます。その投稿を、これからは隠しません。みんなへの報告も取り消します。</dd>
+            </dl>
+            <p>ボタンにカーソルを合わせると、押すと何が起きるかの説明が出ます。押したあと 8 秒のあいだは、画面の下の「取り消す」で戻せます。</p>
             <h3>画像・動画が見えないとき</h3>
-            <p>画像と動画は、傘のマークのカバーで覆います。下の帯の「表示する」「5 秒だけ見る」で見られます。FF14 勢と判定された人なら、「FF14 勢から外す（みんなに報告）」で外せます。</p>
+            <p>画像と動画は、傘のマークのカバーで覆います。カバーの中の「5 秒だけ見る」「表示する」で見られます。小さな画像には、傘の丸いボタンだけが出ます。押すと 5 秒だけ見られます。</p>
+            <h3>投稿のほか</h3>
+            <p>通知・ニュース・記事・プロフィールなど、投稿ではないところは、ネタバレ語のある 1 行にだけ「ネタバレの可能性」の帯をかぶせます。押すと見られます。ブラウザのタブの題名も、ネタバレ語が入っているときは伏せます。</p>
           </div>
         </div>
       </section>
 
       <section id="words" class="card gsec">
         <h2><span class="gnum">4</span>語を登録する（クリアした人向け）</h2>
-        <p>あなたが登録した語は、後から追う人の傘になります。<b>別々の <span data-threshold>2</span> 人</b>が同じ語を登録すると、利用者全員に配られます。登録した語が画面に表示されることはありません。</p>
+        <p>あなたが登録した語は、後から追う人の傘になります。<b>別々の <span data-threshold>2</span> 人</b>が同じ語を登録すると、みんなに配られます。隠した投稿の理由やカバーに、語そのものが出ることはありません。</p>
         <h3>登録するのは「ネタバレ語」</h3>
         <div class="kinds">
-          <div class="kind-card"><b>ネタバレ語</b><span>知ってしまうと物語の驚きがなくなる語。キャラの正体、結末、ボスの名前など。</span><small>強さ 1 から隠す</small></div>
-          <div class="kind-card"><b>FF14の話題の語</b><span>それだけでは物語はわからないが、FF14 の話題だとわかる語。新しい地名、コンテンツ名など。こちらは運営が用意していて、登録はいりません。</span><small>強さ 2 から隠す</small></div>
+          <div class="kind-card"><b>ネタバレ語</b><span>知ってしまうと物語の驚きがなくなる語。キャラの正体、結末、ボスの名前など。</span><small>どの強さでも隠す</small></div>
+          <div class="kind-card"><b>FF14の話題の語</b><span>それだけでは物語はわからないが、FF14 の話題だとわかる語。新しい地名、コンテンツ名など。こちらは開発者が用意していて、登録はいりません。</span><small>「ゆるめ＋」から隠す</small></div>
         </div>
         <h3>登録のしかたは 5 つ</h3>
         <div class="ways">
           <div class="way">
             <p class="way-h"><span class="gnum s">A</span>X で文字を選ぶ（いちばん手早い）</p>
             <img src="guide/select.jpg" width="451" height="200" alt="X の投稿で語を選ぶと、すぐ上に「ネタバレに追加」ボタンが出る" loading="lazy" />
-            <p>投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すとネタバレ語として登録します。8 秒のあいだは画面下のお知らせから「取り消す」を選べます。強さがオフでも出ます。</p>
+            <p>投稿の文字を選ぶと、すぐ上に「ネタバレに追加」が出ます。押すとネタバレ語として登録します。8 秒のあいだは画面下のお知らせから「取り消す」を選べます。傘を閉じているあいだも出ます。</p>
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">B</span>右クリック</p>
@@ -138,36 +167,39 @@
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">C</span>傘のアイコンの画面</p>
-            <p>傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「取り消す」を選べます。オフにしているときは、はじめから開いています。</p>
+            <p>傘のアイコン →「ネタバレ語を登録する」に書いて「登録」。思い出した語をその場で登録できます。8 秒のあいだは「取り消す」を選べます。「ストーリーをクリアした」を選んだあとは、この欄がはじめから開いています。</p>
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">D</span>拡張機能の設定ページ</p>
-            <img src="guide/options-words.jpg" width="661" height="447" alt="設定ページの「自分が登録したネタバレ語」と「語を追加する」の欄" loading="lazy" />
-            <p>傘のアイコン → 右上の歯車 → 左のメニューの「自分の語」→「語を追加する」。1 語ずつ登録できます。登録した語の見直しと取り消しもここでできます。</p>
+            <img src="guide/options-words.jpg" width="661" height="447" alt="設定ページの「自分が登録したネタバレ語」と「ネタバレ語を登録する」の欄" loading="lazy" />
+            <p>傘のアイコン → 右上の「設定」 → 左のメニューの「自分の語」→「ネタバレ語を登録する」。1 語ずつ登録できます。登録した語の見直しと取り消しもここでできます。</p>
           </div>
           <div class="way">
             <p class="way-h"><span class="gnum s">E</span>登録ページ（まとめて登録）</p>
-            <img src="guide/register.jpg" width="607" height="518" alt="登録ページ。1 行に 1 語ずつ書いて登録する" loading="lazy" />
-            <p>傘のアイコン → いちばん下の「登録ページ」で開きます。1 行に 1 語ずつ、何語でもまとめて登録できます。短すぎる語や重複は、送る前に教えてくれます。パソコンの Chrome・Edge で、拡張機能を入れていると使えます。</p>
+            <img src="guide/register.jpg" width="607" height="563" alt="登録ページ。1 行に 1 語ずつ書いて登録する" loading="lazy" />
+            <p>傘のアイコン → いちばん下の「登録ページ」で開きます。1 行に 1 語ずつ、一度に 100 語まで登録できます。サーバーに送るのは 1 日 50 語までで、超えた分は、次の日から 50 語ずつ自動で送ります。短すぎる語や重複は、送る前に教えてくれます。パソコンの Chrome・Edge で、拡張機能を入れていると使えます。</p>
             <a class="btn pri" href="register.html">登録ページを開く</a>
           </div>
         </div>
+        <p class="gnote">「おめでとう」「エンディング」のように、ふだんの投稿にもよく出る言葉は、<b>このパソコンだけ</b>で使います。みんなに配ると、関係のない投稿まで隠れてしまうためです。それでも配りたいときは、登録したあとに出る「みんなにも登録する」を押してください。</p>
       </section>
 
       <section id="people" class="card gsec">
         <h2><span class="gnum">5</span>人を登録する（FF14 勢）</h2>
         <div class="gsplit">
           <figure>
-            <img src="guide/menu.jpg" width="667" height="193" alt="投稿にマウスを乗せると右上に出る傘のマークを押したときのメニュー" loading="lazy" />
+            <img src="guide/menu.jpg" width="703" height="195" alt="投稿にマウスを乗せると右上に出る傘のマークを押したときのメニュー" loading="lazy" />
             <figcaption>投稿にマウスを乗せると、右上（「…」の左）に傘のマークが出ます</figcaption>
           </figure>
           <div>
             <p>FF14 の話題をよく出す人を「FF14 勢」として登録できます。投稿にマウスを乗せると右上に出る傘のマーク →「@… を FF14 勢に登録」。</p>
-            <p><b>自分で登録した人の投稿は、どの強さでもまるごと隠します</b>（オフのときは隠しません）。</p>
+            <p><b>自分で登録した人の投稿は、どの強さでもまるごと隠します</b>（傘を閉じているあいだは隠しません）。</p>
             <ul class="points">
-              <li>名前にサーバー名が入っている人などは、自動で FF14 勢の候補になります。候補は画像・動画を隠すだけで、投稿はまるごと隠しません。</li>
-              <li>まちがって隠れたら「@… を FF14 勢から外す」を押します。すぐ外れます（ネタバレ語を含む投稿は引き続き隠します）。外した人は設定ページの「FF14 勢から外す人」で見直せます。</li>
-              <li>同じメニューの「ネタバレが見えた（この投稿を隠す）」で、その投稿だけを手で隠せます。2 人以上が同じ投稿で押すと、ほかの人の画面でも隠れます。</li>
+              <li>名前にサーバー名が入っている人や、FF14 の話題をくり返し投稿する人は、自動で見分けます。強さが「ふつう」なら画像・動画だけを、「ふつう＋」からは投稿をまるごと隠します。</li>
+              <li>友だちなど、隠したくない人は、同じメニューの<b>「@… は隠さない（自分だけ）」</b>を押します。FF14 の話題や画像では、もう隠しません。ネタバレ語や断り書きのある投稿は、これまでどおり隠します。見直しは、設定ページの「隠さない人」で。</li>
+              <li>「隠さない人」の画像と動画も、アーリーアクセスが始まると、もう一度隠します。始まってすぐのスクリーンショットが、いちばんあぶないためです。始まってから選び直せば、また出ます。「がっちり」のあいだは、いつも隠します。</li>
+              <li>FF14 をしていない人が、みんなのリストに入っていたときは、「隠さない」を押したあとのお知らせに「FF14 をしていない人だと報告」が出ます。</li>
+              <li>同じメニューの「ネタバレが見えた（この投稿を隠す）」で、その投稿だけを手で隠せます。ほかの人も同じ投稿で押すと、みんなの画面でも隠れます。</li>
             </ul>
           </div>
         </div>
@@ -176,17 +208,17 @@
       <section id="compose" class="card gsec">
         <h2><span class="gnum">6</span>投稿するとき</h2>
         <figure class="w460">
-          <img src="guide/compose.jpg" width="451" height="206" alt="書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出る" loading="lazy" />
+          <img src="guide/compose.jpg" width="451" height="199" alt="書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出る" loading="lazy" />
         </figure>
-        <p>書いている投稿にネタバレ語が入っていると、入力欄の下に注意が出ます（語そのものは出しません）。「#ネタバレ注意 を付ける」でタグを足せます。送るのを止めたり、勝手に書き換えたりはしません。</p>
+        <p>書いている投稿にネタバレ語や FF14の話題の語が入っていると、入力欄の下に注意が出ます（語そのものは出しません）。「タグを付ける」を押すと「#ネタバレ注意」が入ります。送るのを止めたり、勝手に書き換えたりはしません。</p>
       </section>
 
       <section id="settings" class="card gsec">
         <h2><span class="gnum">7</span>設定ページと便利機能</h2>
-        <p><b>設定ページの開き方:</b> 傘のアイコン → 右上の歯車。または、傘のアイコンを右クリック →「オプション」。</p>
-        <p>設定ページは、左のメニューから項目を選べます。登録した語・人の見直し、便利機能のオンとオフ、色、データの消去ができます。</p>
+        <p><b>設定ページの開き方:</b> 傘のアイコン → 右上の「設定」。または、傘のアイコンを右クリック →「オプション」。</p>
+        <p>設定ページは、左のメニューから項目を選べます。登録した語・人と「隠さない人」の見直し、便利機能のオンとオフ、色、データの消去ができます。</p>
         <figure class="w680">
-          <img src="guide/options-extra.jpg" width="661" height="437" alt="設定ページの便利機能。4 つのスイッチ" loading="lazy" />
+          <img src="guide/options-extra.jpg" width="661" height="458" alt="設定ページの便利機能。4 つのスイッチ" loading="lazy" />
           <figcaption>便利機能（はじめはすべてオン）</figcaption>
         </figure>
         <ul class="points">
@@ -200,24 +232,24 @@
       <section id="color" class="card gsec">
         <h2><span class="gnum">8</span>色</h2>
         <p>色は <b>ライト・ダーク・パステルブルー（はじめの色）・パステルピンク</b> の 4 つから選べます。設定ページの「色」か、傘のアイコンを押した画面のいちばん下の丸から選びます。</p>
-        <p>変わるのは、この拡張機能の画面と、X 上の傘のマーク・ボタン・お知らせ・画像のカバーです。X の投稿の背景はそのままです。X の表示（ライト・ダーク）には合わせないので、X をダーク表示にしていても「ライト」なら明るい帯、「ダーク」なら暗い帯になります。</p>
+        <p>変わるのは、この拡張機能の画面と、X の上に出るカバー・傘のマーク・ボタン・お知らせです。X の投稿の背景はそのままです。X の表示（ライト・ダーク）には合わせないので、X をダーク表示にしていても、「ライト」なら明るいカバー、「ダーク」なら暗いカバーになります。</p>
       </section>
 
       <section id="clear" class="card gsec">
         <h2><span class="gnum">9</span>クリアしたら</h2>
         <div class="gsplit">
           <figure class="tall">
-            <img src="guide/popup-off.jpg" width="380" height="600" alt="オフにした画面。隠していた投稿の一覧を見るボタンと、語の登録欄が出ている" loading="lazy" />
-            <figcaption>オフにすると「一覧を見る」が出ます</figcaption>
+            <img src="guide/popup-off.jpg" width="380" height="600" alt="「ストーリーをクリアした」を選んだあとの画面。隠していた投稿をまとめて読むボタンと、語の登録欄が出ている" loading="lazy" />
+            <figcaption>「ストーリーをクリアした」を選んだあとの画面</figcaption>
           </figure>
           <div>
             <ol class="steps-list">
-              <li>傘のアイコン → 画面の大きな傘を押す（5 秒数えてからオフ）。何も隠さなくなります。</li>
-              <li>オフにすると、同じ画面に「ネタバレ語を登録する」の欄が開きます。思い出した語をその場で登録できます（8 秒以内なら取り消せます）。</li>
-              <li>隠していた投稿があれば「一覧を見る」から、まとめて読めます（投稿の ID と投稿者だけを、このパソコンに最大 300 件控えています）。</li>
-              <li>登録ページでまとめて登録することもできます（<a href="#words">4 章</a>）。後から追う人を守れます。</li>
+              <li>傘のアイコン → 大きな傘を押して閉じます（5 秒数えてから閉じます）。</li>
+              <li>同じ画面の「ストーリーをクリアした」を選びます。もう自動ではひらきません（このボタンは、アーリーアクセスの日から出ます）。</li>
+              <li>隠していた投稿があれば、「まとめて読む」で読めます。投稿の ID・投稿者・隠した理由を、このパソコンに新しいほうから 300 件まで控えています。</li>
+              <li>同じ画面の「次の人の傘になる（ネタバレ語を登録）」に、思い出した語を書きます。まとめて登録するときは、登録ページが便利です（<a href="#words">4 章</a>）。</li>
             </ol>
-            <p class="gnote">ポップアップには「発売から何日目」が出ます。発売から 7・14・21 日目には、強さを見直すお知らせが出ます。</p>
+            <p class="gnote">傘のアイコンの画面には、アーリーアクセスと発売までの日数、発売から何日目かが出ます。アーリーアクセスの前は、その日から強さを上げる予約ができます。「ゆるめ」のまま、または傘を閉じたままで始まったときは、X の上で強さを聞きます。発売から 7・14・21 日目にも、強さを見直すお知らせが出ます。勝手に強さをゆるめることはありません。</p>
           </div>
         </div>
       </section>
@@ -225,14 +257,19 @@
       <section id="help" class="card gsec">
         <h2><span class="gnum">10</span>困ったとき</h2>
         <div class="faq">
-          <details><summary>隠れすぎる</summary><p>傘のアイコンで強さを下げてください。特定の語で隠れるなら、開いたあとの「この語を外す（自分だけ）」。ネタバレではない語なら「この語は間違い（みんなに報告）」、人が原因なら「FF14 勢から外す（みんなに報告）」を押してください。</p></details>
+          <details><summary>隠れすぎる</summary><p>傘のアイコンで強さを下げてください。特定の語で隠れるなら、開いたあとの「この語を外す（自分だけ）」。ネタバレではない語なら「この語は間違い（みんなに報告）」、人が原因なら「この人は隠さない（自分だけ）」を押してください。</p></details>
           <details><summary>ネタバレが隠れなかった</summary><p>投稿にマウスを乗せると右上に出る傘のマーク →「ネタバレが見えた（この投稿を隠す）」でその投稿を隠せます。原因の語を <a href="#words">登録</a> すると、ほかの人も守れます。強さを上げるのも効きます。</p></details>
-          <details><summary>登録ページが「つながりません」と出る</summary><p>傘のアイコン → いちばん下の「登録ページ」から開き直してください。それでもつながらないときは、X で文字を選ぶか、設定ページの「語を追加する」から登録できます。</p></details>
+          <details><summary>登録ページが「つながりません」と出る</summary><p>傘のアイコン → いちばん下の「登録ページ」から開き直してください。それでもつながらないときは、X で文字を選ぶか、傘のアイコンの画面・設定ページから登録できます。</p></details>
           <details><summary>傘のアイコンが見つからない</summary><p>右上のパズルのマークの中にあります。<a href="#start">1 章</a>の手順でピン留めしてください。</p></details>
-          <details><summary>「うまく確かめられなかったため」で隠れた</summary><p>X の画面の作りが変わったときなど、拡張機能が投稿を読み取れなかったときは、念のため隠します。「表示する」で見られます。たくさん出るときは、拡張機能を最新版にしてください。</p></details>
-          <details><summary>「停止しています」と出た</summary><p>X の画面の作りが変わったときなどに、運営が一時的に止めています。直りしだい、自動で再開します。</p></details>
+          <details><summary>「うまく確かめられませんでした」と出て隠れた</summary><p>X の画面の作りが変わったときなど、拡張機能が投稿を読み取れなかったときは、念のため隠します。「表示する」で見られます。たくさん出るときは、拡張機能を最新版にしてください。</p></details>
+          <details><summary>閉じた傘が、自動でひらいた</summary><p>選んだ時間がすぎると（はじめは 1 時間）、ネタバレを見てしまわないように自動でひらきます。長く閉じておきたいときは、傘を閉じたあとの画面で「朝 6 時」や「ずっと」を選んでください。</p></details>
+          <details><summary>傘のアイコンが、灰色の閉じた傘になっている</summary><p>傘を閉じているしるしです。<b>この間は何も隠しません。</b>アイコンを押して「傘をひらく」を選ぶと、すぐに守ります。</p></details>
+          <details><summary>「守れていません」と出た</summary><p>同じ画面に出るボタン（「X を読み込み直して守る」か「X を見ることを許可する」）を押すと直ります。</p></details>
+          <details><summary>「停止中」と出た</summary><p>X の画面の作りが変わったときなどに、開発者が一時的に止めています。<b>この間はネタバレを隠しません。</b>直りしだい、自動で再開します。</p></details>
+          <details><summary>「新しい登録が、この画面には届いていません」と出た</summary><p>拡張機能が新しくなったあと、前から開いていた X のタブに出ることがあります。「読み込み直す」を押すと元に戻ります。書きかけの投稿があるときは「あとで」を押せば、そのまま続けられます。</p></details>
+          <details><summary>語の配布が終わったら、どうなる？</summary><p>発売から一定期間で、みんなへの語の配布を終えます。<b>傘は閉じません。</b>最後に受け取った語と、いまの強さで、そのまま守り続けます。そのあとに登録した語は、このパソコンだけで使います。サーバーには、何も送らなくなります。</p></details>
           <details><summary>スマホで使いたい</summary><p>パソコンの Chrome・Edge 専用です。スマホでは動きません。</p></details>
-          <details><summary>送られるデータが気になる</summary><p>サーバーに送るのは、登録した語・種類・ランダムな匿名 ID だけです。投稿の本文や閲覧履歴は送りません。くわしくは <a href="privacy.html">プライバシーポリシー</a> を見てください。</p></details>
+          <details><summary>送られるデータが気になる</summary><p>サーバーに送るのは、あなたが登録・報告した語、FF14 勢として登録・報告した人のアカウント ID、「ネタバレが見えた」などを押した投稿の番号と、ランダムな匿名 ID です。投稿の本文や画像、閲覧履歴、あなたの X アカウントは送りません。くわしくは <a href="privacy.html">プライバシーポリシー</a> を見てください。</p></details>
         </div>
       </section>
       </div>
@@ -240,8 +277,9 @@
   </main>
 
   <footer class="foot">
-    <span class="sub">FF14 8.0 用・一定期間後に終了します</span>
+    <span class="sub">FF14 8.0 用<span class="not-ended">・語の配布は、発売から一定期間で終わります</span></span>
     <a href="privacy.html">プライバシーポリシー</a>
+    <p class="sub unofficial">非公式の拡張機能です。株式会社スクウェア・エニックスおよび X Corp. とは関係ありません。</p>
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -249,7 +287,6 @@
   </svg>
 
   <script src="brand.js"></script>
-  <script src="config.js"></script>
   <script src="guide.js"></script>
 </body>
 </html>

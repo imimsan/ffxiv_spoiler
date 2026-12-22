@@ -25,7 +25,8 @@ outs = [root / 'extension' / 'src' / 'ui' / 'fonts', root / 'site' / 'fonts']
 chars = set()
 sources = []
 for pat in ['extension/src/**/*.html', 'extension/src/**/*.js', 'extension/_locales/**/*.json', 'site/*.html', 'site/*.js']:
-    sources += [p for p in root.glob(pat) if 'data/initial-lists' not in p.as_posix()]
+    # data/ は判定に使う言葉の一覧で、画面には出ない
+    sources += [p for p in root.glob(pat) if '/src/data/' not in p.as_posix()]
 for p in sources:
     chars.update(p.read_text(encoding='utf-8'))
 # かな・全角英数・記号はまるごと入れる（入力欄で打つ文字のため）

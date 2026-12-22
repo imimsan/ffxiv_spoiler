@@ -14,7 +14,7 @@
   // 人も語もすべて架空
   const POSTS = [
     { n: 'サンプル太郎', id: '@example_taro', c: '#c9a26b', t: '今日のお昼はカレーにした。うまい。' },
-    { n: 'もぐ', id: '@example_mog', c: '#8c7fd1', t: 'クリアした！<mark>ヴァルドの正体</mark>がまさかあの人だったなんて…', why: 'ネタバレとして登録された語が入っています', at: 0.10 },
+    { n: 'もぐ', id: '@example_mog', c: '#8c7fd1', t: 'クリアした！<mark>ヴァルドの正体</mark>がまさかあの人だったなんて…', why: 'ネタバレ語が入っています', at: 0.10 },
     { n: 'けい', id: '@example_kei', c: '#6f8fa8', t: '週末は天気がいいらしい。どこか出かけたいな。' },
     { n: 'ひかり', id: '@example_hikari', c: '#7fb8a4', t: '<mark>白銀の塔</mark>のラストで泣いた。<mark>ミルシェ</mark>、ありがとう。', why: 'FF14の話題の語が入っています', at: 0.34 },
     { n: 'シェフ', id: '@example_chef', c: '#d19a7f', t: '新しい包丁を買った。トマトが気持ちよく切れる。' },
@@ -31,7 +31,7 @@
         <div class="np-who"><b>${p.n}</b>${p.id}</div>
         <div class="np-swap">
           <div class="np-txt">${p.t}</div>
-          ${p.why ? `<div class="np-cover"><span class="np-why">${ICON}${p.why}</span><span class="np-btns"><span class="np-see">表示する</span><span class="np-peek">5 秒だけ見る</span></span></div>` : ''}
+          ${p.why ? `<div class="np-cover"><span class="np-ic">${ICON}</span><span class="np-why"><b>ネタバレの可能性があります</b>${p.why}</span><span class="np-btns"><span>5 秒だけ見る</span><span>表示する</span></span></div>` : ''}
         </div>
       </div>
     </div>`).join('');

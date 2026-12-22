@@ -3,11 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex" />
   <meta name="color-scheme" content="dark" />
   <title>ネタバレの雨は、傘の外で。</title>
+  <meta name="description" content="X のタイムラインで、FF14 8.0 のネタバレを含みそうな投稿だけをたたむ拡張機能です。パソコンの Chrome・Edge に、無料で入れられます。" />
+  <link rel="canonical" href="https://ffxiv-spoiler.pages.dev/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="ネタバレよけ傘" />
+  <meta property="og:title" content="ネタバレの雨は、傘の外で。" />
+  <meta property="og:description" content="X のタイムラインで、FF14 8.0 のネタバレを含みそうな投稿だけをたたむ拡張機能。パソコンの Chrome・Edge 用・無料。" />
+  <meta property="og:url" content="https://ffxiv-spoiler.pages.dev/" />
+  <meta property="og:image" content="https://ffxiv-spoiler.pages.dev/img/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="夜の山と雨の景色の前に、開いた傘。ネタバレの雨は、傘の外で。" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b0f2a" />
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="img/icon-180.png" />
   <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="state.js"></script>
 </head>
 <body>
   <!-- ガラスのデザイン（2026-12-21）。情景の絵の上に、すりガラスのカードを置く -->
@@ -20,22 +36,24 @@
     <header class="top float glass">
       <a class="brand" href="#">
         <svg class="ic" aria-hidden="true"><use href="#umbrella" /></svg>
-        <span class="brand-name"><b data-brand></b></span>
+        <span class="brand-name"><b data-brand>ネタバレよけ傘</b></span>
       </a>
       <button type="button" class="btn menu-btn" id="menu-btn" aria-label="メニュー" aria-expanded="false" aria-controls="nav">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>
       <nav id="nav" class="nav">
-        <a href="#how">しくみ</a>
-        <a href="guide.html">使い方</a>
-        <a href="#list">ネタバレ語の一覧</a>
-        <a href="register.html">語を登録する</a>
-        <a class="btn pri install-only" data-store href="#">拡張機能を入れる</a>
+        <a class="not-ended" href="#how">しくみ</a>
+        <a class="not-ended" href="guide.html">使い方</a>
+        <a class="not-ended" href="#umbrella-of-words">みんなの傘</a>
+        <a class="not-ended" href="register.html">語を登録する</a>
+        <a class="on-ended" href="#remove">外し方</a>
+        <a class="on-ended" href="privacy.html">データの扱い</a>
+        <a class="btn pri on-install" data-store>拡張機能を入れる</a>
       </nav>
     </header>
 
     <!-- 拡張機能とつながっているときだけ出す -->
-    <div id="connected" class="band glass hidden" role="status">
+    <div id="connected" class="band glass not-ended hidden" role="status">
       <span class="check-mark" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></svg></span>
       <span>拡張機能とつながっています</span>
       <span class="band-level" id="band-level"></span>
@@ -43,29 +61,42 @@
 
     <div class="hero-row">
       <div class="hero-copy">
-        <p class="chip glass"><i aria-hidden="true"></i>FF14 8.0「白銀のワンダラー」用</p>
-        <h1 id="hero-title" class="display">
+        <p class="chip glass"><i aria-hidden="true"></i><span>FF14 8.0<span class="pc-only-i">「白銀のワンダラー」</span>用</span><span class="chip-day" data-day></span></p>
+        <h1 id="hero-title" class="display not-ended">
           <span class="nline">ネタバレの雨は、</span>
           <span class="nline"><em>傘の外</em>で。</span>
         </h1>
-        <p class="lead">X（パソコン版）に降ってくるネタバレを、傘がはじいて伏せ字にします。</p>
+        <h1 class="display on-ended">
+          <span class="nline">雨は、</span>
+          <span class="nline"><em>あがりました</em>。</span>
+        </h1>
+        <p class="lead not-ended">X のタイムラインで、8.0 のネタバレを含みそうな投稿だけをたたみます。<br class="pc-br" />パソコンの Chrome・Edge に入れる、無料の拡張機能です。</p>
+        <p class="lead on-ended">みんなで語を持ち寄るしくみは、ここまでです。使ってくれて、語を登録してくれて、ありがとうございました。入れてある傘は、最後に受け取った語で、このまま守り続けます。クリアした人は、外して大丈夫です。</p>
         <div class="cta">
-          <a class="btn pri big install-only" data-store href="#">拡張機能を入れる<small>Chrome・Edge</small></a>
-          <a class="btn pri big connected-only hidden" href="#register">語を登録する</a>
-          <a class="btn big ghost" href="#list">ネタバレ語の一覧</a>
+          <a class="btn pri big on-install" data-store>拡張機能を入れる<small>Chrome・Edge</small></a>
+          <p class="soon on-wait"><i aria-hidden="true"></i>ストアで公開準備中</p>
+          <button type="button" class="btn pri big on-phone" data-send>パソコンに送る<small>このページの URL</small></button>
+          <a class="btn pri big on-connected" href="register.html">語を登録する</a>
+          <a class="btn big ghost not-ended" href="#how">隠れ方を見る</a>
+          <a class="btn big ghost on-ended" href="#remove">外し方を見る</a>
         </div>
-        <p class="sp-note glass" role="note">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2M3 3l18 18" /></svg>
-          <span><b>スマホの X アプリでは使えません。</b>パソコンの Chrome・Edge で開いてください。</span>
-        </p>
+        <p class="cta-note on-wait"><span class="phase-before">アーリーアクセスまでに、ここから入れられるようになります。<a href="remind.ics">カレンダーに入れておく</a></span><span class="phase-live">まもなく、ここから入れられるようになります。</span></p>
+        <p class="cta-note" data-sent role="status"></p>
+        <noscript><p class="cta-note">入れ方は、JavaScript をオンにすると出ます。使い方は<a href="guide.html">ガイド</a>で読めます。</p></noscript>
+        <p class="cta-note on-phone"><a href="#phone">スマホの X でできること</a> <a class="phase-before" href="remind.ics">カレンダーに入れておく</a></p>
+        <ul class="trust not-ended">
+          <li>アカウント登録なし</li>
+          <li>投稿の本文や閲覧履歴は送りません</li>
+          <li>隠した理由だけを出し、語は見せません</li>
+        </ul>
       </div>
 
       <!-- ポップアップを模したガラスのカード。傘は rain.js が canvas に描き、マウスで動く -->
-      <div class="hero-side" aria-hidden="true">
-        <div class="hero-card glass">
+      <div class="hero-side not-ended">
+        <div class="hero-card glass" aria-hidden="true">
           <div class="hc-head">
             <svg class="ic"><use href="#umbrella" /></svg>
-            <b data-brand></b>
+            <b data-brand>ネタバレよけ傘</b>
             <span class="hc-on"><i></i>守っています</span>
           </div>
           <div class="hc-spot" id="umb-spot">
@@ -77,12 +108,42 @@
           </div>
           <div class="seg-demo"><span>ゆるめ</span><span class="on">ふつう</span><span>がっちり</span></div>
         </div>
+        <p class="fiction">降っている言葉は、すべて作りものです。<wbr />本物のネタバレは出てきません。</p>
+      </div>
+
+      <!-- 提供が終わったあと: 閉じた傘 -->
+      <div class="hero-side on-ended" aria-hidden="true">
+        <svg class="furled" viewBox="0 0 160 330">
+          <ellipse class="fu-pool" cx="84" cy="312" rx="66" ry="8" />
+          <g transform="rotate(9 80 300)">
+            <path class="fu-stick" d="M80 30V8M80 206V286a14 14 0 0 0 28 0" />
+            <path class="fu-cloth" d="M80 26C72 70 58 140 54 200q6 9 13-1 6 10 13 0 7 10 13 0 7 10 13 1C102 140 88 70 80 26Z" />
+            <path class="fu-fold" d="M80 30C77 90 70 150 67 198M80 30V198M80 30C83 90 90 150 93 198" />
+            <path class="fu-band" d="M61 146q19 9 38 0" />
+          </g>
+        </svg>
       </div>
     </div>
   </section>
 
+  <!-- スマホで開いた人へ: この拡張機能は使えないので、X アプリだけでできることを書く。言葉はどれも公表済みの名前 -->
+  <section id="phone" class="sec on-phone" aria-labelledby="phone-title">
+    <div class="card phone-card">
+      <p class="eyebrow">スマホで見ている人へ</p>
+      <h2 id="phone-title" class="h-l">スマホの X には、<br /><em>小さな傘</em>を。</h2>
+      <p>X アプリの「ミュートするキーワード」に次の 3 つを入れると、FF14 の話題がタイムラインと通知に出にくくなります。どれも公表済みの名前で、ネタバレではありません。</p>
+      <div class="copy-row">
+        <button type="button" class="btn copy" data-copy="FF14">FF14<small>コピー</small></button>
+        <button type="button" class="btn copy" data-copy="FFXIV">FFXIV<small>コピー</small></button>
+        <button type="button" class="btn copy" data-copy="白銀のワンダラー">白銀のワンダラー<small>コピー</small></button>
+      </div>
+      <p class="small" data-said role="status"></p>
+      <p class="small soft">検索結果や話題の欄には、出ることがあります。クリアしたら、忘れずに外してください。<a href="https://help.x.com/ja/using-x/advanced-x-mute-options" rel="noopener">X のヘルプ（ミュートのしかた）</a></p>
+    </div>
+  </section>
+
   <!-- トップ 2 場面目: スクロールに合わせて、架空のタイムラインのネタバレ投稿だけがたたまれる（fold.js） -->
-  <section id="how" class="sec" aria-labelledby="how-title">
+  <section id="how" class="sec not-ended" aria-labelledby="how-title">
     <div class="how-row">
       <div class="how-copy">
         <p class="eyebrow num"><b>01</b><i aria-hidden="true"></i>しくみ</p>
@@ -98,85 +159,107 @@
     <ol class="nsteps tiles">
       <li class="card"><span class="bignum" aria-hidden="true">1</span><b>見つける</b><span>みんなが登録したネタバレ語と、FF14 の話題をよく出す人を手がかりにします。</span></li>
       <li class="card"><span class="bignum" aria-hidden="true">2</span><b>たたむ</b><span>投稿をそっと折りたたみ、理由だけ残します。語そのものは見せません。</span></li>
-      <li class="card"><span class="bignum" aria-hidden="true">3</span><b>見たいときだけ</b><span>「表示する」で開けます。強さはオフから 5 まで選べます。</span></li>
+      <li class="card"><span class="bignum" aria-hidden="true">3</span><b>見たいときだけ</b><span>「表示する」で開けます。少しのあいだだけ、傘を閉じることもできます。</span></li>
     </ol>
   </section>
 
   <main>
     <!-- 語の登録は専用のページで（仕様 2.22） -->
-    <section id="register" class="sec" aria-labelledby="who-title">
+    <section id="register" class="sec not-ended" aria-labelledby="who-title">
       <p id="who-title" class="eyebrow num"><b>02</b><i aria-hidden="true"></i>あなたはどちら</p>
       <div class="duo">
         <section class="card who">
           <p class="eyebrow">これから遊ぶ</p>
           <h2>ストーリーを<br />進めている人へ</h2>
-          <p>拡張機能を入れるだけで、ネタバレの可能性がある投稿を X の上で隠します。強さは 5 段階から選べます。</p>
-          <a class="btn pri install-only" data-store href="#">拡張機能を入れる</a>
-          <p class="connected-only hidden ok-text">この拡張機能は入っています。強さはツールバーの傘のアイコンから変えられます。</p>
+          <p>拡張機能を入れるだけで、ネタバレの可能性がある投稿を X の上で隠します。強さは、ゆるめ・ふつう・がっちりの 3&nbsp;つです。</p>
+          <a class="btn pri on-install" data-store>拡張機能を入れる</a>
+          <p class="ok-text on-wait">ストアで公開準備中です。<span class="phase-before">アーリーアクセスまでに入れられるようになります。</span><span class="phase-live">まもなく入れられるようになります。</span></p>
+          <button type="button" class="btn pri on-phone" data-send>パソコンに送る</button>
+          <p class="small" data-sent role="status"></p>
+          <p class="ok-text on-connected">拡張機能は、もう入っています。強さは、ツールバーの傘のアイコンから変えられます。</p>
         </section>
         <section class="card who">
           <p class="eyebrow">もう遊んだ</p>
           <h2>クリアした人へ</h2>
-          <p>ネタバレになる語を登録すると、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると全員に配布されます。</p>
+          <p>ネタバレになる語を登録すると、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると、みんなに配られます。</p>
           <a class="btn" href="register.html">語を登録する</a>
         </section>
       </div>
-      <div class="card cta-wide">
-        <svg class="ghost-umb" viewBox="0 0 170 150" aria-hidden="true"><g class="canopy"><path d="M85 14 A74 74 0 0 0 11 98 Q25.8 89 40.6 98 A44.4 74 0 0 1 85 14 Z" /><path d="M85 14 A44.4 74 0 0 0 40.6 98 Q55.4 89 70.2 98 A14.8 74 0 0 1 85 14 Z" /><path d="M85 14 A14.8 74 0 0 0 70.2 98 Q85 89 99.8 98 A14.8 74 0 0 0 85 14 Z" /><path d="M85 14 A14.8 74 0 0 1 99.8 98 Q114.6 89 129.4 98 A44.4 74 0 0 0 85 14 Z" /><path d="M85 14 A44.4 74 0 0 1 129.4 98 Q144.2 89 159 98 A74 74 0 0 0 85 14 Z" /></g><path class="stick" d="M85 14V5M85 98V134a8 8 0 0 0 16 0" /></svg>
-        <div>
-          <h2 class="h-l">クリアしたら、<br />ネタバレ語の<em>登録</em>を。</h2>
-          <p>登録ページで、まとめて何語でも登録できます。拡張機能を入れたパソコンの Chrome・Edge から開いてください。</p>
-        </div>
-        <a class="btn pri big" href="register.html">登録ページを開く<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
-      </div>
-      <p class="safe">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-        <span>登録された語は伏せたまま表示します。このページを開いただけで語が見えることはありません。</span>
-      </p>
     </section>
 
-    <!-- みんなが登録した語の一覧（語は伏せて、見るだけ。仕様 2.16） -->
-    <section id="list" class="sec list" aria-labelledby="list-title">
-      <div class="sec-head">
-        <p class="eyebrow num"><b>03</b><i aria-hidden="true"></i>一覧</p>
-        <h2 id="list-title" class="h-xl">みんなが登録した<em>ネタバレ語</em></h2>
-        <p class="sub">語は伏せています。長さもわからないよう、すべて同じ数の●で表示します。</p>
-      </div>
-      <div class="card stats">
-        <div class="stat"><span>ネタバレ語</span><b class="bignum" id="n-spoiler">-</b></div>
-        <div class="stat"><span>FF14の話題の語</span><b class="bignum" id="n-related">-</b></div>
-        <div class="stat"><span id="pending-label">確認待ち</span><b class="bignum" id="n-pending">-</b></div>
-      </div>
-      <div class="tools">
-        <div class="tabs glass" role="tablist" aria-label="種類で絞り込む">
-          <button type="button" class="btn tab pri" data-kind="" role="tab" aria-selected="true">すべて</button>
-          <button type="button" class="btn tab" data-kind="spoiler" role="tab" aria-selected="false">ネタバレ語</button>
-          <button type="button" class="btn tab" data-kind="related" role="tab" aria-selected="false">FF14の話題の語</button>
+    <!-- みんなの傘: 1 語を 1 粒で表す（語は伏せて、数だけ。仕様 2.16）。くわしい表は折りたたんでおく -->
+    <section id="umbrella-of-words" class="sec list not-ended" aria-labelledby="list-title">
+      <div class="card sky">
+        <div class="sky-art" id="sky-art" role="img" aria-label="みんなの傘"></div>
+        <div class="sky-copy">
+          <p class="eyebrow num"><b>03</b><i aria-hidden="true"></i>みんなの傘</p>
+          <h2 id="list-title" class="h-l"><em><span id="n-spoiler">-</span> 語</em>で、<wbr />できた傘。</h2>
+          <p class="soft">ひと粒が、登録されたネタバレ語 1 つです。語は伏せたまま、数だけを見せています。</p>
+          <dl class="sky-key">
+            <div><dt><i class="dot on" aria-hidden="true"></i>みんなに配布中</dt><dd id="k-on">-</dd></div>
+            <div><dt><i class="dot wait" aria-hidden="true"></i><span id="pending-label">あと 1 人の登録で加わる</span></dt><dd id="n-pending">-</dd></div>
+          </dl>
+          <a class="btn pri" href="register.html">クリアしたら、ひと粒足す</a>
+          <p class="small soft">このほか、開発者が用意した「FF14の話題の語」が <span id="n-related">-</span> 語あります。</p>
         </div>
-        <label class="sort">並べ替え
-          <select id="sort">
-            <option value="count">報告が多い順</option>
-            <option value="new">新しい順</option>
-          </select>
-        </label>
       </div>
-      <!-- PC は表、スマホは 1 語 1 枚のカード -->
-      <div class="table-wrap glass pc-only">
-        <table class="words">
-          <thead><tr><th scope="col" class="c-word">語</th><th scope="col" class="c-kind">種類</th><th scope="col" class="c-count">みんなからの報告</th><th scope="col" class="c-state">状態</th></tr></thead>
-          <tbody id="rows"><tr><td colspan="4" class="sub">読み込み中…</td></tr></tbody>
-        </table>
+      <details class="words-detail" id="list">
+        <summary>1 語ずつの状態を見る<span class="soft">（語は伏せてあります）</span></summary>
+        <div class="tools">
+          <div class="tabs glass" role="tablist" aria-label="種類で絞り込む">
+            <button type="button" class="btn tab pri" data-kind="" role="tab" aria-selected="true">すべて</button>
+            <button type="button" class="btn tab" data-kind="spoiler" role="tab" aria-selected="false">ネタバレ語</button>
+            <button type="button" class="btn tab" data-kind="related" role="tab" aria-selected="false">FF14の話題の語</button>
+          </div>
+          <label class="sort">並べ替え
+            <select id="sort">
+              <option value="count">登録した人が多い順</option>
+              <option value="new">新しい順</option>
+            </select>
+          </label>
+        </div>
+        <!-- PC は表、スマホは 1 語 1 枚のカード -->
+        <div class="table-wrap glass pc-only">
+          <table class="words">
+            <thead><tr><th scope="col" class="c-word">語</th><th scope="col" class="c-kind">種類</th><th scope="col" class="c-count">登録した人</th><th scope="col" class="c-state">状態</th></tr></thead>
+            <tbody id="rows"><tr><td colspan="4" class="sub">読み込み中…</td></tr></tbody>
+          </table>
+        </div>
+        <ul id="cards" class="word-cards glass sp-only"><li class="sub">読み込み中…</li></ul>
+        <p class="center"><button type="button" id="more" class="btn hidden">もっと見る</button></p>
+      </details>
+    </section>
+
+    <!-- 入れる前に知りたいこと -->
+    <section id="before" class="sec not-ended" aria-labelledby="before-title">
+      <p id="before-title" class="eyebrow num"><b>04</b><i aria-hidden="true"></i>入れる前に</p>
+      <div class="facts">
+        <div class="card"><h3>動く場所</h3><p>パソコンの Chrome・Edge で開いた X の画面だけです。ほかのサイトでは動きません。</p></div>
+        <div class="card"><h3>送るもの</h3><p>あなたが登録・報告した語、「FF14 勢」に登録・報告した人の X のアカウント ID、「ネタバレが見えた」などを押した投稿の番号、ランダムな匿名 ID です。投稿の本文、閲覧履歴、あなたの X アカウントは送りません。<a href="privacy.html">くわしく</a></p></div>
+        <div class="card"><h3>防げないもの</h3><p>すべてのネタバレは防げません。だれも登録していない語や、X の外（動画サイト・ゲーム内の会話など）には効きません。</p></div>
+        <div class="card"><h3>終わるとき</h3><p>発売から一定期間で、語の配布を終えます。まだ遊んでいる人のために、入れてある傘は最後に受け取った語で守り続けます。サーバーには何も送らなくなり、サーバーのデータはすべて消します。</p></div>
       </div>
-      <ul id="cards" class="word-cards glass sp-only"><li class="sub">読み込み中…</li></ul>
-      <p class="center"><button type="button" id="more" class="btn hidden">もっと見る</button></p>
+    </section>
+
+    <!-- 提供が終わったあと -->
+    <section id="remove" class="sec on-ended" aria-labelledby="remove-title">
+      <div class="card who">
+        <h2 id="remove-title">拡張機能の外し方</h2>
+        <ol class="steps-list">
+          <li>ツールバーのパズルのマークを押す</li>
+          <li>「ネタバレよけ傘」の「…」→「Chrome から削除」（Edge は「Microsoft Edge から削除」）</li>
+        </ol>
+        <p>外すと、このパソコンに残っていた設定と登録した語もすべて消えます。サーバーのデータは、語の配布の終わりとともに削除します。</p>
+      </div>
     </section>
   </main>
 
   <footer class="foot giant">
     <p class="foot-word" aria-hidden="true" data-brand-en>Spoiler Umbrella</p>
     <div class="foot-row">
-      <span class="sub"><span data-brand></span> ・ FF14 8.0 用・一定期間後に終了します</span>
+      <span class="sub"><span data-brand>ネタバレよけ傘</span>・FF14 8.0 用<span class="not-ended">・語の配布は、発売から一定期間で終わります</span></span>
       <a href="privacy.html">プライバシーポリシー</a>
+      <p class="sub unofficial">非公式の拡張機能です。株式会社スクウェア・エニックスおよび X Corp. とは関係ありません。</p>
     </div>
   </footer>
 
@@ -186,7 +269,6 @@
   </svg>
 
   <script src="brand.js"></script>
-  <script src="config.js"></script>
   <script src="ext.js"></script>
   <script src="app.js"></script>
   <script src="rain.js"></script>
