@@ -225,8 +225,12 @@
         document.querySelectorAll('[data-sf-stray]').forEach((u) => {
           if (!on() || !words(textOf(u, S))) uncover(u);
         });
-        shots(html);
         dirty.add(html);
+        this.recheck();
+      },
+      // 登録した人・隠した投稿が変わった: 画像の一覧・拡大表示・題名を合わせる
+      recheck() {
+        shots(html);
         viewer();
         title();
       },

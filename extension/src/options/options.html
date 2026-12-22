@@ -18,7 +18,7 @@
       <nav class="toc" aria-label="設定の項目">
         <a href="#sec-level">守りの強さ</a>
         <a href="#sec-authors">FF14 勢</a>
-        <a href="#sec-exclude">FF14 勢から外す人</a>
+        <a href="#sec-trust">隠さない人</a>
         <a href="#sec-words">自分の語</a>
         <a href="#sec-extra">便利機能</a>
         <a href="#sec-look">色</a>
@@ -53,17 +53,17 @@
       <p class="msg" id="author-msg" aria-live="polite"></p>
     </section>
 
-    <!-- 「FF14 勢ではない」を、手動登録とは別の欄にした（2026-12-20 の決定。中身は同じ） -->
-    <section class="card" id="sec-exclude">
-      <h2>FF14 勢から外す人 <span class="count" id="exclude-count"></span></h2>
-      <p class="sub">自動判定やみんなの登録で FF14 勢になっても、ここにいる人は FF14 勢として扱いません（画像も投稿も、その人だからという理由では隠しません）。ネタバレ語・FF14の話題の語を含む投稿は、ほかの人と同じように隠します。「がっちり」では、だれの画像・動画も隠します。</p>
-      <p class="sub">外すと、みんなの登録に「この人は FF14 勢ではない」と知らせます。まちがって FF14 勢になった人を、みんなのリストから減らすためです。</p>
-      <ul id="excludes" class="list"></ul>
-      <form id="exclude-form" class="form">
-        <input type="text" id="exclude-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="FF14 勢から外すアカウント ID" />
-        <button type="submit" class="btn primary">外す</button>
+    <!-- 「FF14 勢から外す人」をまとめ直した。見たいだけの人が、みんなのリストに「まちがい」を送らなくて済むように、報告は別のボタン -->
+    <section class="card" id="sec-trust">
+      <h2>隠さない人 <span class="count" id="trust-count"></span></h2>
+      <p class="sub">ここにいる人の投稿は、FF14 の話題でも、FF14 をしている人だからという理由でも隠しません。ネタバレ語・断り書き・みんなの報告があれば、ほかの人と同じように隠します。このパソコンだけの設定で、ほかの人には影響しません。</p>
+      <p class="sub">画像と動画は、アーリーアクセスが始まるともう一度隠します（始まってから選び直せば、また出ます）。「がっちり」のあいだは、いつも隠します。</p>
+      <ul id="trusted" class="list"></ul>
+      <form id="trust-form" class="form">
+        <input type="text" id="trust-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="隠さない人に追加するアカウント ID" />
+        <button type="submit" class="btn primary">追加</button>
       </form>
-      <p class="msg" id="exclude-msg" aria-live="polite"></p>
+      <p class="msg" id="trust-msg" aria-live="polite"></p>
     </section>
 
     <section class="card" id="sec-words">

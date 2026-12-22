@@ -67,3 +67,44 @@ test('保存を読めなくなったタブ（拡張機能の更新のあとな�
   await until(() => state(h)[0] === 'hide', 'ひらいて隠す');
   assert.deepEqual(state(h), ['hide', 'show']);
 });
+
+// ---- アーリーアクセスが始まったのに、守りが弱いままの人へ（勝手には変えず、聞く） ----
+const DAY = 86400000;
+const iso = (t) => new Date(t).toISOString();
+const started = (days = 1) => ({ version: 't', body: { earlyAccessDate: iso(Date.now() - days * DAY), releaseDate: iso(Date.now() + 3 * DAY), endDate: iso(Date.now() + 30 * DAY) } });
+const press = (h, label) => [...h.w.document.querySelectorAll('.sf-toast button')].find((b) => b.textContent === label).click();
+const openStarted = (settings, saved) => open({ posts, settings, saved: { remoteConfig: started(), introSeen: 1, ...saved } });
+
+test('始まってからも「ゆるめ」のままの人には、上げるかどうかを聞く。押したときだけ変える', async () => {
+  const h = await openStarted({ level: 1, levelChosen: true });
+  await until(() => toast(h), '問い');
+  assert.match(toast(h), /アーリーアクセスの期間に入りました。いまの強さは「ゆるめ」です/);
+  assert.equal(h.data.settings.level, 1, '聞いただけでは変えない');
+  press(h, '「ふつう」に上げる');
+  await until(() => h.data.settings.level === 3, '強さが変わる');
+});
+
+test('「ずっと」閉じたままの人にも聞く。「このまま」と答えたら、もう聞かない', async () => {
+  const off = { level: 0, levelChosen: true, lastLevel: 4, offAt: Date.now() - 9 * DAY };
+  const h = await openStarted(off);
+  await until(() => toast(h), '問い');
+  assert.match(toast(h), /傘は閉じたままで、何も隠していません/);
+  press(h, 'このまま');
+  await until(() => h.data.startAskedAt === 'done', '答えを控える');
+  assert.equal(h.data.settings.level, 0);
+  const again = await openStarted(off, { startAskedAt: 'done' });
+  await sleep(2500);
+  assert.equal(toast(again), '');
+});
+
+test('ふつう以上の人・時間でひらく人・始まってから自分で閉じた人・今日もう聞いた人には、聞かない', async () => {
+  const off = { level: 0, levelChosen: true, lastLevel: 3 };
+  const quiet = await Promise.all([
+    openStarted({ level: 3, levelChosen: true }),
+    openStarted({ ...off, offAt: Date.now(), offUntil: Date.now() + DAY }),
+    openStarted({ ...off, offAt: Date.now() - 3600000 }),
+    openStarted({ level: 1, levelChosen: true }, { startAskedAt: Date.now() - 3600000 }),
+  ]);
+  await sleep(2500);
+  for (const [i, h] of quiet.entries()) assert.equal(toast(h), '', String(i));
+});

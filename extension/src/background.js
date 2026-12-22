@@ -531,17 +531,27 @@ async function unmarkKnown(value) {
 
 // ---------- FF14 勢 ----------
 
+const cleanHandle = (v) => {
+  const h = String(v || '').trim().replace(/^@/, '').toLowerCase();
+  return /^[a-z0-9_]{1,15}$/.test(h) ? h : null;
+};
 async function setAuthor(handle, isFF14) {
-  const h = String(handle || '').replace(/^@/, '').toLowerCase();
-  if (!/^[a-z0-9_]{1,15}$/.test(h)) return { ok: false, error: 'bad_handle' };
+  const h = cleanHandle(handle);
+  if (!h) return { ok: false, error: 'bad_handle' };
   let had = false;
   await serial(async () => {
-    const { manualAuthors } = await store.get('manualAuthors');
+    const { manualAuthors, trustedAuthors } = await store.get(['manualAuthors', 'trustedAuthors']);
     const m = Object.assign({}, manualAuthors);
     had = h in m;
     if (isFF14 === null || isFF14 === undefined) delete m[h];
     else m[h] = !!isFF14;
-    await store.set({ manualAuthors: m });
+    const patch = { manualAuthors: m };
+    // FF14 勢に登録したら、「隠さない人」からは外す（1 人は、どちらか 1 つ）
+    if (isFF14 === true && trustedAuthors && h in trustedAuthors) {
+      patch.trustedAuthors = Object.assign({}, trustedAuthors);
+      delete patch.trustedAuthors[h];
+    }
+    await store.set(patch);
   });
   if (isFF14 === true || isFF14 === false) {
     if (await takeDailyQuota()) {
@@ -552,6 +562,26 @@ async function setAuthor(handle, isFF14) {
     // 取り消したら、前に送った票も取り下げる（以前は手元だけ戻り、みんなのリストには票が残っていた）
     await report('author', h, 'retract');
   }
+  return { ok: true };
+}
+
+// 「この人は隠さない」（自分だけ）。このパソコンに控えるだけで、サーバーには何も送らない。選んだ時刻も控える（judge.js の trustOf）
+async function setTrusted(handle, on) {
+  const h = cleanHandle(handle);
+  if (!h) return { ok: false, error: 'bad_handle' };
+  let had = false;
+  await serial(async () => {
+    const { manualAuthors, trustedAuthors } = await store.get(['manualAuthors', 'trustedAuthors']);
+    const t = Object.assign({}, trustedAuthors);
+    const m = Object.assign({}, manualAuthors);
+    if (on) t[h] = Date.now();
+    else delete t[h];
+    // 隠さない人にしたら、自分でした「FF14 勢に登録」は終わり。隠すように戻したら、「FF14 をしていない人」の報告も終わり
+    had = m[h] === !!on;
+    if (had) delete m[h];
+    await store.set({ trustedAuthors: t, manualAuthors: m });
+  });
+  if (had) await report('author', h, 'retract'); // 送ってあった票も取り下げる
   return { ok: true };
 }
 
@@ -805,6 +835,7 @@ const handlers = {
   reportWrong: (m) => reportWrong(m.words),
   undoWrong: () => undoWrong(),
   setAuthor: (m) => setAuthor(m.handle, m.isFF14),
+  setTrusted: (m) => setTrusted(m.handle, m.on),
   hidePost: (m) => hidePost(m.id),
   unhidePost: (m) => unhidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
@@ -852,9 +883,12 @@ const handlers = {
     const { knownWords } = await store.get('knownWords');
     return { ok: true, words: SF.decode(knownWords, []) };
   },
+  // 設定ページ用。listed は、隠さない人のうち、みんなのリストに FF14 勢として入っている人
   listManualAuthors: async () => {
-    const { manualAuthors } = await store.get('manualAuthors');
-    return { ok: true, authors: manualAuthors || {} };
+    const { manualAuthors, trustedAuthors, shared } = await store.get(['manualAuthors', 'trustedAuthors', 'shared']);
+    const all = new Set(SF.decode(shared && shared.version ? shared.authors : SF.INITIAL_LISTS.authors, []));
+    const trusted = trustedAuthors || {};
+    return { ok: true, authors: manualAuthors || {}, trusted, listed: Object.keys(trusted).filter((h) => all.has(h)) };
   },
   clearManualHidden: () => store.set({ manualHidden: [] }).then(() => ({ ok: true })),
   clearIgnored: () => store.set({ ignoredWords: SF.encode([]) }).then(() => ({ ok: true })),

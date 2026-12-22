@@ -84,7 +84,7 @@
     }
   }
 
-  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords', 'endedSeen'];
+  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords', 'endedSeen', 'trustedAuthors'];
 
   // FF14 の話題を投稿した回数（投稿者ごと）。背景が保存するたびに変わるので、読み込み直さずに差し替える
   let authorStats = {};
@@ -153,7 +153,8 @@
     sayTurn();
   }
   // 知らせるのは、見ている画面だけ。隠れていたタブは、開いたときに伝える
-  function sayTurn() {
+  async function sayTurn() {
+    await calm();
     if (!turnNotice || document.hidden) return;
     toast(turnNotice, { ms: 8000 });
     turnNotice = null;
@@ -184,6 +185,7 @@
     // 同じ値でも書くとページ全体の見た目の計算がやり直しになるので、変わったときだけ書く
     if (html.dataset.sfPalette !== pal) html.dataset.sfPalette = pal;
     const prev = ctx;
+    const manual = s.manualAuthors || {};
     const next = {
       // 緊急停止中は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config, now),
@@ -192,7 +194,10 @@
       // 「この語は間違い」と「この語を外す」にした語は、このパソコンでは使わない
       ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
-      manualAuthors: s.manualAuthors || {},
+      manualAuthors: manual,
+      // 隠さない人（自分だけ）→ 選んだ時刻。以前の版で「FF14 勢から外した人」も、ここに入れる
+      trustedAuthors: Object.assign(Object.fromEntries(Object.keys(manual).filter((h) => manual[h] === false).map((h) => [h, 1])), s.trustedAuthors),
+      startTime: SF.startTime(config),
       manualHidden: new Set(Array.isArray(s.manualHidden) ? s.manualHidden : []), // 壊れた値でも止まらない
       // みんなが「ネタバレが見えた」と報告した投稿の ID（そろったものだけ配られる）
       sharedHidden: new Set(SF.decode(shared.posts, []).filter((x) => typeof x === 'string')),
@@ -211,6 +216,7 @@
       next.worlds,
       next.autoRelatedPosts,
       next.autoAuthorAction,
+      now >= next.startTime, // 始まったら、隠さない人の画像をもう一度隠す
       sel,
     ]);
     ctx = next;
@@ -237,9 +243,8 @@
     }
     // ほかは、変わった投稿者・投稿だけ判定し直す
     const handles = new Set();
-    const ma = prev.manualAuthors;
-    const mb = next.manualAuthors;
-    for (const h of new Set([...Object.keys(ma), ...Object.keys(mb)])) if (ma[h] !== mb[h]) handles.add(h);
+    for (const k of ['manualAuthors', 'trustedAuthors'])
+      for (const h of new Set([...Object.keys(prev[k]), ...Object.keys(next[k])])) if (prev[k][h] !== next[k][h]) handles.add(h);
     for (const h of crossedAuthors(prevStats, authorStats)) handles.add(h);
     const ids = new Set();
     for (const id of prev.manualHidden) if (!next.manualHidden.has(id)) ids.add(id);
@@ -654,7 +659,7 @@
     // 出す → X がカードを描く → 隠す → X がカードを外す…をくり返して、投稿がチカチカしていた。
     // 弱めるのは、設定が変わったとき（gen が変わる）と、FF14 勢の登録などで控えを消したときだけ
     if (before && before.sig !== sig && RANK[result.action] < RANK[before.action]) {
-      result = { action: before.action, reason: before.reason, matched: before.matched, stage: 'kept', related: result.related };
+      result = { action: before.action, reason: before.reason, matched: before.matched, again: before.again, stage: 'kept', related: result.related };
     }
     // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）
     if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen) && article.dataset.sfAction === result.action) {
@@ -670,12 +675,12 @@
         }
       }
       if (result.action === SF.ACTION.BLUR_MEDIA) attachCovers(article, result, info, key);
-      if (info.id) remember(info.id, Object.assign({}, before || {}, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId }));
+      if (info.id) remember(info.id, Object.assign({}, before || {}, memo(result, info, sig)));
       return;
     }
     if (info.id && result.stage !== 'cache' && result.stage !== 'off') {
       // 'kept' も控える（次に中身が変わったときも、強い方を保つ）
-      remember(info.id, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId });
+      remember(info.id, memo(result, info, sig));
     }
     if (relaxLater && article.dataset.sfAction === SF.ACTION.HIDE && result.action !== SF.ACTION.HIDE) {
       relaxQueue.add(article);
@@ -697,6 +702,12 @@
     if (info.id) guard.sync(info.id);
   }
 
+  // 投稿ごとに控える判定。人（投稿者・引用元・リポストした人）が変わったときに、探して消せるようにする
+  const memo = (r, info, sig) => ({
+    action: r.action, reason: r.reason, matched: r.matched, again: r.again, sig,
+    h: info.handle, qh: info.quotedHandle, rb: info.repostedBy, qid: info.quotedId,
+  });
+
   // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
   function mark(article, key, sig, info) {
     cleanup(article);
@@ -707,6 +718,7 @@
     setOrDelete(d, 'sfH', info.handle);
     setOrDelete(d, 'sfQh', info.quotedHandle);
     setOrDelete(d, 'sfQid', info.quotedId);
+    setOrDelete(d, 'sfRb', info.repostedBy);
   }
   function setOrDelete(d, k, v) {
     if (v) {
@@ -889,8 +901,9 @@
     // 報告を済ませた投稿と、見ていない投稿には出さない。報告のボタンがない理由（タグ・引用・画像の設定・手動）でも、
     // 見た投稿には理由と「隠す」を出す
     if (!why && !fb.length && (!v || feedbackDone.has(key))) return null;
-    const reason = (why || (v && v.result) || {}).reason;
-    const bar = D.openBar(icon('closed'), marked ? T.opened.marked : T.opened.why[reason] || '', '', [
+    const from = why || (v && v.result) || {};
+    const { reason } = from;
+    const bar = D.openBar(icon('closed'), marked ? T.opened.marked : T.opened.why[from.again ? 'again' : reason] || '', '', [
       button(T.opened.rehide, () => {
         revealed.delete(key);
         revealedWhy.delete(key);
@@ -926,33 +939,20 @@
     return withFix(bar, fix);
   }
 
-  // 「FF14 勢」が理由のとき、その理由になった投稿者（本人か引用元）
+  // 「FF14 勢」が理由のとき、その理由になった人（本人・引用元・リポストした人）
   function blamedAuthor(info) {
-    if (SF.authorStatus(info.handle, info.displayName, ctx)) return info.handle;
-    if (SF.authorStatus(info.quotedHandle, info.quotedDisplayName, ctx)) return info.quotedHandle;
-    return null;
+    const hit = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].find(([h, name]) => SF.authorStatus(h, name, ctx));
+    return hit ? hit[0] : null;
   }
 
-  // FF14 勢が理由で隠れていたとき: その人を自分の対象からすぐ外し、共有には「間違い」を送る
-  function notFF14Button(article, info, key, variant, onDone) {
-    const handle = blamedAuthor(info);
+  // 話題の語・FF14 勢が理由で隠れていたとき: その人を、自分の画面だけで隠さないようにする（ほかの人には何も送らない）
+  function trustButton(info, reason, key, variant, onDone) {
+    const handle = reason === SF.REASON.AUTHOR ? blamedAuthor(info) : info.handle;
     if (!handle) return null;
-    return button(
-      T.notFF14.label(handle, handle === info.handle),
-      () => {
-        const before = ctx.manualAuthors[handle]; // 自分で登録していた人なら、取り消したときに登録へ戻す
-        send({ type: 'reportOverhide' });
-        if (onDone) onDone();
-        else revealed.add(key);
-        setAuthorNow(handle, false);
-        toastUndo(T.notFF14.toast(handle), T.notFF14.undone(handle), () => {
-          feedbackDone.delete(key);
-          setAuthorNow(handle, before === undefined ? null : before);
-        });
-      },
-      variant,
-      { tag: T.tag.all, tip: T.notFF14.tip(handle) }
-    );
+    return button(T.trust.label(handle, handle === info.handle), () => {
+      onDone();
+      trustNow(handle, () => feedbackDone.delete(key));
+    }, variant, { tag: T.tag.me, tip: T.trust.tip(handle) });
   }
 
   // 続けて並んでも同じ絵に見えないよう、眺めの位置と寄りを 3 通りに変える（投稿の ID で決めるので、描き直しても変わらない）
@@ -993,12 +993,12 @@
     for (const host of hosts) {
       if (host.querySelector(':scope > .sf-mcover')) continue;
       host.dataset.sfHost = '1';
-      host.appendChild(D.mediaCover(T.media.title(!!host.querySelector('video')), T.media.reason[result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
+      host.appendChild(D.mediaCover(T.media.title(!!host.querySelector('video')), T.media.reason[result.again ? 'again' : result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
     }
     return hosts.length > 0;
   }
 
-  // 見たあとに出すボタン: 「この語は間違い」「@… を FF14 勢から外す」「隠しすぎ」。
+  // 見たあとに出すボタン: 「この語は間違い」「この人は隠さない」「隠しすぎ」。
   // 語や人に何かをするボタンを先に、感想の「隠しすぎ」を最後に並べる。名前のうしろの札で、だれに届くかを言う
   function feedbackButtons(article, key, variant) {
     const v = viewed.get(key);
@@ -1029,8 +1029,8 @@
         }, variant, { tag: T.tag.all, tip: T.wrong.tip })
       );
     }
-    if (result.reason === SF.REASON.AUTHOR && info) {
-      const b = notFF14Button(article, info, key, variant, done);
+    if ([SF.REASON.AUTHOR, SF.REASON.RELATED].includes(result.reason) && info) {
+      const b = trustButton(info, result.reason, key, variant, done);
       if (b) out.push(b);
     }
     // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）。
@@ -1220,29 +1220,25 @@
       );
     }
     if (info.handle) {
-      // その人のいまの状態で出し分ける（2026-12-20 の決定。「登録」と「外す」が同時に出ていて分かりにくかった）
-      //   自分で登録した人 → 「登録を取り消す」だけ
-      //   自分で外した人 → 「外すのをやめる」だけ
-      //   みんなの登録・自動判定で FF14 勢になっている人 → 「FF14 勢から外す」だけ
-      //   FF14 勢ではない人 → 「FF14 勢に登録」だけ
+      // その人のいまの状態で、1 つだけ出す（2026-12-20 の決定。「登録」と「外す」が同時に出ていて分かりにくかった）
+      //   自分で FF14 勢に登録した人 → 「登録を取り消す」
+      //   自分で「隠さない人」にした人 → 「隠すように戻す」（始まって画像だけまた隠れている人には、もう一度「隠さない」）
+      //   みんなの登録・自動判定で FF14 勢になっている人 → 「隠さない（自分だけ）」
+      //   ほかの人 → 「FF14 勢に登録」
       const h = info.handle;
-      const manual = ctx.manualAuthors[h];
-      const status = SF.authorStatus(h, info.displayName, ctx);
-      if (manual === true) {
+      const trust = SF.trustOf(h, ctx);
+      if (ctx.manualAuthors[h] === true) {
         item('undo', `@${h} の登録を取り消す`, () => {
           setAuthorNow(h, null);
           toast(`@${h} の登録を取り消しました`);
         });
-      } else if (manual === false) {
-        item('undo', `@${h} を外すのをやめる`, () => {
-          setAuthorNow(h, null);
-          toast(`@${h} を外すのをやめました`);
+      } else if (trust === 2) {
+        item('undo', T.trust.back(h), () => {
+          setTrustedNow(h, false);
+          toast(T.trust.backed(h));
         });
-      } else if (status) {
-        item('userMinus', `@${h} を FF14 勢から外す`, () => {
-          setAuthorNow(h, false);
-          toastUndo(`@${h} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`, '取り消しました', () => setAuthorNow(h, null));
-        });
+      } else if (trust || SF.authorStatus(h, info.displayName, ctx)) {
+        item('closed', T.trust.menu(h), () => trustNow(h));
       } else {
         item('userPlus', `@${h} を FF14 勢に登録`, () => {
           setAuthorNow(h, true);
@@ -1253,14 +1249,40 @@
     return m;
   }
 
-  // FF14 勢の登録・取り消しを、保存を待たずにこの画面へすぐ反映する（保存とサーバーへの報告はそのあと）
+  // 人の登録・取り消しを、保存を待たずにこの画面へすぐ反映する（保存とサーバーへの報告はそのあと）
+  function setPerson(list, handle, v) {
+    ctx[list] = Object.assign({}, ctx[list]);
+    if (v === null) delete ctx[list][handle];
+    else ctx[list][handle] = v;
+  }
   function setAuthorNow(handle, isFF14) {
-    const m = Object.assign({}, ctx.manualAuthors);
-    if (isFF14 === null) delete m[handle];
-    else m[handle] = isFF14;
-    ctx.manualAuthors = m;
+    setPerson('manualAuthors', handle, isFF14);
+    if (isFF14 === true) setPerson('trustedAuthors', handle, null); // 1 人は、登録か「隠さない」のどちらか（background.js と同じ）
     rejudgeSome(new Set([handle]), new Set());
     return send({ type: 'setAuthor', handle, isFF14 });
+  }
+  function setTrustedNow(handle, on) {
+    setPerson('trustedAuthors', handle, on ? Date.now() : null);
+    if (ctx.manualAuthors[handle] === on) setPerson('manualAuthors', handle, null);
+    rejudgeSome(new Set([handle]), new Set());
+    return send({ type: 'setTrusted', handle, on });
+  }
+  // 「この人は隠さない」。みんなのリストに入っている人のときだけ、まちがいの報告（みんなに届く）を、別の一手として出す
+  function trustNow(handle, onUndo) {
+    const before = ctx.manualAuthors[handle] === true; // 自分で登録していた人なら、取り消したときに登録へ戻す
+    const listed = !before && ctx.sharedAuthors.has(handle) && ctx.manualAuthors[handle] !== false;
+    setTrustedNow(handle, true);
+    const undo = async () => {
+      if (onUndo) onUndo();
+      await setTrustedNow(handle, false);
+      if (before) await setAuthorNow(handle, true);
+    };
+    toastUndo(T.trust.toast(handle, ctx.level >= 5), T.trust.undone(handle), undo, listed && [
+      [T.notFF14.label, () => {
+        setAuthorNow(handle, false);
+        toastUndo(T.notFF14.toast(handle), T.notFF14.undone, () => setAuthorNow(handle, null));
+      }],
+    ]);
   }
 
   // メニューの外を押したら・Esc・スクロールで閉じる（画面に対する位置で出しているため）
@@ -1447,17 +1469,18 @@
   // 一部の投稿者・投稿だけ判定し直す（FF14 勢に入った・外れた、「ネタバレが見えた」を付けた・外した）
   function rejudgeSome(handles, ids) {
     for (const [id, e] of resultCache) {
-      if ((e.h && handles.has(e.h)) || (e.qh && handles.has(e.qh)) || ids.has(id) || (e.qid && ids.has(e.qid))) resultCache.delete(id);
+      if ((e.h && handles.has(e.h)) || (e.qh && handles.has(e.qh)) || (e.rb && handles.has(e.rb)) || ids.has(id) || (e.qid && ids.has(e.qid))) resultCache.delete(id);
     }
     const q = [];
     const v = (x) => JSON.stringify(String(x)); // 属性の値を CSS の文字列として書く
-    for (const h of handles) q.push(`[data-sf-h=${v(h)}]`, `[data-sf-qh=${v(h)}]`);
+    for (const h of handles) q.push(`[data-sf-h=${v(h)}]`, `[data-sf-qh=${v(h)}]`, `[data-sf-rb=${v(h)}]`);
     for (const id of ids) q.push(`[data-sf-key=${v(id)}]`, `[data-sf-qid=${v(id)}]`);
     if (!q.length) return;
     document.querySelectorAll(q.join(', ')).forEach((a) => {
       a.dataset.sfGen = '';
       pending.add(a);
     });
+    guard.recheck();
     scheduleFlush();
   }
 
@@ -1726,16 +1749,21 @@
   }
 
   // 押し間違えても戻せるように、8 秒のあいだ「取り消す」を付けて伝える
-  function toastUndo(text, undone, undo) {
+  function toastUndo(text, undone, undo, more) {
     toast(text, {
       ms: 8000,
-      actions: [['取り消す', async () => {
-        await undo();
+      // この画面ではすぐ元に戻るので、サーバーの返事を待たずに伝える（つながらないときは、背景があとで送り直す）
+      actions: [['取り消す', () => {
+        undo();
         toast(undone);
-      }]],
+      }], ...(more || [])],
     });
   }
 
+  // こちらから知らせるとき（はじめの案内・時間がきた・強さの問い）は、押した結果の通知が消えるのを待つ（「取り消す」を消さないように）
+  const calm = async () => {
+    while (document.querySelector('.sf-toast')) await new Promise((r) => setTimeout(r, 500));
+  };
   let toastTimer = null;
   function toast(text, { ms = 4000, actions = [] } = {}) {
     let t = document.querySelector('.sf-toast');
@@ -1908,14 +1936,21 @@
     const now = Date.now();
     const start = SF.startTime(config);
     if (!ctx || stopped || document.hidden || now < start || now >= start + 14 * DAY) return;
-    const s = state.settings || {};
-    const off = SF.umbrellaState(s, config, now) === 'off';
-    if (off ? s.offUntil || s.offAt >= start : ctx.level < 1 || ctx.level >= 3) return;
+    // 聞く相手なら、傘を閉じているかどうかを返す
+    const who = () => {
+      const s = state.settings || {};
+      const off = SF.umbrellaState(s, config) === 'off';
+      return (off ? s.offUntil || s.offAt >= start : ctx.level < 1 || ctx.level >= 3) ? null : { off };
+    };
+    if (!who()) return;
     try {
       const { startAskedAt } = await chrome.storage.local.get('startAskedAt');
       if (startAskedAt === 'done' || now - (startAskedAt || 0) < DAY) return;
       await chrome.storage.local.set({ startAskedAt: now });
-      const to = off ? SF.reopenLevel(s, config) : 3;
+      await calm();
+      if (!who()) return; // 待っているあいだに、自分で変えた
+      const { off } = who();
+      const to = off ? SF.reopenLevel(state.settings, config) : 3;
       toast(off ? T.turn.askOpen : T.turn.askRaise(SF.levelName(ctx.level)), {
         ms: 20000,
         actions: [
@@ -1934,6 +1969,8 @@
       const { introSeen } = await chrome.storage.local.get('introSeen');
       if (introSeen || !ctx || ctx.level <= 0) return;
       await chrome.storage.local.set({ introSeen: Date.now() });
+      await calm();
+      if (ctx.level <= 0) return;
       toast(`${SF.CONFIG.APP_NAME}が守っています（${SF.levelName(ctx.level)}）。ネタバレかもしれない投稿は「ネタバレの可能性があります」とたたんで表示します。`, {
         ms: 12000,
         actions: [

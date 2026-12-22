@@ -181,12 +181,22 @@
     }
     return f;
   }
+  // 同じ本文を、ネタバレ語と話題の語で続けて見るので、そろえた形を 1 つだけ控える
+  let lastText = null;
+  let lastFold = '';
+  function foldText(t) {
+    if (t !== lastText) {
+      lastFold = fold(t);
+      lastText = t;
+    }
+    return lastFold;
+  }
   // まずそのままの形で探し、なければ、ゆれをそろえた形で探す。戻り値は元の語
   function matchWords(text, words, ignored) {
     const exact = findWords(text, words, ignored);
     if (exact.length || !text || !words || !words.length) return exact;
     const f = foldedFor(words);
-    const t = fold(text);
+    const t = foldText(text);
     let hits = findWords(t, f.list);
     if (!hits.length && t.includes('ー')) hits = findWords(t.replace(/ー/g, ''), f.list);
     if (!hits.length) return maskedWords(text, words).filter((w) => !(ignored && ignored.has(w)));
@@ -249,6 +259,16 @@
     return authorStatus(handle, displayName, ctx) !== null;
   }
 
+  // 「この人は隠さない」（自分だけの設定）が、その人にどこまで効くか。0: 効かない / 1: 文だけ / 2: 画像・動画も。
+  // アーリーアクセスより前に選んだ人の画像は、始まったらもう一度隠す（語のない画像が、いちばんのネタバレになるため。選び直せば出る）。
+  // 自分で FF14 勢に登録した人には効かない
+  function trustOf(handle, ctx) {
+    const h = handle ? String(handle).toLowerCase() : '';
+    const t = (h && ctx.trustedAuthors && ctx.trustedAuthors[h]) || 0;
+    if (!t || (ctx.manualAuthors && ctx.manualAuthors[h] === true)) return 0;
+    return !ctx.startTime || t >= ctx.startTime || Date.now() < ctx.startTime ? 2 : 1;
+  }
+
   function isAutoCandidate(handle, displayName, ctx) {
     const name = SF.normalize(displayName || '');
     const re = worldRe(ctx.worlds);
@@ -262,10 +282,11 @@
    * 1 件の投稿を判定する。
    * info: extract が返す { id, quotedId, text(正規化済み), handle, displayName, quotedHandle, quotedDisplayName, hasMedia }
    * ctx: { level, spoilerWords, relatedWords, ignoredWords:Set, sharedAuthors:Set, manualAuthors:{},
-   *        manualHidden:Set, cache:Map, relatedPostCount:fn }
-   * 戻り値: { action, reason, stage, matched, related }
-   *   stage は決まった段階（計測用）: 'off' | 'cache' | 'keyword' | 'author' | 'end'
+   *        trustedAuthors:{}（隠さない人 → 選んだ時刻）, startTime, manualHidden:Set, cache:Map, relatedPostCount:fn }
+   * 戻り値: { action, reason, stage, matched, related, again }
+   *   stage は決まった段階（計測用）: 'off' | 'cache' | 'keyword' | 'author' | 'trusted' | 'end'
    *   matched は当たった確定語（画面には出さない。「間違った語」報告に使う）
+   *   again は「隠さない人」の画像を、始まったのでまた隠しているとき
    */
   function judge(info, ctx) {
     const level = ctx.level | 0;
@@ -304,41 +325,37 @@
       return { action: ACTION.HIDE, reason: REASON.SPOILER, stage: 'keyword', matched };
     }
     const relatedMatched = matchWords(info.text, ctx.relatedWords, ctx.ignoredWords);
+    const r = byTopic(info, ctx, level, relatedMatched);
+    // 隠さない人は、「話題の語」と「FF14 をしている人だから」の 2 つの理由だけを外す（ここより上の理由では、ほかの人と同じに隠す）。
+    // ほかの人の投稿を引用しているときは、その人も隠さない人のときだけ
+    if (r.reason !== REASON.RELATED && r.reason !== REASON.AUTHOR) return r;
+    let trust = trustOf(info.handle, ctx);
+    if (trust && (info.quotedId || info.quotedHandle)) trust = Math.min(trust, trustOf(info.quotedHandle, ctx));
+    if (!trust) return r;
+    if (!info.hasMedia || (trust === 2 && level < 5)) return { action: ACTION.SHOW, stage: 'trusted', related: r.related };
+    // がっちりは「だれの画像も隠す」約束なので、隠さない人の画像も隠す
+    return { action: ACTION.BLUR_MEDIA, reason: level >= 5 ? REASON.MEDIA_ALL : REASON.AUTHOR, stage: 'trusted', again: level < 5, related: r.related };
+  }
+
+  // FF14 の話題か・だれの投稿かで決める段階
+  function byTopic(info, ctx, level, relatedMatched) {
     const related = relatedMatched.length > 0;
-    // 「この人は隠さない」（自分だけ）。話題の語と「FF14 をしている人だから」の 2 つの理由だけを外す。
-    // ほかの人の投稿を引用しているとき・自分で FF14 勢に登録し直した人・がっちり（だれの画像も隠す約束）では効かない。
-    // アーリーアクセスより前に選んだ人の画像は、始まったらもう一度隠す（語のない画像が、いちばんのネタバレになるため）
-    const trustOf = (h) => (h && ctx.trustedAuthors && ctx.trustedAuthors[String(h).toLowerCase()]) || 0;
-    const t = trustOf(info.handle);
-    const quoteOk = !(info.quotedId || info.quotedHandle) || trustOf(info.quotedHandle) > 0;
-    const trusted = t > 0 && quoteOk && !(ctx.manualAuthors && ctx.manualAuthors[String(info.handle).toLowerCase()] === true);
-    if (trusted && !info.hasMedia) return { action: ACTION.SHOW, stage: 'trusted', related };
-    if (trusted && level < 5 && (!ctx.startTime || Date.now() < ctx.startTime || t >= ctx.startTime)) return { action: ACTION.SHOW, stage: 'trusted', related };
-    if (trusted) return { action: ACTION.BLUR_MEDIA, reason: level >= 5 ? REASON.MEDIA_ALL : REASON.AUTHOR, stage: 'trusted', related };
     if (related && level >= 2) {
       return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
     }
 
-    // 3. 投稿者判定
+    // 3. 投稿者判定（引用元の人・リポストした人も見る。リポストは、その人が流した投稿なので、本人の投稿と同じに扱う）
     // 自分で登録した FF14 勢は、オフ以外のどのレベルでも投稿を丸ごと隠す（登録した人には登録がそのまま効くように）
-    const st = [
-      authorStatus(info.handle, info.displayName, ctx),
-      authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
-      authorStatus(info.repostedBy, '', ctx), // リポストした人（その人が流した投稿なので、本人の投稿と同じに扱う）
-    ];
+    const st = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].map(([h, name]) =>
+      trustOf(h, ctx) > (info.hasMedia ? 1 : 0) ? null : authorStatus(h, name, ctx)
+    );
     if (st.includes('manual')) {
       return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
     }
     // 共有・初期リストで確定した人も、名前などから自動で見つけた人も、強さ 3 は画像・動画だけ、4 から丸ごと隠す（画面の説明のとおり）
-    if (level >= 3) {
-      const confirmed = st.includes('confirmed');
-      const autoBlur = ctx.autoAuthorAction !== 'none' && st.includes('auto');
-      if ((confirmed || autoBlur) && level >= 4) {
-        return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
-      }
-      if ((confirmed || autoBlur) && info.hasMedia) {
-        return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
-      }
+    if (level >= 3 && (st.includes('confirmed') || (ctx.autoAuthorAction !== 'none' && st.includes('auto')))) {
+      if (level >= 4) return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
+      if (info.hasMedia) return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
     }
     if (level >= 5 && info.hasMedia) {
       return { action: ACTION.BLUR_MEDIA, reason: REASON.MEDIA_ALL, stage: 'author', related };
@@ -355,5 +372,6 @@
   SF.fold = fold;
   SF.isFF14Author = isFF14Author;
   SF.authorStatus = authorStatus;
+  SF.trustOf = trustOf;
   SF.judge = judge;
 })(globalThis);

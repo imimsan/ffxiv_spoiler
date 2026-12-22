@@ -203,7 +203,7 @@ async function main() {
           })
         );
         console.log(`帯（${pal}・${theme}）:`, JSON.stringify(rows));
-        for (const [name, text] of [['known', 'この語を外す'], ['wrong', 'この語は間違い'], ['author', 'FF14 勢から外す'], ['rehide', '隠す']]) {
+        for (const [name, text] of [['known', 'この語を外す'], ['wrong', 'この語は間違い'], ['author', 'この人は隠さない'], ['rehide', '隠す']]) {
           const b = x.locator('.sf-revealbar button', { hasText: text }).first();
           if (!(await b.count())) {
             console.log(`× 帯に「${text}」がない`);

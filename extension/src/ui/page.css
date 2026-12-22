@@ -27,6 +27,7 @@ a.btn.accent, a.btn.primary { min-height: 48px; padding: 0 26px; border-radius: 
 .list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--track); }
 .list li .grow { flex: 1 1 200px; min-width: 0; margin-right: auto; overflow-wrap: anywhere; font-weight: 500; }
 .list li.empty { justify-content: center; color: var(--soft); font-size: 13px; }
+.list li.more { justify-content: center; padding: 4px; background: none; }
 .badge { font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--fg); white-space: nowrap; }
 .badge.ok { padding: 2px 10px; border-color: transparent; background: var(--selbg); color: var(--selfg); }
 .mask { letter-spacing: 0.3em; }

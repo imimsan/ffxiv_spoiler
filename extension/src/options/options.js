@@ -1,4 +1,4 @@
-// 設定ページ: 守りの強さ、FF14 勢の手動登録、自分の語、端末のデータ（デザイン案 A・仕様 2.16）
+// 設定ページ: 守りの強さ、FF14 勢の手動登録、隠さない人、自分の語、このパソコンのデータ（仕様 2.16）
 (async function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -57,6 +57,23 @@
         await run();
       }
     });
+  }
+
+  // 長い一覧は、はじめの 8 行だけ出す（クリアした人の「読む」一覧は 300 行になる）。1 度開いたら、描き直しても開いたまま
+  const SHOWN = 8;
+  const opened = new Set();
+  function fold(ul) {
+    const rest = [...ul.children].slice(SHOWN);
+    if (rest.length < 3 || opened.has(ul)) return; // 残りが 1・2 行なら、そのまま出す
+    rest.forEach((e) => e.classList.add('hidden'));
+    const more = li(btn(`残り ${rest.length} 件を見る`, () => {
+      opened.add(ul);
+      more.remove();
+      rest.forEach((e) => e.classList.remove('hidden'));
+      rest[0].querySelector('a, button').focus({ preventScroll: true });
+    }, 'link'));
+    more.className = 'more';
+    ul.appendChild(more);
   }
 
   // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
@@ -128,50 +145,57 @@
   // 閉じた傘は時間がくるとひらくので、この画面に戻ってきたら描き直す
   document.addEventListener('visibilitychange', () => document.hidden || drawLevels());
 
-  // ---- FF14 勢（登録した人）と、FF14 勢から外す人。保存は同じ manualAuthors（true / false） ----
-  async function drawAuthors() {
-    const { authors } = await send({ type: 'listManualAuthors' });
-    const entries = Object.entries(authors).sort((a, b) => a[0].localeCompare(b[0]));
-    for (const [listId, countId, yes] of [['authors', 'author-count', true], ['excludes', 'exclude-count', false]]) {
-      const ul = $(listId);
-      ul.textContent = '';
-      const mine = entries.filter(([, v]) => v === yes);
-      $(countId).textContent = `${mine.length} 人`;
-      if (!mine.length) empty(ul);
-      for (const [handle] of mine) {
-        const a = document.createElement('a');
-        a.href = `https://x.com/${handle}`;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        a.textContent = '@' + handle;
-        const grow = document.createElement('span');
-        grow.className = 'grow';
-        grow.appendChild(a);
-        ul.appendChild(
-          li(
-            grow,
-            btn(yes ? '登録を取り消す' : '外すのをやめる', async () => {
-              await send({ type: 'setAuthor', handle, isFF14: null });
-              drawAuthors();
-            })
-          )
-        );
-      }
-    }
+  // ---- FF14 勢（登録した人）と、隠さない人（自分だけ） ----
+  function personRow(handle, ...buttons) {
+    const a = document.createElement('a');
+    a.href = `https://x.com/${handle}`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = '@' + handle;
+    const grow = span('', 'grow');
+    grow.appendChild(a);
+    return li(grow, ...buttons);
   }
-  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は「登録」か「外す」のどちらか）
-  for (const [formId, inputId, msgId, yes] of [['author-form', 'author-handle', 'author-msg', true], ['exclude-form', 'exclude-handle', 'exclude-msg', false]]) {
+  function drawList(id, count, rows) {
+    const ul = $(id);
+    ul.textContent = '';
+    $(count).textContent = `${rows.length} 人`;
+    if (!rows.length) return empty(ul);
+    ul.append(...rows);
+    fold(ul);
+  }
+  async function drawPeople() {
+    const { authors, trusted, listed } = await send({ type: 'listManualAuthors' });
+    const change = (text, message) => btn(text, () => send(message));
+    const mine = Object.keys(authors).filter((h) => authors[h] === true).sort();
+    drawList('authors', 'author-count', mine.map((handle) => personRow(handle, change('登録を取り消す', { type: 'setAuthor', handle, isFF14: null }))));
+    // 隠さない人。「FF14 をしていない人」と報告した人も、ここに入る（X の上の判定も同じ。content.js の trustedAuthors）
+    const T = SF.TEXT.notFF14;
+    const free = [...new Set([...Object.keys(trusted), ...Object.keys(authors).filter((h) => authors[h] === false)])].sort();
+    drawList('trusted', 'trust-count', free.map((handle) =>
+      personRow(
+        handle,
+        // みんなのリストに FF14 勢として入っている人だけ、まちがいを報告できる
+        ...(authors[handle] === false ? [span(T.badge, 'badge no')] : listed.includes(handle) ? [change(T.label, { type: 'setAuthor', handle, isFF14: false })] : []),
+        change('隠すように戻す', { type: 'setTrusted', handle, on: false })
+      )
+    ));
+  }
+  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は、どちらか 1 つ）
+  for (const [formId, inputId, msgId, message, done] of [
+    ['author-form', 'author-handle', 'author-msg', { type: 'setAuthor', isFF14: true }, (h) => `@${h} を FF14 勢に登録しました`],
+    ['trust-form', 'trust-handle', 'trust-msg', { type: 'setTrusted', on: true }, (h) => `@${h} を「隠さない人」に追加しました`],
+  ]) {
     $(formId).addEventListener('submit', async (e) => {
       e.preventDefault();
       const handle = $(inputId).value.trim().replace(/^@/, '');
-      const r = await send({ type: 'setAuthor', handle, isFF14: yes });
+      const r = await send(Object.assign({ handle }, message));
       if (!r || !r.ok) return msg(msgId, 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
       $(inputId).value = '';
-      msg(msgId, yes ? `@${handle.toLowerCase()} を FF14 勢に登録しました` : `@${handle.toLowerCase()} を FF14 勢から外しました`, true);
-      drawAuthors();
+      msg(msgId, done(handle.toLowerCase()), true);
     });
   }
-  const lists = [drawAuthors()]; // 開いた直後に描く一覧。そろうまで待つのは、いちばん下
+  const lists = [drawPeople()]; // 開いた直後に描く一覧。そろうまで待つのは、いちばん下
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
   async function drawWords() {
@@ -189,13 +213,11 @@
           ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
           span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
           eye,
-          btn('取り消す', async () => {
-            await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
-            drawWords();
-          })
+          btn('取り消す', () => send({ type: 'removeMyWord', value: w.value, kind: w.kind }))
         )
       );
     }
+    fold(ul);
   }
   async function drawKnown() {
     const { words } = await send({ type: 'listKnown' });
@@ -209,13 +231,11 @@
         li(
           word,
           eye,
-          btn('戻す', async () => {
-            await send({ type: 'unmarkKnown', value: w.v });
-            drawKnown();
-          })
+          btn('戻す', () => send({ type: 'unmarkKnown', value: w.v }))
         )
       );
     }
+    fold(ul);
   }
   lists.push(drawKnown());
   $('word-form').addEventListener('submit', async (e) => {
@@ -229,7 +249,6 @@
     }
     $('word-input').value = '';
     msg('word-msg', '登録しました', true);
-    drawWords();
   });
   lists.push(drawWords());
 
@@ -280,17 +299,11 @@
     await send({ type: 'resetMetrics' });
     drawData();
   });
-  $('clear-hidden').addEventListener('click', async () => {
-    await send({ type: 'clearManualHidden' });
-    drawData();
-  });
-  $('clear-ignored').addEventListener('click', async () => {
-    await send({ type: 'clearIgnored' });
-    drawData();
-  });
+  $('clear-hidden').addEventListener('click', () => send({ type: 'clearManualHidden' }));
+  $('clear-ignored').addEventListener('click', () => send({ type: 'clearIgnored' }));
   askTwice($('reset-all'), '本当にすべて消す', async () => {
     await send({ type: 'resetAll' });
-    drawAuthors();
+    drawPeople();
     drawWords();
     drawKnown();
     drawData();
@@ -334,19 +347,19 @@
       a.className = 'grow';
       a.textContent = `@${it.h} の投稿`;
       const when = span(new Date(it.t).toLocaleDateString('ja-JP'), 'sub');
-      ul.appendChild(li(a, span(SF.TEXT.later[it.r] || '', 'tag'), when, btn('消す', async () => {
-        await send({ type: 'removeReadLater', id: it.id });
-        drawLater();
-      })));
+      ul.appendChild(li(a, span(SF.TEXT.later[it.r] || '', 'tag'), when, btn('消す', () => send({ type: 'removeReadLater', id: it.id }))));
     }
+    fold(ul);
   }
-  askTwice($('later-clear'), '本当にすべて消す', async () => {
-    await send({ type: 'removeReadLater' });
-    drawLater();
-  });
+  askTwice($('later-clear'), '本当にすべて消す', () => send({ type: 'removeReadLater' }));
+  // 一覧は、保存が変わったら描き直す（この画面で押したときも、X の上やポップアップで変えたときも）
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.readLater || ch.settings) drawLater();
     if (ch.settings || ch.remoteConfig) drawLevels();
+    if (ch.manualAuthors || ch.trustedAuthors) drawPeople();
+    if (ch.myWords || ch.shared) drawWords();
+    if (ch.knownWords) drawKnown();
+    if (ch.manualHidden || ch.ignoredWords) drawData();
   });
 
   SF.renderPalettePicker($('palette'));
@@ -372,11 +385,13 @@
   document.querySelectorAll('main .card[id]').forEach((c) => io.observe(c));
   mark((location.hash || '#sec-level').slice(1));
 
-  const from = scrollY;
+  // 自分で動かしたかは、操作で見る（位置で見ると、ブラウザーが欄まで送っている途中を「動かした」と取りちがえる）
+  let moved = false;
+  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(ev, () => (moved = true), { once: true, passive: true });
   Promise.all([...lists, drawFeatures(), drawLater(), drawData()]).then(() => {
     // 「まとめて読む」など、欄を指定して開いたとき: 上の一覧が伸びたぶんだけずれるので、出そろってから合わせ直す（自分で動かしていたら触らない）
     const to = location.hash && document.getElementById(location.hash.slice(1));
-    if (to && Math.abs(scrollY - from) < 2) to.scrollIntoView({ behavior: 'instant' });
+    if (to && !moved) to.scrollIntoView({ behavior: 'instant' });
     performance.mark('sf-ready'); // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
   });
 })();
