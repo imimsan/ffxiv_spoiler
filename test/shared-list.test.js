@@ -182,6 +182,12 @@ test('ありふれた言葉は、このパソコンだけに登録する（取�
   assert.ok(!s.common);
   assert.equal(h.reports().length, 1);
   assert.ok(!h.SF.isEveryday('ヴァルド') && !h.SF.isEveryday('白銀の塔'));
+  // みんなにも送った語を、もう一度ふつうに登録し直しても「このパソコンだけ」には戻らない（戻すと、取り消しても票が残る）
+  const again = await h.call('addWord', 'ました');
+  assert.ok(again.ok && !again.common && !again.local);
+  await h.send({ type: 'removeMyWord', value: 'ました', kind: 'spoiler' });
+  await h.settle();
+  assert.equal(h.reports().at(-1).action, 'retract');
 });
 
 test('登録ページから: ありふれた言葉を「みんなにも登録する」にできるのは、1 語ずつ選んだときだけ', async () => {

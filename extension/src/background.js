@@ -578,8 +578,11 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
   const { value, error } = validWord(raw);
   if (error) return { ok: false, error };
   const word = String(raw).trim().slice(0, 100);
+  // もうみんなに送ってある語か（前に「みんなにも登録する」を押した、など）。登録し直しても同じ扱いにする。
+  // 「このパソコンだけ」に変えてしまうと、あとで取り消しても、サーバーに票が残る
+  const sent = SF.decode((await store.get('myWords')).myWords, []).some((w) => w.v === value && w.kind === kind && !w.local);
   // ありふれた言葉と、語の配布が終わったあとの登録は、このパソコンでだけ使う
-  const common = !share && kind === 'spoiler' && (await isCommon(value));
+  const common = !share && !sent && kind === 'spoiler' && (await isCommon(value));
   const local = common || (await hasEnded());
   // 本人の環境ではすぐに隠れ始める（仕様 2.9 の 1）
   await serial(async () => {
@@ -587,7 +590,7 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
     const list = SF.decode(myWords, []).filter((w) => !(w.v === value && w.kind === kind));
     // v は判定用（表記をそろえた形）、raw は一覧に出すための入力どおりの形
     // local は、みんなには送っていない語
-    list.push(Object.assign({ v: value, raw: word, kind, t: Date.now() }, local ? { local: 1 } : {}));
+    list.push(Object.assign({ v: value, raw: word, kind, t: Date.now() }, local && !sent ? { local: 1 } : {}));
     await store.set(Object.assign({ myWords: SF.encode(list) }, await unignore(value)));
   });
   if (local) return { ok: true, local: true, word, kind, ...(common ? { common: true } : { error: 'ended' }) };
