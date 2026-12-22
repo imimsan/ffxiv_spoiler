@@ -184,3 +184,107 @@ test('リポストした人が理由の投稿は、開いたページ（リポ�
   await press(article(h), SHOW);
   assert.ok(labels(bar(h)).includes('@ff14_friend は隠さない（自分だけ）'), String(labels(bar(h))));
 });
+
+test('ネタバレかもしれないと伝えてある投稿は、あとから語が出てきても、1 回押せば開く', async () => {
+  const lunch = { id: '5', handle: 'user_e', name: 'E', text: 'おひる' };
+  const shared = { version: 1, spoiler: SF.encode([]), related: SF.encode([]), authors: SF.encode([]), posts: SF.encode(['5']) };
+  // 自分で隠した・ほかの人が報告した・語はカードの中にあって、隠れているあいだに X がカードを片付けた
+  for (const [posts, saved, before, after] of [
+    [[lunch], { manualHidden: ['5'] }, null, 'おひる ヴァルドの話'],
+    [[lunch], { shared }, null, 'おひる ヴァルドの話'],
+    [[wordPost], {}, 'きれいな景色', 'きれいな景色 ヴァルドの話'],
+  ]) {
+    const h = await open({ posts, saved });
+    assert.equal(state(h), 'hide');
+    if (before) await type(h, before);
+    assert.equal(state(h), 'hide');
+    await press(article(h), SHOW);
+    await type(h, after);
+    assert.equal(state(h), 'show', JSON.stringify(saved));
+  }
+});
+
+test('見たあとで理由が変わったカバーには、前に見たときの語や人を直すボタンを出さない', async () => {
+  const h = await open({ posts: [topicPost] });
+  await press(article(h), PEEK);
+  await press(article(h), 'いま隠す');
+  const fix = labels(article(h).querySelector('.sf-ph'));
+  assert.ok(fix.includes(KNOWN), `同じ理由なら出す: ${fix}`);
+  await sleep(450); // 入れ替わったカバーは、少しのあいだ押せない
+  await type(h, 'きょうも #FF14 ヴァルドの話');
+  assert.equal(reason(h), 'ネタバレ語が入っています');
+  assert.deepEqual(labels(article(h).querySelector('.sf-ph')), [PEEK, SHOW]);
+  // 新しい理由で見たら、その理由のボタンが出る
+  await press(article(h), SHOW);
+  assert.ok(labels(bar(h)).includes(WRONG), String(labels(bar(h))));
+});
+
+test('「もう隠さない」で、その投稿を引用している投稿も、同じ画面ですぐ戻る', async () => {
+  const quote = { id: '5', handle: 'user_e', name: 'E', text: 'おひる' };
+  const h = await open({ posts: [quote, { id: '6', handle: 'user_f', name: 'F', text: 'これ見て', quote }], saved: { manualHidden: ['5'] } });
+  assert.deepEqual([state(h, 0), state(h, 1)], ['hide', 'hide']);
+  await press(article(h), SHOW);
+  await press(article(h), FREE);
+  await save(h, { manualHidden: [] });
+  assert.deepEqual([state(h, 0), state(h, 1)], ['show', 'show']);
+});
+
+test('「ネタバレが見えた」の取り消しは、隠したあとで開いていても、押す前に戻す', async () => {
+  const h = await open({ posts: [{ id: '5', handle: 'user_e', name: 'E', text: 'おひる' }] });
+  await menu(h, 0, /ネタバレが見えた/);
+  await press(article(h), SHOW);
+  assert.ok(labels(bar(h)).includes(FREE));
+  await save(h, { manualHidden: ['5'] }); // 背景が保存する
+  await press(toast(h), '取り消す');
+  assert.equal(state(h), 'show', '保存が変わるのを待たない（そのあいだ、いったんたたんだりしない）');
+  assert.equal(bar(h), null, '「自分で隠した投稿です」の帯を残さない');
+  assert.equal(h.counts.messages.unhidePost, 1);
+});
+
+test('自分で隠してあった投稿を開いて、もう一度「ネタバレが見えた」を押して取り消しても、前に隠したことは残る', async () => {
+  const h = await open({ posts: [{ id: '5', handle: 'user_e', name: 'E', text: 'おひる' }], saved: { manualHidden: ['5'] } });
+  await press(article(h), SHOW);
+  const before = labels(bar(h));
+  assert.ok(before.includes(FREE), String(before));
+  await menu(h, 0, /ネタバレが見えた/);
+  assert.equal(state(h), 'hide');
+  await press(toast(h), '取り消す');
+  assert.equal(state(h), 'show');
+  assert.deepEqual(labels(bar(h)), before);
+  await press(article(h), HIDE);
+  assert.equal(reason(h), '自分で隠した投稿です');
+  assert.deepEqual([h.counts.messages.hidePost, h.counts.messages.unhidePost], [undefined, undefined]);
+});
+
+test('始まる前に「隠さない人」にした人を、始まってから選び直して取り消すと、前の選択に戻る', async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const iso = (d) => new Date(Date.now() + d * DAY).toISOString();
+  const h = await open({
+    posts: [{ ...topicPost, id: '1' }, { ...topicPost, id: '2', media: '#3a6ea5, #c0d6df' }],
+    saved: {
+      trustedAuthors: { user_c: Date.now() - 9 * DAY },
+      remoteConfig: { version: 't', body: { earlyAccessDate: iso(-3), releaseDate: iso(1), endDate: iso(30) } },
+    },
+  });
+  const both = () => [state(h, 0), state(h, 1)];
+  assert.deepEqual(both(), ['show', 'blurMedia'], '画像だけ、また隠れている');
+  await press(article(h, 1), SHOW);
+  await press(article(h, 1), 'この人は隠さない（自分だけ）');
+  assert.deepEqual(both(), ['show', 'show']);
+  await press(toast(h), '取り消す');
+  assert.equal(state(h, 0), 'show', '前から出ていた投稿まで、たたまない');
+  // この画像は、押す前から開いていた。閉じ直すと、押す前と同じカバーになる
+  await press(article(h, 1), HIDE);
+  assert.deepEqual(both(), ['show', 'blurMedia']);
+});
+
+test('傘のボタンは、投稿を判定し直しても、測った場所のまま（X のボタンに重ならない）', async () => {
+  const h = await open({ posts: [wordPost] });
+  const btn = () => article(h).querySelector(':scope > .sf-menu-btn');
+  const first = btn();
+  first.style.cssText = 'right: 88px; top: 10px;'; // カーソルを乗せたときに測って決めた場所（placeMenuButton）
+  await press(article(h), SHOW);
+  await press(article(h), KNOWN);
+  assert.notEqual(btn(), first, 'ボタンは作り直される');
+  assert.equal(btn().style.cssText, 'right: 88px; top: 10px;');
+});

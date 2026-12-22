@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const SF = require('./load-shared.js');
-const { open, sleep, closeAll } = require('./content-harness.js');
+const { open, sleep, closeAll, hideTab } = require('./content-harness.js');
 const { page } = require('./e2e/fixture.js');
 
 test.afterEach(closeAll);
@@ -34,6 +34,8 @@ test('自分の投稿は、語・話題・画像のどれでも隠さない。�
 test('自分がほかの人の投稿を引用しているときは、ふつうに見る。自分が流した・自分を引用した投稿は、自分のせいでは隠さない', () => {
   assert.equal(judge({ text: 'これすごい ヴァルド', quotedId: '2', quotedHandle: 'someone' }), 'hide');
   assert.equal(judge({ text: 'これすごい', quotedId: '2', quotedHandle: 'ff_fan', hasMedia: true }), 'blurMedia', '引用元の人の画像');
+  assert.equal(judge({ text: 'つづき ヴァルド', quotedId: '2', quotedHandle: 'watashi' }), 'show', '自分の投稿を引用した、自分の投稿');
+  assert.equal(judge({ text: 'つづき ヴァルド', quotedId: '2', quotedHandle: null }), 'hide', 'だれの投稿か分からない引用');
   assert.equal(judge({ handle: 'someone', quotedId: '2', quotedHandle: 'watashi', hasMedia: true }, { relatedPostCount: () => 0 }), 'show');
   assert.equal(judge({ handle: 'someone', repostedBy: 'watashi', hasMedia: true }, { relatedPostCount: () => 0 }), 'show');
 });
@@ -70,13 +72,14 @@ test('X の上: 左の列があとから描かれても、次に投稿を判定�
   assert.equal(action(h, '12'), 'hide');
 });
 
-test('シークレットウィンドウで見た投稿は、「クリアしたら読む」にも、FF14 の話題を投稿した人の控えにも残さない', async () => {
+test('シークレットウィンドウで見た投稿は、「クリアしたら読む」にも、FF14 の話題を投稿した人の控えにも、隠した数にも残さない', async () => {
   const seen = async (incognito) => {
     const h = await open({ n: 6, incognito });
     await sleep(2600);
-    return [h.counts.messages.readLater || 0, h.counts.messages.relatedPosts || 0];
+    hideTab(h, true); // 数は、タブが裏に回ったときにまとめて送る
+    await sleep(50);
+    return ['readLater', 'relatedPosts', 'metrics'].map((k) => h.counts.messages[k] || 0);
   };
-  assert.deepEqual(await seen(true), [0, 0]);
-  const [later, related] = await seen(false);
-  assert.ok(later > 0 && related > 0);
+  assert.deepEqual(await seen(true), [0, 0, 0]);
+  assert.ok((await seen(false)).every((n) => n > 0));
 });

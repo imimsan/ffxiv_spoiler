@@ -833,7 +833,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   z-index: 2147483647;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   box-sizing: border-box;
   max-width: min(640px, 92vw);
   padding: 10px 12px 10px 14px;
@@ -852,6 +852,15 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 .sf-stop .sf-msg {
   flex: 1 1 auto;
+}
+@media (max-width: 480px) {
+  /* 狭い窓では、ボタンを次の行に送る（はみ出していた） */
+  .sf-stop {
+    flex-wrap: wrap;
+  }
+  .sf-stop .sf-msg {
+    flex-basis: 190px;
+  }
 }
 
 /* ---------- 投稿する前のネタバレ警告（仕様 2.21） ---------- */

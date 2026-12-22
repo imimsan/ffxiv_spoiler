@@ -84,13 +84,14 @@
     own: OWN,
     isOpen: (id) => revealed.has(id) || peeking.has(id),
     resultOf: (id) => resultCache.get(id),
-    reveal: (id) => {
-      if (!resultCache.has(id)) unread.add(id);
+    reveal: (id, why) => {
+      openedOutside(id, why);
       revealed.add(id);
+      keepWhy(id);
       rejudgeKey(id);
     },
-    peek: (id) => {
-      if (!resultCache.has(id)) unread.add(id);
+    peek: (id, why) => {
+      openedOutside(id, why);
       peekFor(id);
       rejudgeKey(id);
     },
@@ -176,9 +177,9 @@
     if (now < turnAt) return waitTurn(now);
     const before = ctx.level;
     applyState(state);
-    askStart();
-    if (ctx.level > before) turnNotice = before === 0 ? T.turn.opened(SF.levelName(ctx.level)) : T.turn.raised(SF.levelName(ctx.level));
+    if (!before && ctx.level) turnNotice = T.turn.opened(SF.levelName(ctx.level));
     sayTurn();
+    askStart();
   }
   // 知らせるのは、見ている画面だけ。隠れていたタブは、開いたときに伝える
   async function sayTurn() {
@@ -488,8 +489,13 @@
     return 'noid:' + h;
   }
 
+  // 傘のボタンを作り直すときは、前に測った場所に置く（カーソルが止まっていると測り直しが来ず、X のボタンに重なるため）
+  const btnAt = new WeakMap();
   function cleanup(article) {
-    article.querySelectorAll(':scope > .sf-menu-btn, :scope > .sf-menu').forEach((n) => n.remove());
+    article.querySelectorAll(':scope > .sf-menu-btn, :scope > .sf-menu').forEach((n) => {
+      if (n.style.cssText) btnAt.set(article, n.style.cssText);
+      n.remove();
+    });
     article.querySelectorAll(BARS).forEach((n) => {
       if (n.closest(sel.article) === article) n.remove();
     });
@@ -605,6 +611,7 @@
   if (HL) CSS.highlights.set('sf-word', HL);
   const hlRanges = new WeakMap();
   function wordsFor(key) {
+    if (feedbackDone.has(key)) return []; // 「この語は間違い」などで直したあと（取り消すまで）は、もう隠すもとではない
     const v = viewed.get(key);
     const res = (v && v.result) || revealedWhy.get(key);
     return res && Array.isArray(res.matched) ? res.matched.filter(Boolean) : [];
@@ -866,7 +873,7 @@
     } else if (k in d) delete d[k];
   }
 
-  // シークレットウィンドウか。見た投稿の控え（クリアしたら読む・FF14 の話題を投稿した人）を、パソコンに残さない
+  // シークレットウィンドウか。見た投稿の控え（クリアしたら読む・FF14 の話題を投稿した人・隠した数）を、パソコンに残さない
   const incognito = !!(chrome.extension && chrome.extension.inIncognitoContext);
 
   // FF14 の話題の投稿は、2 秒ぶんまとめて背景に送る（1 件ごとにやりとりしない）
@@ -932,7 +939,8 @@
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
     if (ctx.level > 0 && result.stage !== 'off' && result.stage !== 'mine') {
-      article.appendChild(menuButton(article, info, key, result));
+      const b = article.appendChild(menuButton(article, info, key, result));
+      if (btnAt.has(article)) b.style.cssText = btnAt.get(article);
     }
     article.dataset.sfDone = '1';
     if (focusNext && focusNext.key === key && performance.now() < focusNext.until && document.activeElement === document.body) {
@@ -986,12 +994,26 @@
   // 画像・人・話題の語が理由で開いた投稿に、あとから（さらに表示・投稿を開いた・翻訳・カード）ネタバレ語や断り書きが出てきたか。
   // 開くときには伝えていない理由なので、もう一度隠して聞く。X が中身を出し入れし続けてもかならず開けるように、3 回まで
   const STRONG = [SF.REASON.SPOILER, SF.REASON.CARE];
+  const MILD = [SF.REASON.MEDIA_ALL, SF.REASON.AUTHOR, SF.REASON.RELATED]; // ほかの理由では、ネタバレかもしれないと伝えてから開いている
   const byText = (info) => STRONG.includes(SF.judge(info, Object.assign({}, ctx, { cache: null, manualHidden: null, sharedHidden: null })).reason);
   function grew(key, info) {
     if (!isOpen(key) || askedAgain.get(key) >= 3) return false;
     const v = viewed.get(key);
     if (!v || !v.info) return unread.has(key) && byText(info);
-    return v.info.text !== info.text && byText(info) && !byText(v.info);
+    return MILD.includes(v.result.reason) && v.info.text !== info.text && byText(info) && !byText(v.info);
+  }
+  // 拡大表示の案内（guard.js）から、why の理由で開いた。投稿のカバーから開いたときと同じように控える（前に別の理由で見たときの控えとは比べない）。
+  // 投稿がまだ画面にないときは、文が届いてから確かめる（unread）
+  function openedOutside(id, why) {
+    const told = resultCache.get(id);
+    const a = document.querySelector(`[data-sf-key="${id}"]`);
+    if (a) {
+      const result = told && told.reason === why ? told : { action: SF.ACTION.BLUR_MEDIA, reason: why };
+      viewed.set(id, { result, info: Object.assign(SF.extract(a, sel), told && { by: told.by }) });
+    } else {
+      viewed.delete(id);
+      if (MILD.includes(why)) unread.add(id);
+    }
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
@@ -1101,13 +1123,8 @@
       fix.push(
         button(T.unhide.label, online(() => {
           const { id } = v.info;
-          localHidden.delete(key);
-          if (id) {
-            // 保存を待たずに、この画面へすぐ反映する
-            ctx.manualHidden = new Set([...ctx.manualHidden].filter((x) => x !== id));
-            resultCache.delete(id);
-            send({ type: 'unhidePost', id });
-          }
+          unmark(key, id);
+          if (id) send({ type: 'unhidePost', id });
           // ネタバレ語など、ほかの理由でも隠れる投稿は、開いたまま、その理由の帯に替える（押したとたんにたたむと、効かなかったように見える）
           const other = SF.judge(v.info, ctx);
           const free = other.action === SF.ACTION.SHOW;
@@ -1134,6 +1151,14 @@
     return withFix(bar, fix);
   }
 
+  // 自分で隠した印を、保存を待たずにこの画面から外す（この投稿を引用している投稿も）
+  function unmark(key, id) {
+    localHidden.delete(key);
+    if (!id) return;
+    ctx.manualHidden = new Set([...ctx.manualHidden].filter((x) => x !== id));
+    rejudgeSome(new Set(), new Set([id]));
+  }
+
   // 「FF14 勢」が理由のとき、その理由になった人（本人・引用元・リポストした人。画面にいなければ、前に見たときの控え info.by）
   function blamedAuthor(info) {
     const hit = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].find(([h, name]) => SF.blame(h, name, info, ctx));
@@ -1158,8 +1183,11 @@
   function placeholder(article, result, info, key) {
     // 理由に語そのものは書かない（仕様 2.8）
     const ph = D.cover(T.cover.title, T.cover.reason[result.reason] || '', viewOf(key), lookButtons(article, result, info, key));
-    // 5 秒見て隠し直したあとは、判断の報告を 2 段目に出す
-    return withFix(ph, [...knownButton(key, seenWhy(key)), ...feedbackButtons(article, key, 'small')]);
+    // 5 秒見て隠し直したあとは、判断の報告を 2 段目に出す。見たあとで理由が変わったら、もう一度見るまで出さない
+    // （「この語を外す」が、カバーの言う語ではなく、前に見たときの語を外してしまう）
+    const seen = seenWhy(key);
+    const same = seen && seen.reason === result.reason && String(seen.matched || '') === String(result.matched || '');
+    return same ? withFix(ph, [...knownButton(key, seen), ...feedbackButtons(article, key, 'small')]) : ph;
   }
 
   // 画像のカバー: 操作を画像の枠の中に置く（帯を足さないので、投稿の高さは変わらない）。
@@ -1447,6 +1475,7 @@
         'flag',
         'ネタバレが見えた（この投稿を隠す）',
         () => {
+          const marked = ctx.manualHidden.has(info.id); // もう自分で隠してあり、開いて見ていた投稿
           const wasOpen = revealed.delete(key);
           peeking.delete(key); // 5 秒だけ見ているあいだに押したときも、すぐ隠す
           const why = revealedWhy.get(key);
@@ -1455,12 +1484,17 @@
           localHidden.add(key);
           rejudgeKey(key);
           const undo = () => {
-            localHidden.delete(key);
+            if (marked) localHidden.delete(key);
+            else unmark(key, info.id);
+            // 隠したあとで、もう一度開いていても、押す前に戻す
             if (wasOpen) revealed.add(key);
+            else revealed.delete(key);
             if (why) revealedWhy.set(key, why);
             if (seen) viewed.set(key, seen);
+            else viewed.delete(key);
             rejudgeKey(key);
           };
+          if (marked) return toastUndo('この投稿を隠しました', 'この投稿を元に戻しました', undo); // たたみ直すだけ。報告は、前に隠したときに送ってある
           if (!info.id) return toastUndo('この画面で隠しました（この投稿は、みんなには報告できません）', 'この投稿を元に戻しました', undo);
           send({ type: 'hidePost', id: info.id }).then((r) => {
             if (!r) return toastUndo('この画面で隠しました。みんなへの報告は送れませんでした', 'この投稿を元に戻しました', undo);
@@ -1497,9 +1531,10 @@
       } else if (trust || SF.authorStatus(h, info.displayName, ctx)) {
         item('closed', T.trust.menu(h), online(() => trustNow(h)));
       } else {
+        const was = ctx.manualAuthors[h] === false ? false : null; // 「FF14 をしていない人だ」と報告してあった人なら、取り消したときに報告へ戻す
         item('userPlus', `@${h} を FF14 勢に登録`, online(() => {
           setAuthorNow(h, true);
-          toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します${canReport() ? '。ほかの人からも登録が届くと、みんなのリストに入ります' : ''}`, '取り消しました', () => setAuthorNow(h, null));
+          toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します${canReport() ? '。ほかの人からも登録が届くと、みんなのリストに入ります' : ''}`, '取り消しました', () => setAuthorNow(h, was));
         }));
       }
     }
@@ -1518,20 +1553,22 @@
     rejudgeSome(new Set([handle]), new Set());
     return send({ type: 'setAuthor', handle, isFF14 });
   }
-  function setTrustedNow(handle, on) {
-    setPerson('trustedAuthors', handle, on ? Date.now() : null);
-    if (ctx.manualAuthors[handle] === on) setPerson('manualAuthors', handle, null);
+  // undo は「取り消す」のとき。前から「隠さない人」だったなら、その日付（since）に戻す。ほかの登録には触らない
+  function setTrustedNow(handle, on, undo) {
+    setPerson('trustedAuthors', handle, on ? Date.now() : (undo && undo.since) || null);
+    if (!undo && ctx.manualAuthors[handle] === on) setPerson('manualAuthors', handle, null);
     rejudgeSome(new Set([handle]), new Set());
-    return send({ type: 'setTrusted', handle, on });
+    return send({ type: 'setTrusted', handle, on, undo });
   }
   // 「この人は隠さない」。みんなのリストに入っている人のときだけ、まちがいの報告（みんなに届く）を、別の一手として出す
   function trustNow(handle, onUndo) {
     const before = ctx.manualAuthors[handle] === true; // 自分で登録していた人なら、取り消したときに登録へ戻す
+    const since = ctx.trustedAuthors[handle] || 0; // 始まる前に選んであった人（画像だけ、また隠れていた）なら、前の日付
     const listed = !before && ctx.sharedAuthors.has(handle) && ctx.manualAuthors[handle] !== false && canReport();
     setTrustedNow(handle, true);
     const undo = async () => {
       if (onUndo) onUndo();
-      await setTrustedNow(handle, false);
+      await setTrustedNow(handle, false, { since });
       if (before) await setAuthorNow(handle, true);
     };
     toastUndo(T.trust.toast(handle, ctx.level >= 5), T.trust.undone(handle), undo, listed && [
@@ -1595,6 +1632,7 @@
 
   let metricsTimer = null;
   function recordMetrics(result, ms, id) {
+    if (incognito) return;
     const d = metricsDelta || (metricsDelta = { judged: 0, totalMs: 0, maxMs: 0, stages: {}, actions: {}, ids: [] });
     d.judged += 1;
     d.totalMs += ms;
@@ -1798,18 +1836,21 @@
     // 中身が変わった投稿は、それまで描かない（投稿が多いと 1 回では終わらず、前の判定のまま何コマか見えていた）
     if (document.hidden) {
       hiddenDirty = true;
-      const near = `${sel.article}, ${QUIET}`;
+      const near = `time, [role="group"], ${sel.article}`;
+      let late = false; // 投稿の中身か、投稿そのものが足された
       for (const r of records) {
         const n = r.target;
         const text = r.type === 'characterData';
         if (text ? quietText.has(n) : !r.addedNodes.length) continue;
         const t = text ? n.parentElement : n;
-        const a = t && t.closest(near); // 投稿か、見なくてよいところの、近いほう
+        const a = t && t.closest(near); // 投稿か、経過時間・いいねの数の、近いほう
+        if (!text && (!a || a.matches(sel.article))) late = true;
         if (!a) continue;
         if (a.dataset.sfDone) {
-          if (text || [...r.addedNodes].some(notOwn)) delete a.dataset.sfDone;
+          if ((text || [...r.addedNodes].some(notOwn)) && !within(t, a, QUIET)) delete a.dataset.sfDone;
         } else if (text && !a.matches(sel.article)) quietText.add(n);
       }
+      if (late) guard.late();
       return;
     }
     const start = performance.now();
@@ -2259,23 +2300,33 @@
     }, 1000);
   }
 
-  // アーリーアクセスが始まったのに、ゆるめのまま・「ずっと」閉じたままの人へ、答えるまで 1 日 1 回だけ聞く。
-  // 勝手には変えない。時間で自分からひらく人・始まってから自分で閉じた人には聞かない
+  // アーリーアクセスが始まったとき。予約した人には、強くなったことを 1 回だけ伝える（その日に X を開いていなかった人にも）。
+  // ゆるめのまま・「ずっと」閉じたままの人には、答えるまで 1 日 1 回だけ聞く。勝手には変えない。
+  // 時間で自分からひらく人・始まってから自分で閉じた人には聞かない
   const DAY = 86400000;
   async function askStart() {
     const now = Date.now();
     const start = SF.startTime(config);
     if (!ctx || stopped || document.hidden || now < start || now >= start + 14 * DAY) return;
+    const opened = turnNotice; // 「傘をひらきました（強さ）」と、いま伝えているところ
+    const booked = () => ctx.level > SF.effectiveLevel(Object.assign({}, state.settings, { startLevel: 0 }), config);
     // 聞く相手なら、傘を閉じているかどうかを返す
     const who = () => {
       const s = state.settings || {};
       const off = SF.umbrellaState(s, config) === 'off';
       return (off ? s.offUntil || s.offAt >= start : ctx.level < 1 || ctx.level >= 3) ? null : { off };
     };
-    if (!who()) return;
+    if (!booked() && !who()) return;
     try {
       const { startAskedAt } = await chrome.storage.local.get('startAskedAt');
-      if (startAskedAt === 'done' || now - (startAskedAt || 0) < DAY) return;
+      if (startAskedAt === 'done') return;
+      if (booked()) {
+        await chrome.storage.local.set({ startAskedAt: 'done' });
+        await calm();
+        if (!opened && booked()) toast(T.turn.raised(SF.levelName(ctx.level)), { ms: 8000 });
+        return;
+      }
+      if (now - (startAskedAt || 0) < DAY) return;
       await chrome.storage.local.set({ startAskedAt: now });
       await calm();
       if (!who()) return; // 待っているあいだに、自分で変えた
@@ -2327,7 +2378,7 @@
     guard.stop();
     if (HL) HL.clear();
     if (dynStyle) dynStyle.remove();
-    document.querySelectorAll('[data-sf-done]').forEach((a) => {
+    document.querySelectorAll('[data-sf-done], [data-sf-action]').forEach((a) => {
       cleanup(a);
       for (const k of Object.keys(a.dataset)) if (/^sf[A-Z]/.test(k)) delete a.dataset[k];
     });

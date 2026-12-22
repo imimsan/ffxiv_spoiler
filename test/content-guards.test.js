@@ -1,7 +1,7 @@
 // 押しまちがい・押しっぱなし・X の描き直しで、隠したものが見えたり、押せるものがなくなったりしないこと
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { open, sleep, closeAll } = require('./content-harness.js');
+const { open, sleep, closeAll, hideTab } = require('./content-harness.js');
 
 test.afterEach(closeAll);
 
@@ -124,11 +124,6 @@ test('語で隠れていた投稿を開いて「ネタバレが見えた」を�
 
 // ---------- X の描き直し ----------
 const text = (h, i = 0) => article(h, i).querySelector('[data-testid="tweetText"]');
-// タブを隠す・戻す
-const hideTab = (h, hidden) => {
-  Object.defineProperty(h.w.document, 'hidden', { configurable: true, get: () => hidden });
-  h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));
-};
 
 test('裏のタブで中身が変わった投稿は、確かめるまで描かない（いいねの数などは別）', async () => {
   const h = await open({ posts: [photoPost, { id: '3', handle: 'user_c', name: 'C', text: 'おひる' }] });

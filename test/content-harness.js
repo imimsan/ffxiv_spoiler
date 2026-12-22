@@ -39,11 +39,12 @@ function tweets(n) {
 
 // posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）。html・url: ページごと自分で決めるとき
 // saved: 保存されているものを差し替える・足す。get: 保存の読み出しをまねる（読めないときの試験用。real は本来の読み出し）
-// incognito: シークレットウィンドウのまね
-async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get, html, url = 'https://x.com/home', incognito = false } = {}) {
+// incognito: シークレットウィンドウのまね。hidden: 裏で開いたタブのまね（投稿は、見るまで判定されない）
+async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get, html, url = 'https://x.com/home', incognito = false, hidden = false } = {}) {
   const SF = require('./load-shared.js');
   const dom = new JSDOM(html || page({ theme: 'dark', tweets: posts || tweets(n) }), { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
+  if (hidden) hideTab({ w }, true);
   const data = {
     settings,
     myWords: SF.encode([{ v: 'ヴァルド', kind: 'spoiler' }]),
@@ -113,8 +114,16 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
   const h = { w, data, set, calls, counts, inject, close: () => w.close() };
   opened.push(h);
   // 最初の判定が終わるまで待つ（最長 20 秒）。jsdom では本物の Chrome よりずっと時間がかかり、混んだ機械では決まった時間の待ちでは足りない
-  for (let t = 0; t < 400 && w.document.querySelector('article:not([data-sf-done]):not(article article)'); t++) await sleep(50);
+  for (let t = 0; !hidden && t < 400 && w.document.querySelector('article:not([data-sf-done]):not(article article)'); t++) await sleep(50);
   return h;
 }
 
-module.exports = { open, run, sleep, closeAll };
+// タブを裏にする・戻す
+function hideTab(h, hidden) {
+  const { document } = h.w;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+  document.dispatchEvent(new h.w.Event('visibilitychange'));
+}
+
+module.exports = { open, run, sleep, closeAll, hideTab };

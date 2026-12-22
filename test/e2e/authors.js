@@ -137,7 +137,7 @@ const TWEETS = [
     await p.reload();
     await judged();
     assert.deepEqual(await actions(), ['show', 'hide', 'hide', 'show', 'blurMedia']);
-    assert.match(await post(4).locator('.sf-mcover').textContent(), /始まったので、また隠しています/);
+    assert.match(await post(4).locator('.sf-mcover').textContent(), /8\.0 が始まったので、また隠します/);
     await post(4).locator('.sf-mcover button:has-text("表示する")').click();
     await post(4).locator('button:has-text("この人は隠さない")').click();
     await p.waitForSelector('.sf-toast >> text=@listed_ff は、もう隠しません');

@@ -7,7 +7,7 @@
 (function (root) {
   const SF = root.SF || (root.SF = {});
 
-  // host: { ctx(), sel(), own（自分の部品の目印）, isOpen(id), resultOf(id), reveal(id), peek(id) }
+  // host: { ctx(), sel(), own（自分の部品の目印）, isOpen(id), resultOf(id), reveal(id, 案内した理由), peek(id, 案内した理由) }
   SF.makeGuard = function makeGuard(host) {
     const { el, button, icon, cover: ticket } = SF.dom;
     const T = SF.TEXT;
@@ -151,8 +151,8 @@
       const id = at[2];
       const pic = T.media.reason[why]; // 画像だけを隠す理由（それ以外は、投稿ごと隠している）
       card = ticket(pic ? T.media.title(at[3] === 'video') : T.cover.title, pic || T.cover.reason[why] || '', 0, [
-        button(T.cover.peek, () => host.peek(id), 'small'),
-        button(T.cover.show, () => host.reveal(id), 'small'),
+        button(T.cover.peek, () => host.peek(id, why), 'small'),
+        button(T.cover.show, () => host.reveal(id, why), 'small'),
       ]);
       card.classList.add('sf-viewer-card');
       html.appendChild(card);
@@ -165,23 +165,59 @@
     // ---------- タブの題名 ----------
     let masked = null; // 自分で書いた題名
     let real = null; // 隠す前の題名
-    // 開いている投稿を画面で隠しているかに合わせる。まだ画面にないとき（裏で開いたタブなど）は、題名の文字と投稿者で決める
+    let realOf = ''; // real は、どの投稿のページで書かれたか（投稿のページでなければ ''）
+    const openPost = () => (POST.exec(location.pathname) || [])[2] || '';
+    const COUNT = /^\(\d+\+?\) /; // 題名の頭に付く、通知の数
+    // 前の版が伏せていた題名を引き継ぐ（stop）
+    if (html.dataset.sfTitle !== undefined) {
+      masked = document.title;
+      real = html.dataset.sfTitle;
+      realOf = openPost();
+      delete html.dataset.sfTitle;
+    }
+    // 開いている投稿を画面で隠しているかに合わせる。まだ画面にないときは、題名の文字と投稿者で決める
     function titleHidden() {
       if (!on()) return false;
       const m = POST.exec(location.pathname);
       if (m && host.isOpen(m[2])) return false;
-      if (words(real)) return true;
+      // 判定し直すのを待っている投稿（data-sf-done がない）でも、前の判定で決める。裏のタブでは、戻るまで判定し直さない
+      const a = m && document.querySelector(`[data-sf-key="${m[2]}"][data-sf-action]`);
+      const mine = a && m[1].toLowerCase() === host.ctx().me && a.dataset.sfAction !== HIDE; // 自分の投稿は、語があっても隠さない
+      if (words(real) && !mine) return true;
       if (!m) return false;
-      const a = document.querySelector(`[data-sf-key="${m[2]}"][data-sf-done]`);
       if (a) return a.dataset.sfAction === HIDE;
-      return SF.judge({ id: m[2], text: SF.normalize(real), handle: m[1].toLowerCase(), displayName: '', hasMedia: false }, Object.assign({}, host.ctx(), { cache: null })).action === HIDE;
+      const post = unjudged(m[2]) || { id: m[2], text: SF.normalize(real), handle: m[1].toLowerCase(), displayName: '', hasMedia: false };
+      return SF.judge(post, Object.assign({}, host.ctx(), { cache: null })).action === HIDE;
     }
+    // 裏で開いたタブでは、投稿が届いても、見るまで判定しない。届いていれば、その中身で決める
+    // （題名の文字だけでは、「ひかる@Tiamat」のような名前や、「ネタバレ」とだけ書いた 1 行目が分からない）
+    function unjudged(id) {
+      const sel = host.sel();
+      const seen = new Set();
+      for (const n of document.querySelectorAll(`[href*="/status/${id}"], [data-href*="/status/${id}"]`)) {
+        const a = n.closest(sel.article) || n.querySelector(sel.article);
+        if (!a || seen.has(a)) continue;
+        seen.add(a);
+        const info = SF.extract(a, sel);
+        if (info.id === id) return info;
+      }
+      return null;
+    }
+    // 裏のタブに中身が届いた: 開いた投稿の題名が、まだ出たままなら、見直す
+    const late = () => masked === null && POST.test(location.pathname) && title();
     function title() {
-      if (document.title !== masked) real = document.title;
+      const id = openPost();
+      const now = document.title;
+      // さっきと違えば、X が書いた題名。通知の数だけが変わったときは、まだ前の画面の題名のまま
+      if (now !== (masked === null ? real : masked)) {
+        if (real === null || now === real || now.replace(COUNT, '') !== real.replace(COUNT, '')) realOf = id;
+        real = now;
+      }
       if (!real) return;
-      if (titleHidden()) {
-        const n = /^\(\d+\+?\) /.exec(real); // 通知の数は残す
-        masked = (n ? n[0] : '') + T.line.tab;
+      // 画面を移っても、X が書き直すまで、題名は前の投稿のまま。伏せていたなら、移った先で決めずに伏せておく
+      const left = masked !== null && realOf !== id && on() && !host.isOpen(realOf);
+      if (left || titleHidden()) {
+        masked = (COUNT.exec(real) || [''])[0] + T.line.tab; // 通知の数は残す
         if (document.title !== masked) document.title = masked;
       } else if (masked !== null) {
         masked = null;
@@ -238,7 +274,7 @@
       sync(id);
       document.querySelectorAll(`a[href*="/status/${id}/"]`).forEach(shots);
     }
-    // やめる（新しい版に交代する）: 足したものと題名をもどす
+    // やめる（新しい版に交代する）: 足したものをもどす
     function stop() {
       document.querySelectorAll('[data-sf-stray]').forEach(uncover);
       document.querySelectorAll('[data-sf-shot]').forEach((a) => delete a.dataset.sfShot);
@@ -246,7 +282,8 @@
       card = null;
       clearTimeout(veilTimer);
       dropVeil();
-      if (masked !== null && document.title === masked) document.title = real;
+      // 伏せた題名は、新しい版が受け取る（もどすと、設定を読み終えるまで、隠した投稿の文がタブに出る）
+      if (masked !== null && document.title === masked) html.dataset.sfTitle = real;
       masked = null;
     }
 
@@ -262,7 +299,7 @@
       }
     };
     // touch: 投稿の外で足された・変わった要素（監視から）
-    const api = { url, title, touch: (n) => dirty.add(n), run, recheck, refresh, sync, changed, stop };
+    const api = { url, title, late, touch: (n) => dirty.add(n), run, recheck, refresh, sync, changed, stop };
     return Object.fromEntries(Object.entries(api).map(([k, fn]) => [k, safe(k, fn)]));
   };
 })(globalThis);

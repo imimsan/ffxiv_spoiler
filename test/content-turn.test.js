@@ -1,7 +1,7 @@
 // 時間がきたら、開いたままの X の画面が自分で守り始めるか（再読み込み・ポップアップの操作なしで）
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { open, sleep, closeAll } = require('./content-harness.js');
+const { open, sleep, closeAll, hideTab: hide } = require('./content-harness.js');
 
 test.after(closeAll);
 
@@ -11,11 +11,6 @@ const posts = [
 ];
 const state = (h) => [...h.w.document.querySelectorAll('article')].map((a) => a.dataset.sfAction || '(まだ)');
 const toast = (h) => (h.w.document.querySelector('.sf-toast') || {}).textContent || '';
-const hide = (h, hidden) => {
-  Object.defineProperty(h.w.document, 'hidden', { configurable: true, get: () => hidden });
-  Object.defineProperty(h.w.document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
-  h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));
-};
 // 画面を作るのに時間がかかる混んだ機械でも結果が変わらないよう、余裕を持って閉じ、時間がくるのを待つ
 const CLOSED_MS = 2500;
 const closed = () => ({ level: 0, levelChosen: true, lastLevel: 3, offAt: Date.now(), offUntil: Date.now() + CLOSED_MS });
@@ -95,6 +90,38 @@ test('「ずっと」閉じたままの人にも聞く。「このまま」と�
   const again = await openStarted(off, { startAskedAt: 'done' });
   await sleep(2500);
   assert.equal(toast(again), '');
+});
+
+// 予約した強さは、アーリーアクセスの日に自分から効く。その日に X を開いていなかった人にも、次に開いたときに伝える
+test('予約で強くなったことを、開いているあいだでも・あとから開いたときでも、1 回だけ伝える', async () => {
+  const booked = { level: 3, levelChosen: true, startLevel: 5 };
+  const late = await openStarted(booked);
+  assert.deepEqual(state(late), ['hide', 'show']);
+  await until(() => toast(late), '知らせ');
+  assert.match(toast(late), /アーリーアクセスが始まったので、予約どおり、守りを「がっちり」に上げました/);
+  assert.equal(late.data.startAskedAt, 'done');
+  // 見ているあいだに、その日になった
+  const soon = Date.now() + 2500;
+  const remoteConfig = started();
+  remoteConfig.body.earlyAccessDate = iso(soon);
+  const live = await open({ posts, settings: { ...booked, level: 1 }, saved: { remoteConfig, introSeen: 1 } });
+  await until(() => toast(live), '知らせ');
+  assert.ok(Date.now() >= soon);
+  assert.match(toast(live), /予約どおり、守りを「がっちり」に上げました/);
+  // もう伝えた・自分で強くした・閉じていた傘が予約の強さでひらいた（「傘をひらきました（がっちり）」で伝わる）
+  const off = { level: 0, levelChosen: true, lastLevel: 3, startLevel: 5, offAt: Date.now() - DAY, offUntil: 'start' };
+  remoteConfig.body.earlyAccessDate = iso(Date.now() + 2500);
+  const [told, strong, opening] = await Promise.all([
+    openStarted(booked, { startAskedAt: 'done' }),
+    openStarted({ level: 5, levelChosen: true, startLevel: 5 }),
+    open({ posts, settings: off, saved: { remoteConfig, introSeen: 1 } }),
+  ]);
+  await until(() => toast(opening), '知らせ');
+  assert.match(toast(opening), /傘をひらきました（がっちり）/);
+  await until(() => opening.data.startAskedAt === 'done', '控え');
+  await sleep(2500);
+  assert.match(toast(opening), /傘をひらきました（がっちり）/, '同じことを 2 回言わない');
+  assert.deepEqual([toast(told), toast(strong)], ['', '']);
 });
 
 test('ふつう以上の人・時間でひらく人・始まってから自分で閉じた人・今日もう聞いた人には、聞かない', async () => {

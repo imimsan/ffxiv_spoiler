@@ -261,7 +261,7 @@
   }
 
   // 自分の投稿か。自分で書いたものはネタバレにならないので、隠さない。ほかの人の投稿を引用しているときは、ふつうに見る
-  const isMine = (info, ctx) => !!ctx.me && info.handle === ctx.me && !info.quotedId && !info.quotedHandle;
+  const isMine = (info, ctx) => !!ctx.me && info.handle === ctx.me && (info.quotedHandle ? info.quotedHandle === ctx.me : !info.quotedId);
 
   /**
    * 1 件の投稿を判定する。
