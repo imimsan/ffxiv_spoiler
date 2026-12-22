@@ -191,3 +191,32 @@ test('引用の枠の中かどうかを見分ける（旧 X は role="link" の�
   assert.equal(SF.inQuote(dom.window.document.querySelector('#x-author'), outer), false);
   assert.equal(SF.inQuote(dom.window.document.querySelector('#xq-author'), outer), true);
 });
+
+// X は絵文字を画像で描く。「ねこ🐈@Tiamat」という名前は「ねこ」＋画像＋「@Tiamat」に分かれ、名前の中の「@Tiamat」が ID に見えていた。
+// そのまま登録すると、@tiamat という別の人を、みんなのリストに送ってしまう
+test('表示名の中の「@…」を、その人の ID と取り違えない', () => {
+  const one = (user) => SF.extract(new JSDOM(`<article data-testid="tweet"><div data-testid="User-Name">${user}<a href="/neko_gohan/status/5"><time>1分</time></a></div><div data-testid="tweetText">猫</div></article>`).window.document.querySelector('article'));
+  const emoji = '<img alt="🐈" src="data:,">';
+  const at = '<a href="/neko_gohan"><span>@neko_gohan</span></a>';
+  for (const [user, why] of [
+    [`<a role="link" href="/neko_gohan"><span><span>ねこ</span>${emoji}<span>@Tiamat</span></span></a>${at}`, '絵文字のあとの @'],
+    [`<a role="link" href="/neko_gohan"><span><span>@someone</span></span></a>${at}`, '名前が @ だけ'],
+    [`<span><span>ねこ</span>${emoji}<span>@Tiamat</span></span><span>@neko_gohan</span>`, '名前がリンクでない'],
+    [`<a role="link" href="/neko_gohan"><span>ねこ${emoji}</span></a>`, '@ の行がない'],
+  ]) assert.equal(one(user).handle, 'neko_gohan', why);
+  // 引用の中では、名前がリンクになっていない
+  const q = new JSDOM(`<article data-testid="tweet"><div data-testid="User-Name"><a role="link" href="/mog"><span>もぐ</span></a><a href="/mog"><span>@mog</span></a><a href="/mog/status/5"><time>1分</time></a></div><div data-testid="tweetText">これ</div>
+    <div role="link"><div data-testid="User-Name"><div><span><span>ねこ</span>${emoji}<span>@Tiamat</span></span></div><div><span>@neko_gohan</span></div><time>2時間</time></div><div data-testid="tweetText">猫</div></div></article>`);
+  const info = SF.extract(q.window.document.querySelector('article'));
+  assert.deepEqual([info.handle, info.quotedHandle], ['mog', 'neko_gohan']);
+});
+
+test('絵文字の画像は、断り書きを見る文にだけ入れる（「⚠️ネタバレ⚠️」を見落とさないように）', () => {
+  const img = (e) => `<img alt="${e}" draggable="false" src="data:,">`;
+  const dom = new JSDOM(`<article data-testid="tweet"><div data-testid="tweetText"><span>8.0おわった</span>${img('⚠️')}<span>ネタバレ</span>${img('⚠️')}<span>あの人が帰ってきた</span></div></article>`);
+  const info = SF.extract(dom.window.document.querySelector('article'));
+  assert.equal(info.rawText, '8.0おわった⚠️ネタバレ⚠️あの人が帰ってきた');
+  assert.equal(info.text, SF.normalize('8.0おわったネタバレあの人が帰ってきた'));
+  assert.equal(SF.hasCare(info.rawText, info.text), true);
+  assert.equal(dom.window.document.querySelectorAll('img').length, 2, '画面の絵文字には触らない');
+});

@@ -11,21 +11,21 @@
     return m ? m[1] : null;
   }
 
+  // 表示名は自由に書けて、「ねこ🐈@Tiamat」のように絵文字（画像）を挟むと、「@Tiamat」だけの部品ができる。
+  // 最初の「@…」を ID とすると別の人と取り違えるので、名前のリンクの行き先（/ID）と同じもの、なければ最後のもの（本人の ID は表示名のあとに出る）を使う
   function parseUser(el) {
     if (!el) return { handle: null, displayName: '' };
+    const nameLink = el.querySelector('a[role="link"]') || el.querySelector('a');
+    const m = nameLink && /^\/([A-Za-z0-9_]{1,15})(?:$|[/?])/.exec(nameLink.getAttribute('href') || '');
+    const linked = m ? m[1].toLowerCase() : null;
     let handle = null;
-    let displayName = '';
     for (const span of el.querySelectorAll('span')) {
       const t = (span.textContent || '').trim();
-      if (!handle && /^@[A-Za-z0-9_]{1,15}$/.test(t)) handle = t.slice(1).toLowerCase();
+      if (!/^@[A-Za-z0-9_]{1,15}$/.test(t)) continue;
+      handle = t.slice(1).toLowerCase();
+      if (handle === linked) break;
     }
-    const nameLink = el.querySelector('a[role="link"]') || el.querySelector('a');
-    if (nameLink) displayName = (nameLink.textContent || '').trim();
-    if (!handle && nameLink) {
-      const m = /^\/([A-Za-z0-9_]{1,15})(?:$|[/?])/.exec(nameLink.getAttribute('href') || '');
-      if (m) handle = m[1].toLowerCase();
-    }
-    return { handle, displayName };
+    return { handle: handle || linked, displayName: nameLink ? (nameLink.textContent || '').trim() : '' };
   }
 
   // 引用された投稿の中の要素か。旧 X は role="link" の枠、新しい X は投稿の中の article が引用。
@@ -93,6 +93,16 @@
     return t;
   }
 
+  // X は絵文字を画像（<img alt="⚠️">）で描くので、textContent では消える。
+  // 「⚠️ネタバレ⚠️」のような断り書きの印を読めるよう、断り書きを見る文（rawText）にだけ alt を足す
+  function withEmoji(el) {
+    const imgs = el.getElementsByTagName('img');
+    if (!imgs.length) return el.textContent || '';
+    const c = el.cloneNode(true);
+    for (const i of [...c.getElementsByTagName('img')]) i.replaceWith(i.getAttribute('alt') || '');
+    return c.textContent;
+  }
+
   /**
    * 投稿 ID、本文、ハッシュタグ、投稿者（表示名・ID）、引用元、画像の有無を取り出す。
    * 本文は表記をそろえた（正規化した）ものを返す。
@@ -130,11 +140,13 @@
 
     // 本文（ハッシュタグは本文内のリンクとして含まれる）＋リンクカードの文字
     const parts = [];
+    const marks = []; // 同じ文に絵文字を足したもの
     // 旧・新の目印が同じ本文の外側と内側に当たったときは、外側だけを使う（同じ文を 2 回読まない）
     for (const el of article.querySelectorAll(sel.text)) {
       const outer = el.parentElement && el.parentElement.closest(sel.text);
       if (outer && article.contains(outer)) continue;
       parts.push(el.textContent || '');
+      marks.push(withEmoji(el));
     }
     for (const el of article.querySelectorAll(sel.card)) parts.push(ownText(el));
     // 投稿者が画像に付けた説明文（alt）。X が自動で付ける「画像」などは除く（仕様 2.16）
@@ -147,7 +159,7 @@
     const base = id ? '' : SF.normalize(parts.join('\n')); // 投稿 ID がないときの目印に使う（票の数・残り時間などで変わらない分）
     const rest = restText(article, sel);
     if (rest) parts.push(rest);
-    const rawText = parts.join('\n');
+    const rawText = marks.concat(parts.slice(marks.length)).join('\n');
 
     // 名前の行: 引用の枠の外にある最初のものが投稿者、枠の中のものが引用元の投稿者
     const users = [...article.querySelectorAll(sel.user)];
@@ -172,7 +184,7 @@
       quotedId,
       rawText,
       base,
-      text: SF.normalize(rawText),
+      text: SF.normalize(parts.join('\n')),
       handle: main.handle,
       displayName: main.displayName,
       quotedHandle: quoted.handle,

@@ -45,6 +45,8 @@
       // 判定の届かない「おすすめユーザー」などの枠。ホームと話題を検索でだけ隠す（仕様 2.21）
       recommend:
         '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',
+      // 自分のプロフィールへのリンク（左の列）。自分の投稿を隠さないために、行き先の ID だけを見る
+      me: '[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="プロフィール"], nav a[aria-label="Profile"]',
     }),
     // アーリーアクセスの日。ネタバレが出はじめる日として、予約（この日からひらく・強くする）と日数の表示に使う。
     // 始まるのは 18 時ごろだが、朝からファイルを読み解く人が出るので、その日の 0 時から守る

@@ -220,3 +220,32 @@ test('自分で登録した FF14 勢がリポストした投稿も隠す', () =>
   assert.equal(SF.judge(post({ text: '猫', repostedBy: 'ff_fan' }), c).action, 'hide');
   assert.equal(SF.judge(post({ text: '猫', repostedBy: 'someone' }), c).action, 'show');
 });
+
+// 空白を取ってから探すので、「OFF 14:00」が ff14 に見えていた（サッカーの告知やセールの投稿がたたまれ、3 件で「FF14 をしている人」になっていた）
+test('「KICK OFF 14:00」「50%OFF 14日」は、FF14 の話題とみなさない', () => {
+  const j = (rawText) => SF.judge(post({ text: rawText, rawText }), ctx({ level: 2 }));
+  for (const t of ['KICK OFF 14:00', 'KICKOFF14:00', '全品50%OFF 14日まで', 'ＯＦＦ　１４時から', 'STAFF 14名', 'Take off 14:30', 'PLAYOFF 14年ぶり']) {
+    const r = j(t);
+    assert.equal(r.action, 'show', t);
+    assert.equal(!!r.related, false, `${t}: 話題の投稿として数えない`);
+  }
+  for (const t of ['#FF14', 'ＦＦ１４はじめました', 'FF 14 楽しい', 'F F 1 4', 'FF-14', '#PlayFF14', '#thankyouFF14', 'PS5でFF14', '今日からFF14 14:00集合']) assert.equal(j(t).reason, 'related', t);
+});
+
+test('名前のサーバー名: 「@animate」のように、別の英単語の頭が同じだけの人は数えない', () => {
+  const { worlds } = SF.DEFAULT_CONFIG;
+  const status = (displayName) => SF.authorStatus('someone', displayName, ctx({ worlds }));
+  for (const n of ['ゆき@animate通い', 'けん@animation勉強中', 'そら@Ultimate練習中', 'もえ@Titanic', 'あお@hadestown観たい', 'さとう']) assert.equal(status(n), null, n);
+  for (const n of ['もぐ@Tiamat', 'もぐ＠Tiamat鯖', 'もぐ @ Tiamat / Gaia', 'Mog@TitanEU', 'もぐ@TIAMAT', 'もぐ@tiamatに引っ越し']) assert.equal(status(n), 'auto', n);
+});
+
+test('「ヴ」のある語は、1 文字ずつ記号でくぎっても見つける', () => {
+  for (const text of ['ヴ！ァ！ル！ド！', 'ヴ-ァ-ル-ド', 'ヴ・ァ・ル・ド', 'ヴ ァ ル ド']) assert.equal(SF.judge(post({ text }), ctx({ level: 1 })).reason, 'spoiler', text);
+});
+
+test('もとから物にある名前（@constructor など）の人を、「隠さない人」と取り違えない', () => {
+  for (const handle of ['constructor', 'tostring', 'valueof', '__proto__']) {
+    assert.equal(SF.trustOf(handle, ctx({ trustedAuthors: {} })), 0, handle);
+    assert.equal(SF.judge(post({ handle, text: '#FF14' }), ctx({ trustedAuthors: {} })).reason, 'related', handle);
+  }
+});

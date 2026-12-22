@@ -164,6 +164,21 @@
     turnNotice = null;
   }
 
+  // いま X を使っている本人の ID（左の列の「プロフィール」の行き先）。自分の投稿は隠さない（judge.js の isMine）。
+  // 見つかるまで、投稿を判定するたびに探す（多くても 0.5 秒に 1 回）
+  let me = null;
+  let meTried = -500;
+  function findMe() {
+    const now = performance.now();
+    if (me || !ctx || now - meTried < 500) return;
+    meTried = now;
+    const a = document.querySelector(sel.me);
+    const m = a && /^\/([A-Za-z0-9_]{1,15})$/.exec(a.getAttribute('href') || '');
+    if (!m) return;
+    me = ctx.me = m[1].toLowerCase();
+    rejudgeSome(new Set([me]), new Set());
+  }
+
   function applyState(s) {
     const now = Date.now();
     state = s;
@@ -203,6 +218,7 @@
       manualAuthors: manual,
       // 隠さない人（自分だけ）→ 選んだ時刻。以前の版で「FF14 勢から外した人」も、ここに入れる
       trustedAuthors: Object.assign(Object.fromEntries(Object.keys(manual).filter((h) => manual[h] === false).map((h) => [h, 1])), s.trustedAuthors),
+      me,
       startTime: SF.startTime(config),
       manualHidden: new Set(Array.isArray(s.manualHidden) ? s.manualHidden : []), // 壊れた値でも止まらない
       // みんなが「ネタバレが見えた」と報告した投稿の ID（そろったものだけ配られる）
@@ -864,7 +880,7 @@
       markPics(article);
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
-    if (ctx.level > 0 && result.stage !== 'off') {
+    if (ctx.level > 0 && result.stage !== 'off' && result.stage !== 'mine') {
       article.appendChild(menuButton(article, info, key, result));
     }
     article.dataset.sfDone = '1';
@@ -1023,13 +1039,14 @@
 
   // 「FF14 勢」が理由のとき、その理由になった人（本人・引用元・リポストした人）
   function blamedAuthor(info) {
-    const hit = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].find(([h, name]) => SF.authorStatus(h, name, ctx));
+    const hit = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].find(([h, name]) => SF.blame(h, name, info, ctx));
     return hit ? hit[0] : null;
   }
 
   // 話題の語・FF14 勢が理由で隠れていたとき: その人を、自分の画面だけで隠さないようにする（ほかの人には何も送らない）
   function trustButton(info, reason, key, variant, onDone) {
-    const handle = reason === SF.REASON.AUTHOR ? blamedAuthor(info) : info.handle;
+    // 話題の語: もう「隠さない人」なのに隠れているのは、引用元がほかの人だから。その人を出す
+    const handle = reason === SF.REASON.AUTHOR ? blamedAuthor(info) : SF.trustOf(info.handle, ctx) ? info.quotedHandle : info.handle;
     if (!handle) return null;
     return button(T.trust.label(handle, handle === info.handle), () => {
       onDone();
@@ -1353,7 +1370,7 @@
         'sf-danger'
       );
     }
-    if (info.handle) {
+    if (info.handle && info.handle !== me) {
       // その人のいまの状態で、1 つだけ出す（2026-12-20 の決定。「登録」と「外す」が同時に出ていて分かりにくかった）
       //   自分で FF14 勢に登録した人 → 「登録を取り消す」
       //   自分で「隠さない人」にした人 → 「隠すように戻す」（始まって画像だけまた隠れている人には、もう一度「隠さない」）
@@ -1530,6 +1547,7 @@
     if (!ctx) return;
     if (typeof start !== 'number') start = performance.now();
     updatePage();
+    findMe();
     for (const n of suggestPending) {
       suggestPending.delete(n);
       if (n.isConnected) judgeSuggest(n);
@@ -2036,7 +2054,7 @@
     let words = [];
     if (ctx && !stopped && features.compose && text && !SF.hasCare(box.innerText || '', text)) {
       if ((words = SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords)).length) hit = 'ネタバレ語';
-      else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords)).length) hit = 'FF14の話題の語';
+      else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords, box.innerText)).length) hit = 'FF14の話題の語';
     }
     // 「このままでいい」は、そのとき入っていた語で覚える（1 文字打つたびに聞き直さない）。書き終えて空になったら忘れる
     if (!text) composeOk.delete(box);
@@ -2052,7 +2070,7 @@
     // 押したときに入っている語（案内を出したあとに、別の語を書き足しているかもしれない）
     const foundNow = () => {
       const now = SF.normalize(box.innerText || '');
-      return SF.matchWords(now, ctx.spoilerWords, ctx.ignoredWords).concat(SF.matchWords(now, ctx.relatedWords, ctx.ignoredWords));
+      return SF.matchWords(now, ctx.spoilerWords, ctx.ignoredWords).concat(SF.matchWords(now, ctx.relatedWords, ctx.ignoredWords, box.innerText));
     };
     const add = button('タグを付ける', () => {
       box.focus();

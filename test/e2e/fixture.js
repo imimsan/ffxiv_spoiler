@@ -114,7 +114,8 @@ const DEFAULT_TWEETS = [
   { id: '106', handle: 'tanaka_dev', name: '田中', text: 'このツイートおもしろい', quote: { id: '102', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '8.0 メインクエスト終わった…' } },
 ];
 
-function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = false, newX = false } = {}) {
+// me: X を使っている本人の ID（左の列の「プロフィール」の行き先になる）
+function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = false, newX = false, me = null } = {}) {
   const c = THEMES[theme];
   const one = newX ? tweetNew : tweet;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ホーム / X</title><style>
@@ -137,7 +138,7 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = 
   .box{border:1px solid ${c.line};border-radius:16px;padding:12px 16px;margin-top:12px}
   .box h2{font-size:20px;margin:0 0 8px}
   </style></head><body><div class="wrap">
-  <div class="nav"><div>𝕏</div><div>ホーム</div><div>話題を検索</div><div>通知</div><div>プロフィール</div></div>
+  <nav class="nav" aria-label="メインのナビゲーション"><div>𝕏</div><div>ホーム</div><div>話題を検索</div><div>通知</div><div>${me ? `<a href="/${me}" ${newX ? 'aria-label="プロフィール"' : 'data-testid="AppTabBar_Profile_Link"'}>プロフィール</a>` : 'プロフィール'}</div></nav>
   <main data-testid="primaryColumn">${extras ? `<div class="head" role="tablist"><a role="tab" aria-selected="true" href="#">おすすめ</a> <a role="tab" aria-selected="false" href="#">フォロー中</a></div>
     <div class="compose"><div data-testid="tweetTextarea_0_label"><div data-testid="tweetTextarea_0" contenteditable="true" role="textbox" style="min-height:40px;border:1px solid ${c.line};padding:8px"></div></div></div>` : '<div class="head">おすすめ</div>'}
     <section id="tl">${newX ? `<div id="urt:home"><ul style="list-style:none;margin:0;padding:0">${tweets.map(one).join('')}</ul></div>` : tweets.map(one).join('')}${extras ? '<div data-testid="cellInnerDiv" id="reco-cell"><div data-testid="UserCell">おすすめユーザー: @ff_fan</div></div>' : ''}</section></main>

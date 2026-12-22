@@ -26,30 +26,42 @@
     const STORY = '(?:本誌|本編|最新話?|原作|単行本|ストーリー|シナリオ|メインクエ(?:スト)?|アニメ|映画|漫画|小説|エンディング|結末|最終[章話回])';
     const LEAD = '(?:以下|ココカラ[先下]?ハ?|コノ先ハ?|下ニ|今カラ|微|超|大|激|完全|盛大[ニナ]|重大ナ|ガッツリ|チョイ|チョット|少シ|若干|多少|プチ|モロ)';
     const ORN = '[\\p{P}\\p{S} \\uFE0F\\u200D]'; // 飾り（記号・絵文字）
+    const VER = '(?:ff(?:14|xiv)(?:[ ._]?[0-9][0-9._]{0,3})?|[0-9][0-9._]{0,3})'; // 8.0・ff14・ff14 8.0
+    // \u で書いた字は、同梱の書体にない字（画面には出ない。test/fonts.test.js が文字を数えるため）
+    const UNSAID = '(?:(?:言[エワイ]|書[ケカキ]|語[レラリ]|話[セサシ]|触レ)(?:ナ|マセ|ズ|ン)|控|黙|割愛|\u7701|内緒|秘\u5bc6|載セ)'; // 「言えませんが」＝この投稿には書いていない
     // すぐ後ろにあれば、断り書きではない語
-    const NOT = '(?![ 、]*(?:[×✕✖❌🙅]|ナシ|無|ナイ|ゼロ|0|シナ|セズ|シタ|シテ(?!マス|イマス|ルノデ|ルカラ|オリ|ゴメン)|サレ|サセ|禁|厳禁|ng|ダメ|ヤメ|ヨケ|避|回避|防止|対策|配慮|自衛|拒否|断固|絶|許|怖|コワ|踏|フミ|食|喰|クラ|被|見|読|知|聞|欲|イラ|流|回|ハ|モ|ヲ|ッテ|ト|カ|気|嫌|イヤ|苦手|平気|大丈夫|大好|好|サイト|系|垢|アカ|民|厨|魔|テロ|オジ|警察|フィルタ|ブロッ|ミュート|コメ|議論|論争|問題|期間|投稿|ガイド|ジャン|ダヨ|ダッタ|ダラケ|ダケハ|ナノ|ナンダ|動画|サムネ|部屋|チャンネル|スペース))';
+    const NOT = '(?![ 、]*(?:[×✕✖❌🙅]|ナシ|アリマセ|オ断|ゴ?遠慮(?!ナ|無|シ(?:テイ?)?(?:マセ|ナイ))|ニツイテ|ニ関スル|ゴ法度|無|ナイ|ゼロ|0|シナ|セズ|シタ|シテ(?!マス|イマス|ルノデ|ルカラ|オリ|ゴメン)|サレ|サセ|禁|厳禁|ng|ダメ|ヤメ|ヨケ|避|回避|防止|対策|配慮|自衛|拒否|断固|絶|許|怖|コワ|踏|フミ|食|喰|クラ|被|見|読|知|聞|欲|イラ|流|回|ハ|モ|ヲ|ッテ|ト|カ|気|嫌|イヤ|苦手|平気|大丈夫|大好|好|サイト|系|垢|アカ|民|厨|魔|テロ|オジ|警察|フィルタ|ブロッ|ミュート|コメ|議論|論争|問題|期間|投稿|ガイド|ジャン|ダヨ|ダッタ|ダラケ|ダケハ|ナノ|ナンダ|動画|サムネ|部屋|チャンネル|スペース))';
     const AVOID = '(?:見ナイ|見チャ|読マナイ|開カナイ|押サナイ|閉ジ|飛バ|スルー|スキップ|戻ッ|戻ル|離レ|回レ右|逃ゲ|ミュート(?!ワード|単語|機能)|ブロックシテ|注意|自衛|ブラウザバック|ストップ|遠慮|避ケテ|ゴメン)';
+    // 「表紙がネタバレです」「友達もネタバレしてます」のような、よそのネタバレの話には当てない。
+    // 「この先もネタバレです」「画像がネタバレです」は、この投稿のこと
+    const HERE = '(?:ココカラ[先下]?|コノ(?:先|下|絵|画像|動画|漫画|ツリー|ツイート|ポスト|投稿|続キ)|以下|下|ツリー|リプ(?:ライ)?欄?|コメ(?:ント)?欄|本文|後半|続キ|引用元?|次ノ?(?:ツイート|ポスト|投稿)?|枚目|画像|スクショ|写真|絵|イラスト)';
+    const ours = (particles) => `(?:(?<!${particles})|(?<=${HERE}${particles}))${N}(?:`;
     const re = (parts, flags = 'u') => new RegExp(parts.join('|'), flags);
     const RULES = [
       // 1) すぐ後ろが「この投稿にある」という言い方
-      re([`(?<![ガモ])${N}(?:` + [
-        '注意(?!」(?:ッテ|ト|ノ|ガ|ハ|ヲ))|警報',
-        'アリ(?!ナシ|・|マスカ|」|ッテ|得)|有(?!無|・|リ?得|リマスカ)|要素(?:アリ|有|ガ|含)',
-        '[ヲモガニ]?(?:大イニ|多分ニ|少シ|多少|若干|ガッツリ|結構|カナリ)?(?:含(?!ムカ(?!ラ)|メテ|ム(?:投稿|ツイ|ポスト|人)|マナ|マズ|マレ(?:テイ?)?ナ)|触レ(?:マス|テ(?!ナ|マセ)|ルノデ)|入リマス(?!カ)|入ッテ(?:マス(?!カ)|イマス(?!カ)|ルノデ|ルカラ|ルケド))',
-        'ガ?(?:アリマス(?!カ)|有リマス(?!カ)|アル(?:ノデ|カラ))',
-        '感想(?![ガヲモ]?[読見聞])|考察(?![ガヲ勢])|トーク|話(?:シマス|スネ|$|[ !。])|語(?:リ|ラセ|ル)|祭|全開|満載|多メ|強メ|込(?!ミ?デモ)|前提デ|上等|シカ(?:ナイ|言ワ)|シマクリ|ニツキ',
-        '(?:絵|イラスト|漫画|マンガ|落書キ)(?![ガヲハ師流踏見])|(?:スクショ|画像|動画|写真)(?:アリ|有|注意|失礼|デス|貼|載|ニツキ)|(?:ツイート|ポスト|呟キ|配信)(?:シマス|スルノデ|スルカラ)',
-        '解禁(?=[!。]|$)|ナン(?:ダ|デス)(?:ケド|ガ)|ダケド|デスガ|デスケド|ナノデ(?!ハ|ス|ヤメ)|デスノデ|デス(?![カヨネト]|ッテ)|カモ(?:$|[!。.、\\s]|シレナイノデ|シレマセン|ゴメン|ナノデ|ダカラ|ダケド)',
-        'ニナ(?:リマス(?![カヨ])|ルケド|ルカモ|ッチャウ|ッテシマ|ル(?:ノデ|カラ|ガ)(?!.{0,10}(?:言エナ|書ケナ|控エ|黙|言ワナ|語レナ|載セ)))',
-        'シ(?:テマス|テイマス|テオリ|テルノデ|テルカラ|テゴメン|マス(?!カ|ヨネ|ッテ|ト|宣言)|チャウ(?![人奴ヤ子ノ])|チャイマス)|スル(?:ネ|ゾ|ケド|ノデ|ト(?![カ怒嫌ブ通言思決イハ]))',
-        'ゴメン|スマン|スミマセン|失礼|申シ訳|言(?:イマス|ウケド|ウネ|ウヨ|ッチャウ)|書(?:イテマス|イテイマス|キマス)|気ニセズニ?(?:書[キク]|語[リル]|言[ウイ]|呟|ツブヤ|話シマ|叫)',
-        '(?:ニ|ヘノ|ノ)?[配遠]慮(?:ナシ|ナク|無|ハ?シテイ?(?:マセ|ナ)|セズ)|[配遠]慮(?:ノタメ|シテ|デ).{0,12}(?:隠|伏|改行|ツリー|リプ|下ニ)|防止(?:ノタメ|ニ|デ)*、?(?:改行|スペース|行ヲ|下)',
-        `(?:ok|オッケー|大丈夫|平気|気ニシナイ)(?:ナ|ダヨ|デス)?(?:ッテ)?${PERSON}(?:ダケ|ノミ|向ケ|ハ?ドウゾ|限定)`,
-        '(?![ニハヲ]).{0,14}(?:ノデ|カラ|ニツキ).{0,4}注意',
-      ].join('|') + ')']),
+      re([
+        `${N}(?:(?:[・/、 ]|(?:ニハ?)?(?=[ゴ\u5fa1]))?(?:ゴ|\u5fa1|要|超|厳重ニ?|閲覧)?(?:注意|チュウイ)(?!」(?:ッテ|ト|ノ|ガ|ハ|ヲ)|ッテ(?!コト)|ト[書言]|ノタグ|\u559a起|ヲ?呼ビ?カケ|シ(?:ナ|ヨウ))|警報)`,
+        ours('ガ') + [
+          'アリ(?!ナシ|・|/|or|マスカ|マセ|ガト|ガタ|エ|ナラ|カナシ|ナノ(?!デ)|」|ッテ|得|\u6d3e)|有(?!無|・|リ?得|リマスカ|リマセ|リカ)|要素(?:アリ(?!マセ)|有(?!リマセ)|ガ(?!ナ|アリマセ)|含(?!マ|ミマセ|ンデイ?(?:マセ|ナ)))',
+          '[ヲモガニ]?(?:大イニ|多分ニ|少シ|多少|若干|ガッツリ|結構|カナリ)?(?:含(?!ムカ(?!ラ)|メテ|ム(?:投稿|ツイ|ポスト|人)|マナ|マズ|マレ(?:テイ?)?(?:ナ|マセ)|ミマセ|ミマスカ|ンデイ?(?:マセ|ナ))|触レ(?:マス|テ(?!ナ|マセ)|ルノデ)|入リマス(?!カ)|入ッテ(?:マス(?!カ)|イマス(?!カ)|ルノデ|ルカラ|ルケド))',
+          'ガ?(?:アリマス(?!カ)|有リマス(?!カ)|アル(?:ノデ|カラ))',
+        ].join('|') + ')',
+        ours('[ガモ]') + [
+          '感想(?![ガヲモ]?[読見聞])|考察(?![ガヲ勢])|トーク|話(?:シマス|スネ|$|[ !。])|語(?:リ|ラセ|ル)|祭|全開|満載|多メ|強メ|込(?!ミ?デモ)|前提デ|上等|シカ(?:ナイ|言ワ)|シマクリ|ニツキ',
+          '(?:絵|イラスト|漫画|マンガ|落書キ)(?![ガヲハ師流踏見])|(?:スクショ|画像|動画|写真)(?:アリ|有|注意|失礼|デス|貼|載|ニツキ)|(?:ツイート|ポスト|呟キ|配信)(?:シマス|スルノデ|スルカラ)',
+          `解禁(?=[!。]|$)|ナン(?:ダ|デス)(?:ケド|ガ)|ダケド|デスガ|デスケド|ナノデ(?!ハ|ス|ヤメ|.{0,12}${UNSAID})|デスノデ|デス(?![カヨネト]|ッテ)|カモ(?:$|[!。.、\\s]|シレナイ(?:ノデ|ケド)|シレマセン|ゴメン|ナノデ|ダカラ|ダケド)`,
+          `ニナ(?:リマス(?![カヨ])|ルケド|ルカモ|ッチャウ|ッテシマ|ル(?:ノデ|カラ|ガ)(?!.{0,12}(?:${UNSAID}|ヤメ)))`,
+          'シ(?:テマス|テイマス|テオリ|テルノデ|テルカラ|テゴメン|マス(?!カ|ヨネ|ッテ|ト|宣言)|チャウ(?![人奴ヤ子ノ])|チャイマス)|スル(?:ネ|ゾ|ケド|ノデ|ト(?![カ怒嫌ブ通言思決イハ]))',
+          '(?:ダッタラ|ニナッ(?:テ|チャッ)?タラ)?(?:ゴメン|スマン|申シ訳)|スマン|スミマセン|失礼|申シ訳|言(?:イマス|ウケド|ウネ|ウヨ|ッチャウ)|書(?:イテマス|イテイマス|キマス)|気ニセズニ?(?:書[キク]|語[リル]|言[ウイ]|呟|ツブヤ|話シマ|叫)',
+          '(?:ニ|ヘノ|ノ)?[配遠]慮(?:ナシ|ナク|無|ハ?シテイ?(?:マセ|ナ)|セズ)|[配遠]慮(?:ノタメ|シテ|デ).{0,12}(?:隠|伏|改行|ツリー|リプ|下ニ)|防止(?:ノタメ|ニ|デ)*、?(?:改行|スペース|行ヲ|下)',
+          `(?:ok|オッケー|大丈夫|平気|気ニシナイ)(?:ナ|ダヨ|デス)?(?:ッテ)?${PERSON}(?:ダケ|ノミ|向ケ|ハ?ドウゾ|限定)`,
+          '(?![ニハヲ]).{0,14}(?:ノデ|カラ|ニツキ).{0,4}注意',
+        ].join('|') + ')',
+      ]),
       // 2) 印・タグ・「以下」・その行が「ネタバレ」だけ・行の頭が「ネタバレ 」「ネタバレ:」
       re([
         `(?:${LEAD}|[0-9]|[※⚠【\\[(<〈《≪★☆🚨⛔◆■▼↓]\\uFE0F?(?:${STORY}|[0-9.]{1,4})?)${N}${NOT}`,
+        `(?:以下|ココカラ[先下]?|コノ先)ハ?[、。 \\n]{0,2}(?:(?:${STORY}|[0-9.]{1,4})ノ?)?${N}${NOT}`,
         `(?:ツイート|ポスト|枚目|コノ下|ツリー|リプ(?:ライ)?|次)カラ${N}${NOT}`,
         `#[\\p{L}\\p{N}_・ー]{0,20}?${N}(?![\\p{L}\\p{N}])`,
         `[※⚠]\\uFE0F?[^\\s。、!?ガハモヲ]{0,16}${N}(?![\\p{L}\\p{N}])`,
@@ -61,17 +73,19 @@
       re([
         `(?:${N}[ガヲニ]?(?:嫌イ?|イヤ|苦手|ng|無理|ダメ|踏ミタクナイ|見タクナイ|食ライタクナイ|回避シタイ|避ケタイ|気ニスル|気ニナル|怖イ)ナ?|未(?:クリア|プレイ|読|視聴)|(?:クリア|プレイ)シテイ?ナイ|終ワッテイ?ナイ|マダ(?:途中)?|途中|コレカラ(?:ヤル|遊ブ|プレイスル))${PERSON}(?:ハ|ニ|、|タチハ)?.{0,14}${AVOID}`,
         `クリア(?:済ミ?|シタ|後|者)(?:${PERSON})?(?:ダケ|ノミ|向ケ|限定).{0,4}(?:見テ|読ンデ|開イテ|ドウゾ|ノ?話|感想)`,
-        '(?:核心|結末)ニ(?:触レ(?!ナイ|ズ|マセ)|言及)',
+        '(?:核心|結末)ニ(?:触レ(?!ナイ|ズ|マセ)|言及(?!シ(?:ナ|マセ)|セズ))',
       ]),
       // 4) 「バレ」だけの書き方。身バレ・顔バレ・嘘がバレた・バレンタインには当てない
       re([
-        `(?:^|[^\\p{L}\\p{N}]|以下)(?:${STORY}|微|軽)?バレ(?:注意|アリ|有(?!無|リ?得)|含|感想|全開)`,
-        '(?:^|[^\\p{L}\\p{N}])(?:以下|微|本誌|最新話?)バレ(?=[\\s\\p{P}]|$)|※バレ(?=[\\s\\p{P}]|$)|^バレ$',
+        `(?:^|[^\\p{L}\\p{N}]|以下)${VER}?(?:${STORY}|メイン|ラスト|ラスボス|黒幕|微|軽)?バレ(?:注意|アリ|有(?!無|リ?得)|含|感想|全開)`,
+        `(?:^|[^\\p{L}\\p{N}])(?:以下|微|軽|${VER}?(?:${STORY}|メイン|ラスト)|${VER})バレ(?=[\\s\\p{P}\\p{S}]|$)|※バレ(?=[\\s\\p{P}]|$)|^バレ$`,
       ], 'mu'),
       // 5) 英語・カタカナ
       re([
         '(?:contains?|major|minor|msq|full|huge)\\s*spoilers?\\s*(?=[!:)\\]⚠.,]|$|ahead|below|for |in )',
-        '#spoilers?(?![a-z])|[(\\[【<][^)\\]】>\\n]{0,20}spoilers?\\s*[)\\]】>]|[※⚠]\\uFE0F?\\s*spoilers?(?![a-z])',
+        `#(?:${VER}_?)?(?:msq|story)?_?spoilers?(?![a-z])|[(\\[【<][^)\\]】>\\n]{0,20}spoilers?\\s*[)\\]】>]|[※⚠]\\uFE0F?\\s*spoilers?(?![a-z])`,
+        // その行が「8.0 spoilers」「cw // spoilers」だけ、または行の頭の「spoilers //」
+        `^${ORN}{0,8}(?:[ct]w${ORN}{0,4})?(?:(?:${VER}|msq|story|ending|mild|light|slight|potential|possible) ){0,3}spoilers?(?= *(?:$|[/|:!(]| -))`,
         '(?<!(?:no|not|post|hate|without|avoid|any|mute|the|hide|block)\\s*)(?<![a-z])spoilers?\\s*(?:alert|warning|ahead|below|for |注意|アリ|有|含|[!:⚠])',
         '(?<!リア|フロント|トランク|ルーフ|エアロ)スポイラー(?:注意|アリ|有|含)',
       ], 'mu'),
@@ -92,9 +106,18 @@
     const key = list.join('|');
     if (worldCache.key !== key) {
       // ワールド名は英小文字だけ（遠隔設定の検証済み）なので、そのまま並べてよい
-      worldCache = { key, re: key ? new RegExp('@(' + key + ')', 'i') : null };
+      worldCache = { key, re: key ? new RegExp('@\\s*(' + key + ')', 'i') : null };
     }
     return worldCache.re;
+  }
+  // 「@animate」「@Ultimate」のように、別の英単語の頭がワールド名と同じだけのものは数えない（「@Tiamat鯖」「@TitanEU」は数える）
+  function onWorld(name, worlds) {
+    const re = worldRe(worlds);
+    const s = String(name || '').normalize('NFKC');
+    const m = re && re.exec(s);
+    if (!m) return false;
+    const end = m.index + m[0].length;
+    return !/[a-z]/.test(s[end] || '') && !/^[A-Z]{2}$/.test(s.slice(end - 1, end + 1));
   }
 
   // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
@@ -203,7 +226,12 @@
     return lastFold;
   }
   // まずそのままの形で探し、なければ、ゆれをそろえた形で探す。戻り値は元の語
-  function matchWords(text, words, ignored) {
+  // raw: 空白を残した元の文。渡すと、「KICK OFF 14:00」の OFF と 14 がつながっただけの ff14 のような当たりを捨てる（glued）
+  function matchWords(text, words, ignored, raw) {
+    const hits = matchAny(text, words, ignored);
+    return raw ? hits.filter((w) => !glued(w, raw)) : hits;
+  }
+  function matchAny(text, words, ignored) {
     const exact = findWords(text, words, ignored);
     if (exact.length || !text || !words || !words.length) return exact;
     const seen = text.replace(UNSEEN, '');
@@ -219,6 +247,8 @@
       const joined = t.replace(STOPS, '');
       if (joined !== t) hits = findWords(joined, f.long);
     }
+    // ヴ！ァ！ル！ド！・ヴ-ァ-ル-ド: あいだの記号を先に取らないと、ヴとァが「バ」にまとまらない
+    if (!hits.length && text.includes('ヴ')) hits = findWords(fold(text.replace(STOPS, '').replace(/[ー〜~\u2010-\u2015\u2212-]/g, '')), f.long);
     if (!hits.length) return maskedWords(text, words).filter((w) => !(ignored && ignored.has(w)));
     return hits.map((k) => f.back.get(k)).filter((w) => !(ignored && ignored.has(w)));
   }
@@ -265,6 +295,18 @@
     return hits;
   }
 
+  // 空白を取ってから探すので、「KICK OFF 14:00」「50%OFF 14日まで」の OFF と 14 がつながって、話題の語（ff14）に見える。
+  // 英字と数字でできた語は、空白を残した文でも見て、別の英単語の途中から始まるものしかなければ数えない
+  // （#PlayFF14・#thankyouFF14 のように、続けて書いたものは数える）
+  const MIXED = /^[a-z]+[0-9][a-z0-9.]*$/;
+  function glued(w, raw) {
+    if (!MIXED.test(w)) return false;
+    const s = String(raw).normalize('NFKC');
+    const c = [...w].map((x) => (x === '.' ? '\\.' : x));
+    if (new RegExp(`(?<![a-z])${c.join('[^\\p{L}\\p{N}]*')}|(?<![aiou])${c.join('')}`, 'iu').test(s)) return false;
+    return !new RegExp(`(?<=[a-z])${c.join('').toUpperCase()}`).test(s);
+  }
+
   // 投稿者が FF14 勢かどうか。手動登録 > 共有・初期リスト > 自動判定（仕様 2.7）
   // 戻り値: 'manual'（自分で登録した）| 'confirmed'（共有・初期リストで確定）| 'auto'（自動判定の候補）| null
   function authorStatus(handle, displayName, ctx) {
@@ -286,27 +328,30 @@
   // 自分で FF14 勢に登録した人には効かない
   function trustOf(handle, ctx) {
     const h = handle ? String(handle).toLowerCase() : '';
-    const t = (h && ctx.trustedAuthors && ctx.trustedAuthors[h]) || 0;
+    if (h && h === ctx.me) return 2; // 自分
+    const t = (h && ctx.trustedAuthors && Object.hasOwn(ctx.trustedAuthors, h) && ctx.trustedAuthors[h]) || 0;
     if (!t || (ctx.manualAuthors && ctx.manualAuthors[h] === true)) return 0;
     return !ctx.startTime || t >= ctx.startTime || Date.now() < ctx.startTime ? 2 : 1;
   }
 
   function isAutoCandidate(handle, displayName, ctx) {
     const name = SF.normalize(displayName || '');
-    const re = worldRe(ctx.worlds);
-    if (re && re.test(name)) return true;
+    if (onWorld(displayName, ctx.worlds)) return true;
     if (findWords(name + '|' + handle, ctx.relatedWords, ctx.ignoredWords).length > 0) return true;
     const count = ctx.relatedPostCount ? ctx.relatedPostCount(handle) : 0;
     return count >= (ctx.autoRelatedPosts || AUTO_RELATED_POSTS);
   }
 
+  // 自分の投稿か。自分で書いたものはネタバレにならないので、隠さない。ほかの人の投稿を引用しているときは、ふつうに見る
+  const isMine = (info, ctx) => !!ctx.me && info.handle === ctx.me && !info.quotedId && !info.quotedHandle;
+
   /**
    * 1 件の投稿を判定する。
    * info: extract が返す { id, quotedId, text(正規化済み), handle, displayName, quotedHandle, quotedDisplayName, hasMedia }
    * ctx: { level, spoilerWords, relatedWords, ignoredWords:Set, sharedAuthors:Set, manualAuthors:{},
-   *        trustedAuthors:{}（隠さない人 → 選んだ時刻）, startTime, manualHidden:Set, cache:Map, relatedPostCount:fn }
+   *        trustedAuthors:{}（隠さない人 → 選んだ時刻）, me（自分の ID）, startTime, manualHidden:Set, cache:Map, relatedPostCount:fn }
    * 戻り値: { action, reason, stage, matched, related, again }
-   *   stage は決まった段階（計測用）: 'off' | 'cache' | 'keyword' | 'author' | 'trusted' | 'end'
+   *   stage は決まった段階（計測用）: 'off' | 'mine' | 'cache' | 'keyword' | 'author' | 'trusted' | 'end'
    *   matched は当たった確定語（画面には出さない。「間違った語」報告に使う）
    *   again は「隠さない人」の画像を、始まったのでまた隠しているとき
    */
@@ -318,6 +363,7 @@
     if (info.id && ctx.manualHidden && ctx.manualHidden.has(info.id)) {
       return { action: ACTION.HIDE, reason: REASON.MANUAL, stage: 'cache' };
     }
+    if (isMine(info, ctx)) return { action: ACTION.SHOW, stage: 'mine' };
     // みんなが「ネタバレが見えた」と報告した投稿（そろったものだけ配られる）。どの強さでも隠す。引用・リポストも
     if (ctx.sharedHidden) {
       if (info.id && ctx.sharedHidden.has(info.id)) return { action: ACTION.HIDE, reason: REASON.REPORTED, stage: 'cache' };
@@ -346,7 +392,7 @@
     if (matched.length > 0) {
       return { action: ACTION.HIDE, reason: REASON.SPOILER, stage: 'keyword', matched };
     }
-    const relatedMatched = matchWords(info.text, ctx.relatedWords, ctx.ignoredWords);
+    const relatedMatched = matchWords(info.text, ctx.relatedWords, ctx.ignoredWords, info.rawText);
     const r = byTopic(info, ctx, level, relatedMatched);
     // 隠さない人は、「話題の語」と「FF14 をしている人だから」の 2 つの理由だけを外す（ここより上の理由では、ほかの人と同じに隠す）。
     // ほかの人の投稿を引用しているときは、その人も隠さない人のときだけ
@@ -359,6 +405,15 @@
     return { action: ACTION.BLUR_MEDIA, reason: level >= 5 ? REASON.MEDIA_ALL : REASON.AUTHOR, stage: 'trusted', again: level < 5, related: r.related };
   }
 
+  // その人が、この投稿を隠す理由になるか（authorStatus と同じ値か null）。隠さない人は理由にしない。
+  // 始まる前に「隠さない人」にした人は、どの一覧にいなくても、始まったら画像の理由になる（設定ページとガイドの約束）。
+  // 「FF14 をしていない人」と報告した人だけは、理由にしない
+  function blame(handle, name, info, ctx) {
+    const t = trustOf(handle, ctx);
+    if (t > (info.hasMedia ? 1 : 0)) return null;
+    return authorStatus(handle, name, ctx) || (t && (ctx.manualAuthors || {})[String(handle).toLowerCase()] !== false ? 'auto' : null);
+  }
+
   // FF14 の話題か・だれの投稿かで決める段階
   function byTopic(info, ctx, level, relatedMatched) {
     const related = relatedMatched.length > 0;
@@ -368,9 +423,7 @@
 
     // 3. 投稿者判定（引用元の人・リポストした人も見る。リポストは、その人が流した投稿なので、本人の投稿と同じに扱う）
     // 自分で登録した FF14 勢は、オフ以外のどのレベルでも投稿を丸ごと隠す（登録した人には登録がそのまま効くように）
-    const st = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].map(([h, name]) =>
-      trustOf(h, ctx) > (info.hasMedia ? 1 : 0) ? null : authorStatus(h, name, ctx)
-    );
+    const st = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].map(([h, name]) => blame(h, name, info, ctx));
     if (st.includes('manual')) {
       return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
     }
@@ -395,5 +448,6 @@
   SF.isFF14Author = isFF14Author;
   SF.authorStatus = authorStatus;
   SF.trustOf = trustOf;
+  SF.blame = blame;
   SF.judge = judge;
 })(globalThis);

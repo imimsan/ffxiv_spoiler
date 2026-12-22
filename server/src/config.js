@@ -1,6 +1,6 @@
 // 遠隔設定の検証（仕様 2.15）。拡張機能側の sanitizeConfig（extension/src/shared/remote-config.js）と同じ考え方で、
 // 型と範囲を確かめ、知らない項目は捨てる。正規表現は受け付けない。
-const SELECTOR_KEYS = ['article', 'text', 'user', 'media', 'card', 'trends', 'suggest', 'homeTabs', 'compose', 'recommend'];
+const SELECTOR_KEYS = ['article', 'text', 'user', 'media', 'card', 'trends', 'suggest', 'homeTabs', 'compose', 'recommend', 'me'];
 
 function str(v, max) {
   return typeof v === 'string' && v.length > 0 && v.length <= max ? v : undefined;
