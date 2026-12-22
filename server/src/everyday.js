@@ -3,28 +3,23 @@
 import '../../extension/src/data/everyday.js';
 import { normalize } from './normalize.js';
 
-const EVERYDAY_MIN = 3; // この数以上の文に出てくる言葉は、ありふれた言葉とみなす
-
 // 記号・絵文字・見えない文字を取った形（「#FF14」→「ff14」）
-export const bareWord = (value) => normalize(value).normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
+export const bareWord = (value) => normalize(value).replace(/[^\p{L}\p{N}]/gu, '');
 // 投稿に当てるときは、小さいかなと伸ばす字のちがいも無視する（拡張機能の judge.js の fold）。見分けるときも、同じだけそろえてから比べる
 const SMALL = 'ァィゥェォッャュョヮヵヶ';
 const LARGE = 'アイウエオツヤユヨワカケ';
-const loose = (value) => bareWord(value).replace(/[ァィゥェォッャュョヮヵヶ]/g, (c) => LARGE[SMALL.indexOf(c)]).replace(/ー/g, '');
+const loose = (value) => bareWord(value).replace(/[ァィゥェォッャュョヮヵヶ]/g, (c) => LARGE[SMALL.indexOf(c)]).replace(/ー+/g, 'ー');
+const sample = (value) => `${loose(value)}\n${loose(value).replace(/ー/g, '')}`;
 
 // 見本をそろえる処理（十数ミリ秒）は、起動のときに済ませておく。無料プランでは 1 回の要求に使える計算時間が 10 ミリ秒しかない
 const { EVERYDAY, EVERYDAY_WORDS, EVERYDAY_UI } = globalThis.SF;
-const lines = EVERYDAY.split('\n').map(loose);
-const words = EVERYDAY_WORDS.split(/\s+/).concat(EVERYDAY_UI.split('\n')).map(loose);
+const samples = `${EVERYDAY}\n${EVERYDAY_UI}\n${EVERYDAY_WORDS.replace(/\s+/g, '\n')}`.split('\n').map(sample).join('\n');
 
 export function isEveryday(value) {
   if (!normalize(value)) return false;
-  const v = loose(value);
+  const v = loose(value).replace(/(...)ー$/u, '$1');
   if (!v || /^\p{N}+$/u.test(v)) return true; // 記号・絵文字・数字だけ
   if (/^(.)\1*$/u.test(v)) return true; // 同じ字のくり返しだけ（wwww・ああああ）
   if (/^[a-z0-9]{1,3}$/.test(v)) return true; // 3 文字までの英数字
-  if (words.some((w) => w.includes(v))) return true; // その一部でも（「ラスト」は「イラスト」のある投稿をぜんぶ隠す）
-  let n = 0;
-  for (const t of lines) if (t.includes(v) && ++n >= EVERYDAY_MIN) return true;
-  return false;
+  return samples.includes(v); // 見本の一部でも（「ラスト」は「イラスト」のある投稿をぜんぶ隠す）
 }

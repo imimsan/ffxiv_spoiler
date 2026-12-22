@@ -236,7 +236,7 @@ test('名前のサーバー名: 「@animate」のように、別の英単語の�
   const { worlds } = SF.DEFAULT_CONFIG;
   const status = (displayName) => SF.authorStatus('someone', displayName, ctx({ worlds }));
   for (const n of ['ゆき@animate通い', 'けん@animation勉強中', 'そら@Ultimate練習中', 'もえ@Titanic', 'あお@hadestown観たい', 'さとう']) assert.equal(status(n), null, n);
-  for (const n of ['もぐ@Tiamat', 'もぐ＠Tiamat鯖', 'もぐ @ Tiamat / Gaia', 'Mog@TitanEU', 'もぐ@TIAMAT', 'もぐ@tiamatに引っ越し']) assert.equal(status(n), 'auto', n);
+  for (const n of ['もぐ@Tiamat', 'もぐ＠Tiamat鯖', 'もぐ @ Tiamat / Gaia', 'Mog@TitanEU', 'もぐ@TIAMAT', 'もぐ@tiamatに引っ越し', 'もぐ@絵描き@Tiamat', 'もぐ@animate通い@Tiamat']) assert.equal(status(n), 'auto', n);
 });
 
 test('「ヴ」のある語は、1 文字ずつ記号でくぎっても見つける', () => {

@@ -465,7 +465,10 @@ test('ありふれた言葉は、登録がそろっても配らない。運営�
     ...SF.EVERYDAY_WORDS.split(/\s+/).filter(Boolean),
     ...SF.EVERYDAY_UI.split('\n').map((x) => x.trim()).filter(Boolean),
   ].map((w) => SF.normalize(w));
-  for (const w of [...common, 'ヴァルド', '白銀の塔', 'ミルシェ', '#ヴァルド', 'ノヴァリス大陸'].map((x) => SF.normalize(x))) {
+  common.push(SF.normalize('ラメン')); // 「ー」のない書き方も、「ラーメン」の投稿を隠す
+  // 名前の「ー」は取らずに比べる（「ゼーン」は「プレゼント」を隠さないのに、取ると「ゼン」になって、ありふれた言葉に見える）
+  const names = ['ヴァルド', '白銀の塔', 'ミルシェ', '#ヴァルド', 'ノヴァリス大陸', 'ゼーン', 'ミーナ', 'シーカ', 'ベーラ', 'サーラ'];
+  for (const w of [...common, ...names].map((x) => SF.normalize(x))) {
     assert.equal(isEveryday(w), common.includes(w), w);
     assert.equal(SF.isEveryday(w), common.includes(w), w);
   }

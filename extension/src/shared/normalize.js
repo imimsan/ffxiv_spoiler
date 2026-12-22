@@ -10,9 +10,16 @@
     );
   }
 
+  // 1 つの字に濁点や飾りの印を何千も重ねた文は、そのままそろえると 0.6 秒かかるので、9 つめからは取る（短い文なら速いので、そのまま）
+  function nfkc(text) {
+    const s = String(text);
+    return (s.length > 400 ? s.replace(/(\p{M}{8})\p{M}+/gu, '$1') : s).normalize('NFKC');
+  }
+
   function normalize(text) {
     if (!text) return '';
-    return hiraToKata(String(text).normalize('NFKC').toLowerCase()).replace(/\s+/gu, '');
+    // 「ウ゛」のように濁点を別の字で書くと、NFKC があいだに空白を入れる。空白を取ったあとで、もう一度まとめて「ヴ」にする（NFC）
+    return hiraToKata(nfkc(text).toLowerCase()).replace(/\s+/gu, '').normalize('NFC');
   }
 
   // 利用者が登録できる最小文字数（2 文字以下は開発者のみ。仕様 5.1）
@@ -20,5 +27,6 @@
   SF.MAX_WORD_LENGTH = 60;
 
   SF.normalize = normalize;
+  SF.nfkc = nfkc;
   SF.hiraToKata = hiraToKata;
 })(globalThis);

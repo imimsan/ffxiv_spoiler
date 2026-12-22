@@ -5,7 +5,9 @@ export function hiraToKata(s) {
 
 export function normalize(text) {
   if (!text) return '';
-  return hiraToKata(String(text).normalize('NFKC').toLowerCase()).replace(/\s+/gu, '');
+  const s = String(text);
+  const nfkc = (s.length > 400 ? s.replace(/(\p{M}{8})\p{M}+/gu, '$1') : s).normalize('NFKC');
+  return hiraToKata(nfkc.toLowerCase()).replace(/\s+/gu, '').normalize('NFC');
 }
 
 export const MIN_USER_WORD_LENGTH = 3;

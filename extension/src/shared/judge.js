@@ -23,18 +23,19 @@
     const key = list.join('|');
     if (worldCache.key !== key) {
       // ワールド名は英小文字だけ（遠隔設定の検証済み）なので、そのまま並べてよい
-      worldCache = { key, re: key ? new RegExp('@\\s*(' + key + ')', 'i') : null };
+      worldCache = { key, re: key ? new RegExp('@\\s*(' + key + ')', 'gi') : null };
     }
     return worldCache.re;
   }
   // 「@animate」「@Ultimate」のように、別の英単語の頭がワールド名と同じだけのものは数えない（「@Tiamat鯖」「@TitanEU」は数える）
   function onWorld(name, worlds) {
     const re = worldRe(worlds);
-    const s = String(name || '').normalize('NFKC');
-    const m = re && re.exec(s);
-    if (!m) return false;
-    const end = m.index + m[0].length;
-    return !/[a-z]/.test(s[end] || '') && !/^[A-Z]{2}$/.test(s.slice(end - 1, end + 1));
+    const s = SF.nfkc(name || '');
+    // 「@animate@Tiamat」のように、先に一般語の @ があることもあるので、ぜんぶ見る
+    return !!re && [...s.matchAll(re)].some((m) => {
+      const end = m.index + m[0].length;
+      return !/[a-z]/.test(s[end] || '') && !/^[A-Z]{2}$/.test(s.slice(end - 1, end + 1));
+    });
   }
 
   // 関連語つき投稿をこの回数したら FF14 勢の候補（仕様 5.3。遠隔設定で変えられる）
@@ -218,7 +219,7 @@
   const MIXED = /^[a-z]+[0-9][a-z0-9.]*$/;
   function glued(w, raw) {
     if (!MIXED.test(w)) return false;
-    const s = String(raw).normalize('NFKC');
+    const s = SF.nfkc(raw);
     const c = [...w].map((x) => (x === '.' ? '\\.' : x));
     if (new RegExp(`(?<![a-z])${c.join('[^\\p{L}\\p{N}]*')}|(?<![aiou])${c.join('')}`, 'iu').test(s)) return false;
     return !new RegExp(`(?<=[a-z])${c.join('').toUpperCase()}`).test(s);
