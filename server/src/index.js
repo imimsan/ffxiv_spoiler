@@ -415,6 +415,10 @@ async function postReport(request, env) {
     newVote = 0;
   }
 
+  // 配る・配らないが変わる票には、配布リストへの「古い」の印も付ける。作り直す前に失敗しても、次に版番号を聞かれたときに
+  // 作り直す（currentSnapshot）。票と別に書くと、そのあいだの失敗では、送り直しても（もう数えた票なので）作り直しにならない
+  const stale = db.prepare("UPDATE snapshot SET thresholds = '' WHERE id = 1");
+  let marked = false;
   if (oldVote !== newVote) {
     const stmts = [];
     if (newVote === 0) {
@@ -452,6 +456,10 @@ async function postReport(request, env) {
         )
         .bind(kind, value)
     );
+    const { adds, wrongs } = before || { adds: 0, wrongs: 0 };
+    const next = { ...before, adds: adds + (newVote === 1) - (oldVote === 1), wrongs: wrongs + (newVote === -1) - (oldVote === -1) };
+    marked = isPublished(next, t, kind) !== isPublished(before, t, kind);
+    if (marked) stmts.push(stale);
     await db.batch(stmts);
   }
 
@@ -461,9 +469,7 @@ async function postReport(request, env) {
     .first();
   const published = isPublished(after, t, kind);
   if (published !== isPublished(before, t, kind)) {
-    // 作り直しの途中で失敗すると、票だけが残って、次に語が増えるまで配られない。先に「古い」と印を付けておけば、
-    // 次に版番号を聞かれたときに作り直す（currentSnapshot）
-    await db.prepare("UPDATE snapshot SET thresholds = '' WHERE id = 1").run();
+    if (!marked) await stale.run(); // 同時に届いた票や、止めておく語（held）になったことで変わった
     await rebuildSnapshot(env, request.url);
   }
 

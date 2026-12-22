@@ -452,24 +452,52 @@ test('運営が消した語は、配布リストの dropped で知らせる', as
   assert.deepEqual(decode(data.dropped), ['オシラセ']);
 });
 
-test('配布リストの作り直しに一度失敗しても、次に版番号を聞かれたときに作り直す', async () => {
-  const e = env();
-  await report(e, 1, 'ヴァルド');
-  const real = e.DB.prepare;
-  let fails = 1;
-  e.DB.prepare = (sql) => {
-    if (/INSERT INTO snapshot/.test(sql) && fails-- > 0) throw new Error('D1_ERROR');
-    return real(sql);
+// 1 つの報告のあいだの、データベースへの問い合わせを 1 つずつ失敗させる（実行する前に・実行したのに答えが届かない）。
+// 拡張機能は、同じ報告を送り直す。票はもう入っていることもあるので、それだけでは作り直しのきっかけにならない
+test('登録の途中のどこで失敗しても、送り直しと、次に版番号を聞かれたときに、配布リストが合う', async () => {
+  const vote = (from, to, action) => async (e) => {
+    for (let i = from; i <= to; i++) await report(e, i, 'ヴァルド', action);
   };
   const quiet = console.error;
   console.error = () => {}; // 失敗の記録は、ここでは出さない
-  const r = await report(e, 2, 'ヴァルド').finally(() => (console.error = quiet));
-  assert.equal(r.status, 500, 'まねた失敗が起きている');
-  assert.equal(fails, 0);
-  // 拡張機能は、同じ報告を送り直す。票はもう入っているので、これだけでは作り直しにならない
-  assert.deepEqual((await report(e, 2, 'ヴァルド')).data, { ok: true, reporters: 2, published: true });
-  assert.ok((await call(e, 'GET', '/v1/version')).data.list > 0);
-  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.spoiler), ['ヴァルド']);
+  let failed = 0;
+  try {
+    for (const [what, before, act, want] of [
+      ['配り始める', vote(1, 1), vote(2, 2), true],
+      ['「間違い」で外れる', async (e) => (await vote(1, 2)(e), await vote(3, 6, 'wrong')(e)), vote(7, 7, 'wrong'), false],
+      ['取り消しで外れる', vote(1, 2), vote(2, 2, 'retract'), false],
+    ]) {
+      for (const executed of [false, true]) {
+        for (let at = 0, over = false; !over; at++) {
+          const e = env();
+          await report(e, 1, 'ミルシェ');
+          await report(e, 2, 'ミルシェ'); // もう配っている一覧がある
+          await before(e);
+          const { prepare, batch } = e.DB;
+          let n = 0;
+          const step = async (run) => {
+            if (n++ !== at) return run();
+            if (executed) await run();
+            throw new Error('D1_ERROR');
+          };
+          const watch = (s) => ({ raw: s, bind: (...a) => watch(s.bind(...a)), first: () => step(s.first), all: () => step(s.all), run: () => step(s.run) });
+          e.DB.prepare = (sql) => watch(prepare(sql));
+          e.DB.batch = (stmts) => step(() => batch(stmts.map((s) => s.raw)));
+          await act(e);
+          over = n <= at; // 失敗させるところが、もうない
+          Object.assign(e.DB, { prepare, batch });
+          await act(e); // 送り直し
+          await call(e, 'GET', '/v1/version');
+          const list = decode((await call(e, 'GET', '/v1/list')).data.spoiler);
+          assert.equal(list.includes('ヴァルド'), want, `${what}: ${at + 1} 番目の問い合わせ（実行${executed ? '済み' : '前'}）`);
+          if (!over) failed++;
+        }
+      }
+    }
+  } finally {
+    console.error = quiet;
+  }
+  assert.ok(failed > 50, `失敗を ${failed} 通りまねた`);
 });
 
 test('ありふれた言葉は、登録がそろっても配らない。運営が入れたら配る。拡張機能と同じ見分け方', async () => {
