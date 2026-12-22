@@ -111,6 +111,27 @@ for (const [what, name, text] of [['名前で見つけた人', 'ひかる@Tiamat
     assert.equal(doc.title, masked);
   });
 }
+// 裏のタブでは、見るまで判定し直さない。いちど見て「出す」と決めた投稿の題名も、設定が変わったら、いまの設定で決める
+for (const [what, text, before, change] of [
+  ['傘をひらいた', 'ネタバレ注意 あの人が裏切った', { settings: { level: 0, levelChosen: true } }, { settings: { level: 3, levelChosen: true } }],
+  ['強さを上げた', '#FF14 の最後で、あの人が裏切った', { settings: { level: 1, levelChosen: true } }, { settings: { level: 3, levelChosen: true } }],
+  ['人を登録した', 'あの人が裏切った', {}, { manualAuthors: { hikaru: true } }],
+  ['投稿を隠した', 'あの人が裏切った', {}, { manualHidden: ['1003'] }],
+]) {
+  test(`題名: 見たあと裏に回したタブでも、${what}ら、すぐ伏せる`, async () => {
+    const { settings, ...saved } = before;
+    const title = `Xユーザーのひかるさん: 「${text}」 / X`;
+    const h = await open({ url: 'https://x.com/hikaru/status/1003', settings, saved, html: html(title, post('1003', 'hikaru', text)) });
+    const doc = h.w.document;
+    await sleep(200);
+    assert.equal(doc.title, title, '見ているあいだは、出ている');
+    hideTab(h, true);
+    await h.set(change);
+    assert.ok(await wait(() => doc.title === 'ネタバレの可能性があります / X', 3000), doc.title);
+    hideTab(h, false);
+    assert.ok(await wait(() => doc.querySelector('article[data-sf-action="hide"]')), '見たら、投稿も隠す');
+  });
+}
 test('題名: 裏で開いたタブでも、ふつうの投稿の題名は変えない', async () => {
   const title = 'Xユーザーのひかるさん: 「晴れ」 / X';
   const h = await open({ url: 'https://x.com/hikaru/status/1002', hidden: true, html: html(title, '') });
@@ -146,6 +167,9 @@ test('題名: 隠した投稿のページから移っても、X が書き直す�
     for (const [to, next] of [['/home', 'ホーム / X'], ['/Watashi/status/10', title('わたし', 'おつかれさま')]]) {
       await move(to);
       assert.equal(doc.title, masked, `${text} → ${to}`);
+      doc.title = title(name, text); // 上に重なる画面では、X が同じ題名をもう一度書く（伏せた題名を、書き直す前に見くらべるため）
+      await sleep(60);
+      assert.equal(doc.title, masked, `${text} → ${to}: 同じ題名`);
       doc.title = `(2) ${title(name, text)}`; // 移ったあとで、前の題名のまま、通知の数だけが変わることもある
       await sleep(60);
       assert.equal(doc.title, `(2) ${masked}`, `${text} → ${to}`);
@@ -157,6 +181,34 @@ test('題名: 隠した投稿のページから移っても、X が書き直す�
     }
     h.close();
   }
+});
+test('題名: 移った先で傘を閉じてひらいたとき・5 秒が終わったときも、隠した投稿の文に戻さない', async () => {
+  const title = 'Xユーザーのひかるさん: 「ネタバレ注意 あの人が裏切った」 / X';
+  const masked = 'ネタバレの可能性があります / X';
+  const settings = { level: 4, levelChosen: true };
+  const h = await open({ url: 'https://x.com/hikaru/status/1003', settings, html: html(title, post('1003', 'hikaru', 'ネタバレ注意 あの人が裏切った')) });
+  const doc = h.w.document;
+  const move = async (to) => {
+    h.w.history.pushState({}, '', to);
+    doc.querySelector('main').append(doc.createElement('p'));
+    await sleep(60);
+  };
+  assert.ok(await wait(() => doc.title === masked), doc.title);
+  await move('/home');
+  await h.set({ settings: { level: 0, levelChosen: true } });
+  assert.ok(await wait(() => doc.title === title), '閉じているあいだは、元の題名');
+  await h.set({ settings });
+  assert.ok(await wait(() => doc.title === masked), doc.title);
+  // 「5 秒だけ見る」のあいだに、返信を書く画面を開いた
+  await move('/hikaru/status/1003');
+  [...doc.querySelectorAll('.sf-ph button')].find((b) => b.textContent === '5 秒だけ見る').click();
+  assert.ok(await wait(() => doc.title === title), '見ているあいだは、元の題名');
+  await move('/compose/post');
+  assert.equal(doc.title, title);
+  assert.ok(await wait(() => doc.title === masked), `5 秒たったあと: ${doc.title}`);
+  doc.title = 'ホーム / X';
+  await sleep(60);
+  assert.equal(doc.title, 'ホーム / X', '次の題名は、伏せない');
 });
 test('題名: 投稿を開いてすぐ戻ったときは、X が題名を書き直さなくても、元の題名に戻る', async () => {
   const h = await open({ url: 'https://x.com/home', html: html('ホーム / X', post('1003', 'hikaru', 'ヴァルドが裏切った')) });
@@ -203,6 +255,22 @@ test('拡大表示: 投稿の文がまだ画面にないうちに開いた画像
     press('.sf-viewer-card', '表示する'); // 理由を見て開いたら、もう聞かない
     await sleep(100);
     assert.deepEqual([art.dataset.sfAction, doc.querySelector('.sf-viewer-card')], ['show', null]);
+  }
+});
+
+test('拡大表示: 画像の一覧から開いた投稿にも、横の欄に描かれたら、投稿から開いたときと同じ帯（隠す・直すボタン）を出す', async () => {
+  const saved = { manualAuthors: { hikaru: true }, manualHidden: ['2'] };
+  for (const [id, handle, want] of [['1', 'hikaru', '隠す,この人は隠さない（自分だけ）'], ['2', 'neko', '隠す,もう隠さない']]) {
+    const h = await open({ url: `https://x.com/${handle}/media`, html: html('メディア / X', '<ul><li>いちらん</li></ul>'), saved });
+    const doc = h.w.document;
+    h.w.history.pushState({}, '', `/${handle}/status/${id}/photo/1`);
+    doc.querySelector('ul').append(doc.createElement('li'));
+    assert.ok(await wait(() => doc.querySelector('.sf-viewer-card')));
+    [...doc.querySelectorAll('.sf-viewer-card button')].find((b) => b.textContent === '表示する').click();
+    doc.querySelector('main').insertAdjacentHTML('beforeend', post(id, handle, 'おひる'));
+    assert.ok(await wait(() => doc.querySelector('article .sf-revealbar'), 2000), handle);
+    assert.equal([...doc.querySelectorAll('article .sf-revealbar button')].map((b) => b.textContent).join(), want);
+    closeAll();
   }
 });
 

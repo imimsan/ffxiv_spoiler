@@ -7,7 +7,7 @@
 (function (root) {
   const SF = root.SF || (root.SF = {});
 
-  // host: { ctx(), sel(), own（自分の部品の目印）, isOpen(id), resultOf(id), reveal(id, 案内した理由), peek(id, 案内した理由) }
+  // host: { ctx(), sel(), own（自分の部品の目印）, isOpen(id), fresh(article), resultOf(id), reveal(id, 案内した理由), peek(id, 案内した理由) }
   SF.makeGuard = function makeGuard(host) {
     const { el, button, icon, cover: ticket } = SF.dom;
     const T = SF.TEXT;
@@ -166,14 +166,17 @@
     let masked = null; // 自分で書いた題名
     let real = null; // 隠す前の題名
     let realOf = ''; // real は、どの投稿のページで書かれたか（投稿のページでなければ ''）
+    let secret = false; // real を、隠した投稿の題名として伏せたか（その投稿を開くか、X が別の題名を書くまで、どの画面でも伏せる）
     const openPost = () => (POST.exec(location.pathname) || [])[2] || '';
     const COUNT = /^\(\d+\+?\) /; // 題名の頭に付く、通知の数
     // 前の版が伏せていた題名を引き継ぐ（stop）
     if (html.dataset.sfTitle !== undefined) {
       masked = document.title;
       real = html.dataset.sfTitle;
-      realOf = openPost();
+      realOf = html.dataset.sfTitleOf || '';
+      secret = !!realOf;
       delete html.dataset.sfTitle;
+      delete html.dataset.sfTitleOf;
     }
     // 開いている投稿を画面で隠しているかに合わせる。まだ画面にないときは、題名の文字と投稿者で決める
     function titleHidden() {
@@ -185,8 +188,9 @@
       const mine = a && m[1].toLowerCase() === host.ctx().me && a.dataset.sfAction !== HIDE; // 自分の投稿は、語があっても隠さない
       if (words(real) && !mine) return true;
       if (!m) return false;
-      if (a) return a.dataset.sfAction === HIDE;
-      const post = unjudged(m[2]) || { id: m[2], text: SF.normalize(real), handle: m[1].toLowerCase(), displayName: '', hasMedia: false };
+      if (a && (a.dataset.sfAction === HIDE || host.fresh(a))) return a.dataset.sfAction === HIDE;
+      // まだ判定していない投稿と、判定し直すのを待っている投稿（裏のタブで、傘をひらいた・人を登録したとき）は、いまの設定で確かめる
+      const post = (a && SF.extract(a, host.sel())) || unjudged(m[2]) || { id: m[2], text: SF.normalize(real), handle: m[1].toLowerCase(), displayName: '', hasMedia: false };
       return SF.judge(post, Object.assign({}, host.ctx(), { cache: null })).action === HIDE;
     }
     // 裏で開いたタブでは、投稿が届いても、見るまで判定しない。届いていれば、その中身で決める
@@ -210,13 +214,18 @@
       const now = document.title;
       // さっきと違えば、X が書いた題名。通知の数だけが変わったときは、まだ前の画面の題名のまま
       if (now !== (masked === null ? real : masked)) {
-        if (real === null || now === real || now.replace(COUNT, '') !== real.replace(COUNT, '')) realOf = id;
+        if (real === null || now.replace(COUNT, '') !== real.replace(COUNT, '')) {
+          realOf = id;
+          secret = false;
+        }
         real = now;
       }
       if (!real) return;
       // 画面を移っても、X が書き直すまで、題名は前の投稿のまま。伏せていたなら、移った先で決めずに伏せておく
-      const left = masked !== null && realOf !== id && on() && !host.isOpen(realOf);
-      if (left || titleHidden()) {
+      const left = realOf !== id && on() && !host.isOpen(realOf) && (secret || (host.resultOf(realOf) || {}).action === HIDE);
+      const hidden = titleHidden();
+      if (realOf === id && !host.isOpen(id)) secret = hidden;
+      if (left || hidden) {
         masked = (COUNT.exec(real) || [''])[0] + T.line.tab; // 通知の数は残す
         if (document.title !== masked) document.title = masked;
       } else if (masked !== null) {
@@ -265,7 +274,7 @@
     }
     // その投稿の出し方が変わった。開いている投稿なら、題名と拡大表示も合わせる（ほかの投稿では何もしない）
     function sync(id) {
-      if (!location.pathname.includes(id)) return;
+      if (id !== realOf && !location.pathname.includes(id)) return;
       title();
       viewer();
     }
@@ -283,7 +292,10 @@
       clearTimeout(veilTimer);
       dropVeil();
       // 伏せた題名は、新しい版が受け取る（もどすと、設定を読み終えるまで、隠した投稿の文がタブに出る）
-      if (masked !== null && document.title === masked) html.dataset.sfTitle = real;
+      if (masked !== null && document.title === masked) {
+        html.dataset.sfTitle = real;
+        html.dataset.sfTitleOf = secret ? realOf : '';
+      }
       masked = null;
     }
 

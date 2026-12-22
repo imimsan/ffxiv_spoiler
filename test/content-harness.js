@@ -118,12 +118,19 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
   return h;
 }
 
-// タブを裏にする・戻す
+// タブを裏にする・戻す。本物と同じで、裏にあるあいだは requestAnimationFrame を呼ばず、戻ったときに呼ぶ
 function hideTab(h, hidden) {
-  const { document } = h.w;
+  const { w } = h;
+  const { document } = w;
+  if (!w.heldFrames) {
+    w.heldFrames = [];
+    w.drawFrame = w.requestAnimationFrame.bind(w);
+    w.requestAnimationFrame = (f) => (document.hidden ? w.heldFrames.push(f) : w.drawFrame(f));
+  }
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
-  document.dispatchEvent(new h.w.Event('visibilitychange'));
+  document.dispatchEvent(new w.Event('visibilitychange'));
+  if (!hidden) for (const f of w.heldFrames.splice(0)) w.drawFrame(f);
 }
 
 module.exports = { open, run, sleep, closeAll, hideTab };

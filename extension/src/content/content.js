@@ -63,7 +63,7 @@
   const feedbackDone = new Set();
   const localHidden = new Set(); // 「ネタバレが見えた」を押した投稿（この画面の分。ID が読めない広告なども入る）
   const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
-  const unread = new Set(); // 拡大表示で、投稿の文がまだ画面にないうちに画像を開いた投稿
+  const unread = new Map(); // 拡大表示で、投稿の文がまだ画面にないうちに画像を開いた投稿 → 案内で見た理由
   const askedAgain = new Map(); // 開いたあとに隠し直した投稿 → 回数（grew）
   const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
@@ -84,6 +84,7 @@
     own: OWN,
     isOpen: (id) => revealed.has(id) || peeking.has(id),
     resultOf: (id) => resultCache.get(id),
+    fresh: (a) => !!a.dataset.sfDone && a.dataset.sfGen === String(gen), // いまの設定と中身で判定してあるか
     reveal: (id, why) => {
       openedOutside(id, why);
       revealed.add(id);
@@ -777,6 +778,12 @@
       if (info.id) resultCache.delete(info.id);
     }
     if (isOpen(key)) {
+      // 拡大表示の案内から先に開いた投稿が、いま描かれた: 投稿のカバーから開いたときと同じ帯（隠す・もう隠さない など）を出す
+      if (unread.has(key)) {
+        viewed.set(key, { result: unread.get(key), info });
+        unread.delete(key);
+        keepWhy(key);
+      }
       if (keep && was.stage === 'revealed' && article.dataset.sfSig === sig) {
         article.dataset.sfGen = String(gen);
         return;
@@ -999,7 +1006,7 @@
   function grew(key, info) {
     if (!isOpen(key) || askedAgain.get(key) >= 3) return false;
     const v = viewed.get(key);
-    if (!v || !v.info) return unread.has(key) && byText(info);
+    if (!v || !v.info) return unread.has(key) && MILD.includes(unread.get(key).reason) && byText(info);
     return MILD.includes(v.result.reason) && v.info.text !== info.text && byText(info) && !byText(v.info);
   }
   // 拡大表示の案内（guard.js）から、why の理由で開いた。投稿のカバーから開いたときと同じように控える（前に別の理由で見たときの控えとは比べない）。
@@ -1012,7 +1019,7 @@
       viewed.set(id, { result, info: Object.assign(SF.extract(a, sel), told && { by: told.by }) });
     } else {
       viewed.delete(id);
-      if (MILD.includes(why)) unread.add(id);
+      unread.set(id, told && told.reason === why ? told : { action: SF.ACTION.BLUR_MEDIA, reason: why });
     }
   }
 

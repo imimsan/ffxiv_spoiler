@@ -82,6 +82,26 @@ test('隠した投稿のページで更新されても、題名は伏せたま�
   assert.equal(doc.title, title);
 });
 
+test('隠した投稿のページから移ってすぐ更新されても、X が次の題名を書くまで、題名は伏せたまま', async () => {
+  const title = 'Xユーザーのひかるさん: 「ネタバレ注意 あの人が裏切った」 / X';
+  const html = page({ tweets: [{ id: '9', handle: 'hikaru', name: 'ひかる', text: 'ネタバレ注意 あの人が裏切った' }] }).replace(/<title>[^<]*/, `<title>${title}`);
+  const h = await open({ html, url: 'https://x.com/hikaru/status/9' });
+  const doc = h.w.document;
+  const masked = 'ネタバレの可能性があります / X';
+  await until(() => doc.title === masked, 5000);
+  h.w.history.pushState({}, '', '/home');
+  doc.body.append(doc.createElement('p'));
+  await sleep(60);
+  update(h);
+  await until(() => actions(h).join() === 'hide', 5000);
+  await sleep(300);
+  assert.equal(doc.title, masked);
+  assert.equal(doc.documentElement.dataset.sfTitleOf, undefined);
+  doc.title = 'ホーム / X';
+  await sleep(60);
+  assert.equal(doc.title, 'ホーム / X');
+});
+
 // 0.2.x は交代の合図を知らず、外から止められない。傘を閉じていたタブには sf-on が無いので、足した style の有無で見分ける。
 // 見落とすと 2 つが混ざって動き、タブを切り替えたときに、古い版がこちらのカバーをはがしていた
 for (const level of [0, 3]) {
