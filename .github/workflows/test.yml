@@ -2,6 +2,10 @@ name: test
 on:
   push:
   pull_request:
+# 同じブランチで新しく押したら、古い実行は止める
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -11,4 +15,47 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
       - run: npm test
+  # 重さの試験（test/perf/run.js）。本物の Chromium で X に似せたタイムラインを流し、予算を超えたら失敗する
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # 速さの試験が落ちても結果が見えるよう、短く終わる試験を先に流す
+      # 設定の流れの試験（test/perf/settings-flow.js）と、表示のくずれ・チカチカの試験（test/perf/layout.js）
+      - run: npm run flow
+      # 読みやすさ・操作しやすさ（test/perf/a11y.js）。仕様 2.23 で色を直したので、通らなければ失敗にする
+      - run: npm run a11y
+      - run: npm run perf
+        env:
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '90'
+      # 本番で配っているリスト・遠隔設定を当てたときの重さ（リストは読むだけ。拡張機能は本番につながない）。
+      # 本番の中身で変わるので、結果を見るだけで失敗にはしない
+      - run: npm run perf
+        continue-on-error: true
+        env:
+          PERF_REAL_LIST: '1'
+          PERF_SCROLL_SECONDS: '30'
+          PERF_MEMORY_SECONDS: '0'
+  # 非機能の試験（test/nonfunc）: アクセシビリティ・送るデータ・速さと大きさ・壊れにくさ・安全。本番には送らない
+  nonfunc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      # Playwright は手元の開発環境に入っているものを使うので、package.json には入れず、ここでだけ入れる
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run nonfunc
+      - run: npm run ui

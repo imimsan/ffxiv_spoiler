@@ -63,23 +63,27 @@ async function main() {
     await pa.waitForSelector('.sf-toast');
     const toastA = await pa.textContent('.sf-toast .sf-msg');
     console.log('A:', toastA);
-    assert.match(toastA, /確定語に追加しました/);
+    assert.match(toastA, /ネタバレ語に追加しました/);
     // 送信は 8 秒待ってから（その間は手元で取り消せる。仕様 2.16）
     await pa.waitForTimeout(9000);
 
     // B: 登録サイトでまとめて登録
     const pb = await b.ctx.newPage();
-    await pb.goto('http://localhost:8788/');
-    await pb.waitForSelector('#confirm:not(.hidden)');
+    await pb.goto('http://localhost:8788/register.html');
+    await pb.waitForSelector('#st-confirm:not(.hidden)');
     await pb.check('#cleared');
     await pb.click('#go');
     await pb.fill('#words', `${WORD}\nああ`);
+    // 短すぎる行は下見ではじき、送らない
+    assert.match(await pb.textContent('#preview li.ng'), /3 文字以上/);
+    assert.equal(await pb.textContent('#submit'), '1 語を登録する');
     await pb.click('#submit');
     await pb.waitForSelector('#results li');
     const results = await pb.$$eval('#results li', (lis) => lis.map((l) => l.textContent));
     console.log('B:', results);
+    assert.equal(results.length, 1);
     assert.match(results[0], /報告 2 件・全員に配布中/);
-    assert.match(results[1], /3 文字以上/);
+    assert.equal(await pb.inputValue('#words'), 'ああ', 'はじいた行は入力欄に残る');
     // 自分の登録の一覧に出る
     await pb.waitForFunction((w) => document.getElementById('mine').textContent.includes(w), WORD, { timeout: 5000 });
 
@@ -87,7 +91,7 @@ async function main() {
     await waitFor(pc, () => document.querySelector('article').dataset.sfAction === 'hide', null, '新しい語');
     const actions = await pc.$$eval('article', (as) => as.map((x) => [x.dataset.sfKey, x.dataset.sfAction, (x.querySelector('.sf-ph-reason') || {}).textContent]));
     console.log('C:', actions);
-    assert.deepEqual(actions[0], ['901', 'hide', '理由: 確定語']);
+    assert.deepEqual(actions[0], ['901', 'hide', '理由: ネタバレとして登録された語が入っています']);
     assert.equal(actions[1][1], 'show');
     // 画面に語そのものは出ていない（隠した投稿の中身も含めて表示されていない）
     const visible = await pc.evaluate(() => document.body.innerText);

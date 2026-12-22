@@ -28,28 +28,57 @@
     return { handle, displayName };
   }
 
+  // 引用された投稿の中の要素か。旧 X は role="link" の枠、新しい X は投稿の中の article が引用。
+  // 投稿を開いたページでは、外側の投稿の名前の行に目印がなく、日時も引用より後ろにあるので、
+  // 「最初に見つかったもの」を外側の投稿のものとして扱うと、引用された側と取り違える（2026-12-21 報告）
+  function inQuote(n, article) {
+    const q = n.parentElement && n.parentElement.closest('[role="link"]:not(a), article');
+    return !!q && q !== article && article.contains(q);
+  }
+
   /**
    * 投稿 ID、本文、ハッシュタグ、投稿者（表示名・ID）、引用元、画像の有無を取り出す。
    * 本文は表記をそろえた（正規化した）ものを返す。
    */
   function extract(article, selectors) {
     const sel = selectors || SF.DEFAULT_CONFIG.selectors;
-    // <time> を囲むリンクが投稿のパーマリンク。2 つ目以降は引用元
-    const timeIds = [];
-    for (const t of article.querySelectorAll('time')) {
-      const id = parseStatusId(t.closest('a') && t.closest('a').getAttribute('href'));
-      if (id && !timeIds.includes(id)) timeIds.push(id);
+    // <time> を囲むリンクが投稿のパーマリンク。引用の枠の中にあるものは引用元。
+    // 新しい X には <time> がなく、id が「-time」で終わるリンクがパーマリンク
+    const mainIds = [];
+    const quoteIds = [];
+    let permaHref = null;
+    for (const t of article.querySelectorAll('time, a[id$="-time"]')) {
+      const a = t.closest('a');
+      const id = parseStatusId(a && a.getAttribute('href'));
+      if (!id || mainIds.includes(id) || quoteIds.includes(id)) continue;
+      if (inQuote(t, article)) quoteIds.push(id);
+      else {
+        if (!mainIds.length) permaHref = a.getAttribute('href');
+        mainIds.push(id);
+      }
     }
-    let id = timeIds[0] || null;
+    let id = mainIds[0] || null;
     if (!id) {
-      const a = article.querySelector('a[href*="/status/"]');
+      // 新しい X のタイムラインでは、投稿を囲む要素（data-href）にパーマリンクがある
+      const wrap = article.parentElement && article.parentElement.closest('[data-href*="/status/"]');
+      id = parseStatusId(wrap && wrap.getAttribute('data-href'));
+    }
+    if (!id) {
+      const links = [...article.querySelectorAll('a[href*="/status/"]')];
+      const a = links.find((x) => !inQuote(x, article)) || links[0];
       id = parseStatusId(a && a.getAttribute('href'));
     }
-    const quotedId = timeIds[1] || null;
+    // 引用の枠が見分けられないとき（目印が変わったときなど）は、これまでどおり 2 つ目の日時を引用元とする
+    const quotedId = quoteIds.find((q) => q !== id) || mainIds.find((m) => m !== id) || null;
 
     // 本文（ハッシュタグは本文内のリンクとして含まれる）＋リンクカードの文字
     const parts = [];
-    for (const el of article.querySelectorAll(sel.text)) parts.push(el.textContent || '');
+    // 旧・新の目印が同じ本文の外側と内側に当たったときは、外側だけを使う（同じ文を 2 回読まない）
+    for (const el of article.querySelectorAll(sel.text)) {
+      const outer = el.parentElement && el.parentElement.closest(sel.text);
+      if (outer && article.contains(outer)) continue;
+      parts.push(el.textContent || '');
+    }
     for (const el of article.querySelectorAll(sel.card)) parts.push(el.textContent || '');
     // 投稿者が画像に付けた説明文（alt）。X が自動で付ける「画像」などは除く（仕様 2.16）
     for (const img of article.querySelectorAll(`:is(${sel.media}) img[alt]`)) {
@@ -58,9 +87,23 @@
     }
     const rawText = parts.join('\n');
 
-    const users = article.querySelectorAll(sel.user);
-    const main = parseUser(users[0]);
-    const quoted = parseUser(users[1]);
+    // 名前の行: 引用の枠の外にある最初のものが投稿者、枠の中のものが引用元の投稿者
+    const users = [...article.querySelectorAll(sel.user)];
+    const outer = users.filter((u) => !inQuote(u, article));
+    const inner = users.filter((u) => inQuote(u, article));
+    const main = parseUser(outer[0]);
+    if (!main.handle) {
+      // 新しい X: アイコン画像の説明（alt）が「@ID」
+      const img = article.querySelector('[data-post-avatar] img[alt^="@"]');
+      const m = img && /^@([A-Za-z0-9_]{1,15})$/.exec(img.getAttribute('alt') || '');
+      if (m) main.handle = m[1].toLowerCase();
+    }
+    if (!main.handle && permaHref) {
+      // 名前の行に目印がないとき（新しい X の詳細ページなど）: パーマリンク「/ID/status/数字」の ID
+      const m = /^\/([A-Za-z0-9_]{1,15})\/status\/\d+/.exec(permaHref);
+      if (m) main.handle = m[1].toLowerCase();
+    }
+    const quoted = parseUser(inner[0] || outer[1]);
 
     return {
       id,
@@ -76,4 +119,5 @@
   }
 
   SF.extract = extract;
+  SF.inQuote = inQuote;
 })(globalThis);

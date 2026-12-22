@@ -1,5 +1,5 @@
 // 仕様 2.16 の追加機能を本物の拡張機能で確かめる:
-//   1 クリック登録と 8 秒の取り置き（関連語にする・取り消す）、5 秒だけ見る、もう知っている、検索候補、画像の説明文
+//   1 クリック登録と 8 秒の取り置き（取り消す。種類の切り替えはない）、5 秒だけ見る、もう知っている、検索候補、画像の説明文
 // 使い方: (cd server && npm run dev) を動かしたまま `node test/e2e/features.js`
 const assert = require('node:assert/strict');
 const { launch } = require('./harness.js');
@@ -64,33 +64,31 @@ async function main() {
     console.log('判定:', a);
     assert.deepEqual(a.slice(1), ['hide', 'hide', 'show']);
 
-    // 1 クリック登録 → 関連語にする → 8 秒後に関連語として送られる
-    await select(p, 0, W1);
-    await p.click('.sf-sel-icon');
-    await p.waitForSelector('.sf-toast');
-    console.log('通知:', await p.textContent('.sf-toast'));
-    let st = await u.storage();
-    assert.ok(SF_decode(st.pending).some((x) => x.dueAt && x.kind === 'spoiler'));
-    await p.click('.sf-toast button:has-text("関連語にする")');
-    await p.waitForTimeout(300);
-    console.log('通知:', await p.textContent('.sf-toast'));
-    st = await u.storage();
-    assert.deepEqual(SF_decode(st.myWords).filter((w) => w.raw === W1).map((w) => w.kind), ['related']);
-    assert.deepEqual(await serverHas(normalizeLike(W1)), []);
-    await p.waitForTimeout(9500);
-    console.log('サーバー（関連語にした語）:', await serverHas(normalizeLike(W1)));
-    assert.deepEqual(await serverHas(normalizeLike(W1)), [['related', 1]]);
-
+    // 先に取り消しを確かめる（登録した語の投稿は隠れて、文字を選べなくなるため）
     // 1 クリック登録 → 取り消す → サーバーには何も届かない
     await select(p, 0, W2);
     await p.click('.sf-sel-icon');
     await p.waitForSelector('.sf-toast button:has-text("取り消す")');
     await p.click('.sf-toast button:has-text("取り消す")');
     await p.waitForTimeout(9500);
-    st = await u.storage();
+    let st = await u.storage();
     assert.equal(SF_decode(st.myWords).some((w) => w.raw === W2), false);
     console.log('サーバー（取り消した語）:', await serverHas(normalizeLike(W2)));
     assert.deepEqual(await serverHas(normalizeLike(W2)), []);
+
+    // 1 クリック登録 → 8 秒後にネタバレ語として送られる（種類の切り替えはない。2026-12-20）
+    await select(p, 0, W1);
+    await p.click('.sf-sel-icon');
+    await p.waitForSelector('.sf-toast');
+    console.log('通知:', await p.textContent('.sf-toast'));
+    st = await u.storage();
+    assert.ok(SF_decode(st.pending).some((x) => x.dueAt && x.kind === 'spoiler'));
+    assert.deepEqual(await p.$$eval('.sf-toast button', (bs) => bs.map((b) => b.textContent)), ['取り消す'], '種類を切り替えるボタンは出さない');
+    assert.deepEqual(await serverHas(normalizeLike(W1)), []);
+    await p.waitForTimeout(9500);
+    console.log('サーバー:', await serverHas(normalizeLike(W1)));
+    assert.deepEqual(await serverHas(normalizeLike(W1)), [['spoiler', 1]]);
+
 
     // 5 秒だけ見る
     const second = 'article >> nth=1';
@@ -102,9 +100,11 @@ async function main() {
     assert.equal(await p.$eval(second, (x) => x.dataset.sfAction), 'hide');
     console.log('5 秒後: 隠れた');
 
-    // 表示する → 隠した語はもう知っている → 再読み込みしても隠れない
+    // 表示する → この語を外す（自分だけ） → 再読み込みしても隠れない
     await p.click(`${second} >> .sf-ph button:has-text("表示する")`);
-    await p.click(`${second} >> .sf-revealbar button:has-text("もう知っている")`);
+    // 開いたあとの帯の理由は、作る側の呼び名（確定語）ではなく、何が起きたかを言う文（2026-12-20）
+    assert.match(await p.textContent(`${second} >> .sf-revealbar`), /^ネタバレとして登録された語が入っていたため、隠していました/);
+    await p.click(`${second} >> .sf-revealbar button:has-text("この語を外す")`);
     await p.waitForTimeout(500);
     st = await u.storage();
     console.log('もう知っている語の数:', SF_decode(st.knownWords).length);

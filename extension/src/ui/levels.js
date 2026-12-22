@@ -31,7 +31,45 @@
     }
   };
 
-  // オフ・1〜5 のボタンで選ぶ形（ポップアップ・設定ページ。デザイン案 A）
+  // 3 つの強さ（ゆるめ・ふつう・がっちり）。2 と 4 は「細かく」で選ぶ（ポップアップ・設定。仕様 2.23）
+  SF.LEVEL_PRESETS = [1, 3, 5].map((v) => {
+    const l = SF.LEVELS.find((x) => x.value === v);
+    return { v, name: l.name, desc: l.short };
+  });
+  SF.renderLevelPresets = function (box, level, onChoose) {
+    const P = SF.LEVEL_PRESETS;
+    box.textContent = '';
+    const checked = P.some((p) => p.v === level) ? level : null;
+    P.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(p.v === level));
+      // 矢印キーで動かす（選ばれた 1 つだけを Tab で止まる場所にする）
+      b.tabIndex = p.v === checked || (checked === null && i === 0) ? 0 : -1;
+      b.dataset.level = String(p.v);
+      const name = document.createElement('b');
+      name.textContent = p.name;
+      const desc = document.createElement('span');
+      desc.textContent = p.desc;
+      b.append(name, desc);
+      b.addEventListener('click', () => onChoose(p.v));
+      b.addEventListener('keydown', (e) => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const next = P[(i + d + P.length) % P.length];
+        Promise.resolve(onChoose(next.v)).then(() => {
+          const el = box.querySelector(`[data-level="${next.v}"]`);
+          if (el) el.focus();
+        });
+      });
+      box.appendChild(b);
+    });
+  };
+
+  // オフ・1〜5 のボタンで選ぶ形（ポップアップ・設定ページ）。数字だけを並べ、名前は読み上げ用の aria-label に入れる
   SF.renderLevelSegment = function (box, level, onChange) {
     box.textContent = '';
     const row = document.createElement('div');
@@ -45,27 +83,17 @@
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(l.value === level));
       b.setAttribute('aria-label', l.label);
+      b.dataset.level = String(l.value);
       b.textContent = l.value === 0 ? 'オフ' : String(l.value);
       b.addEventListener('click', () => onChange(l.value));
       row.appendChild(b);
     }
-    const scale = document.createElement('div');
-    scale.className = 'seg-scale';
-    scale.innerHTML = '<span>ゆるめ</span><span>がっちり</span>';
     const cur = SF.LEVELS.find((l) => l.value === level) || SF.LEVELS[0];
-    const title = document.createElement('div');
-    title.className = 'seg-title';
-    title.textContent = cur.label;
-    if (cur.value === SF.DEFAULT_CONFIG.defaultLevel) {
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = 'おすすめ';
-      title.appendChild(tag);
-    }
+    // ボタンの下には、いまの強さの説明だけを出す（ガラスのデザイン。2026-12-21）
     const desc = document.createElement('p');
     desc.className = 'seg-desc';
     desc.textContent = cur.long;
-    box.append(row, scale, title, desc);
+    box.append(row, desc);
   };
 
   // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル）

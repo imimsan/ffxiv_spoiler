@@ -18,6 +18,9 @@ X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを見ず�
 - `src/shared/normalize.js` 表記をそろえる（全角/半角・ひらがな/カタカナ・空白・英字の大小）
 - `src/shared/judge.js` 判定（キャッシュ → キーワード → 投稿者、フィルターレベル 0〜5）
 - `src/content/extract.js` X の投稿から ID・本文・投稿者・引用元・画像の有無を取り出す
+- `src/content/dom.js` X のページに足す部品（要素・ボタン・アイコン）を作る道具
+- `src/content/texts.js` 隠した投稿のカバーと、開いたあとの帯に出す言葉
+- `src/content/layout.js` 投稿の中の名前の行・列を見つけ、案内や帯を置く場所を決める
 - `src/content/content.js` 隠す・ぼかす・トレンド欄・文字選択で登録・投稿ごとのメニュー・計測
 - `src/background.js` 配布リストの取得（15 分おき）・登録の送信・右クリックメニュー・登録サイトとの連携
 - `src/popup/` レベル切替・登録数（件数だけ）・計測
@@ -84,7 +87,7 @@ npm run deploy
   curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
     -d '{"config":{"addThreshold":null}}'
   ```
-  項目: `addThreshold`（1〜100、または種類ごと）、`removeThreshold`（1〜1000）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
+  項目: `addThreshold`（1〜100、または種類ごと。投稿は `post`）、`removeThreshold`（語を外す「間違い」の人数、1〜1000）、`postRemoveRatio`（「ネタバレが見えた」投稿を外すのに要る「隠す必要なかった」の倍率。「見えた」の人数の何倍か、0.5〜100、小数可、初期値 2）、`postRemoveMin`（同じく最低の人数、1〜1000、初期値 5）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
 
 ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
 

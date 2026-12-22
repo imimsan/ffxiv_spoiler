@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { page: fixturePage } = require('./fixture.js');
+const { OFFLINE_ARGS } = require('../perf/offline.js');
 
 const EXT = path.join(__dirname, '../../extension');
 // 拡張機能が使う API の URL（extension/src/shared/config.js から読む）
@@ -41,6 +42,9 @@ function serveSite(extId) {
     css: 'text/css; charset=utf-8',
     svg: 'image/svg+xml',
     woff2: 'font/woff2',
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    png: 'image/png',
     txt: 'text/plain; charset=utf-8',
   };
   return (route) => {
@@ -53,11 +57,13 @@ function serveSite(extId) {
   };
 }
 
-async function launch({ api } = {}) {
+async function launch({ api, dpr } = {}) {
   const ctx = await chromium.launchPersistentContext('', {
     headless: false,
     viewport: { width: 1280, height: 800 },
-    args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+    deviceScaleFactor: dpr || 1,
+    // OFFLINE_ARGS: ブラウザの通信はすべて行き止まりの代理を通す。差し替え（route）を漏れた通信も本番には届かない
+    args: ['--headless=new', ...OFFLINE_ARGS, `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   });
   let fixture = { theme: 'light' };
   await ctx.route('https://x.com/**', (r) =>
@@ -69,6 +75,10 @@ async function launch({ api } = {}) {
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent('serviceworker');
   const extId = sw.url().split('/')[2];
+  // 入れた直後の初期設定（settings を作る）が終わるまで待つ。先に setLevel すると、初期設定に上書きされることがある
+  await sw.evaluate(async () => {
+    for (let i = 0; i < 100 && !(await chrome.storage.local.get('settings')).settings; i++) await new Promise((r) => setTimeout(r, 50));
+  });
   await ctx.route('http://localhost:8788/**', serveSite(extId));
   return {
     ctx,

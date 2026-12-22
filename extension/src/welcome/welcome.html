@@ -6,12 +6,13 @@
   <link rel="stylesheet" href="../ui/base.css" />
   <link rel="stylesheet" href="../ui/page.css" />
   <link rel="stylesheet" href="welcome.css" />
+  <script src="../ui/palette.js"></script>
 </head>
 <body>
   <!-- 1 問ずつ 3 画面（デザイン案 B・仕様 2.16） -->
   <main class="page wizard">
     <header class="wiz-head">
-      <img src="../../icons/icon48.png" alt="" width="32" height="32" />
+      <svg class="logo" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
       <span id="title" class="wiz-name"></span>
       <span class="wiz-step" id="step-label" aria-live="polite">1 / 3</span>
     </header>
@@ -22,13 +23,13 @@
       <p class="sub">X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを含みそうな投稿を隠します。あとからツールバーのアイコンでいつでも変えられます。</p>
       <div class="choices" role="radiogroup" aria-label="守りの強さ">
         <button type="button" class="choice" data-level="1" role="radio">
-          <b>ゆるめ</b><span>はっきりしたネタバレ語を含む投稿と、トレンド欄だけ隠します。</span><small>レベル 1</small>
+          <b>ゆるめ</b><span>ネタバレとして登録された語を含む投稿と、トレンド欄を隠します。</span><small>レベル 1</small>
         </button>
         <button type="button" class="choice" data-level="3" role="radio">
-          <b>ふつう <em>おすすめ</em></b><span>FF14 の話題を含む投稿を隠し、FF14 勢の画像と動画をぼかします。</span><small>レベル 3</small>
+          <b>ふつう <em>おすすめ</em></b><span>ネタバレ語・FF14の話題の語を含む投稿と、トレンド欄を隠します。FF14をプレイしている人の画像と動画も隠します。</span><small>レベル 3</small>
         </button>
         <button type="button" class="choice" data-level="5" role="radio">
-          <b>がっちり</b><span>FF14 勢の投稿を全部隠し、だれの画像と動画もぼかします。</span><small>レベル 5</small>
+          <b>がっちり</b><span>FF14をプレイしている人の投稿をまるごと隠し、だれの投稿でも画像と動画を隠します。ネタバレ語・FF14の話題の語を含む投稿とトレンド欄も隠します。</span><small>レベル 5</small>
         </button>
       </div>
       <details id="fine">
@@ -43,14 +44,14 @@
       <div class="demo" id="demo"></div>
       <ul class="tips">
         <li>「表示する」で開いた投稿は、ページを再読み込みするまで表示したままです。「5 秒だけ見る」なら自動で戻ります。</li>
-        <li>ネタバレが見えてしまったら、投稿の左下（アイコンの下）にある傘のマークから「ネタバレが見えた」で隠せます。上の見本で「表示する」を押すと試せます。</li>
-        <li>FF14 の話題をよく出す人は、同じメニューから「FF14 勢」に登録できます。</li>
+        <li>ネタバレが見えてしまったら、投稿にマウスを乗せると右上（「…」の左）に出る傘のマークから「ネタバレが見えた」で隠せます。上の見本で「表示する」を押すと試せます。</li>
+        <li>FF14 の話題をよく出す人は、同じメニューから「FF14 勢」に登録できます。自分で登録した人の投稿は、どのレベルでも隠します。</li>
       </ul>
     </section>
 
     <section class="card step hidden" data-step="3">
       <h1>傘のアイコンを出しておきましょう</h1>
-      <p class="sub">Chrome は、入れたばかりの拡張機能のアイコンをパズルのマークの中にしまいます。ピンで留めておくと、強さの変更や「ストーリーをクリアした」がすぐ押せます。</p>
+      <p class="sub">Chrome は、入れたばかりの拡張機能のアイコンをパズルのマークの中にしまいます。ピンで留めておくと、強さの切り替えや登録ページをすぐ開けます。</p>
       <ol class="pin-steps" aria-label="ピン留めの手順">
         <li>
           <div class="pin-shot" aria-hidden="true">
@@ -76,8 +77,9 @@
       </ol>
       <p class="sub">開いていた X のタブにも、もう効いています。</p>
       <h2 class="after">クリアしたら</h2>
-      <p class="sub">傘のアイコンから「ストーリーをクリアした」を押すとオフになります。そのあと、投稿の文字を選んで「ネタバレに追加」を押すと、後から追う人を守れます。</p>
+      <p class="sub">傘のアイコンを押して、画面の大きな傘を押すと、5 秒数えてからオフになります（数えている間にもう一度押せば取り消せます）。そのあとは同じ画面の「ネタバレ語を登録する」か、投稿の文字を選んで「ネタバレに追加」で、後から追う人を守れます。</p>
       <p class="center"><a href="https://x.com/home" class="btn accent">X を開く</a></p>
+      <p class="center small">くわしい使い方は <a id="guide2" href="#">使い方ガイド</a> にまとめています。</p>
     </section>
     <nav class="wiz-nav">
       <button type="button" id="back" class="btn">戻る</button>
@@ -85,7 +87,7 @@
       <button type="button" id="later" class="link">あとで</button>
       <button type="button" id="next" class="btn primary">次へ</button>
     </nav>
-    <p class="center small"><a id="privacy" href="#">プライバシーポリシー</a></p>
+    <p class="center small"><a id="guide" href="#">使い方ガイド</a>　<a id="privacy" href="#">プライバシーポリシー</a></p>
   </main>
   <script src="../shared/normalize.js"></script>
   <script src="../shared/obfuscate.js"></script>

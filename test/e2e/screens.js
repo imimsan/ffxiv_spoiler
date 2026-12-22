@@ -57,12 +57,12 @@ async function main() {
 
   // 2. ポップアップ（レベル）
   const pop = await h.ctx.newPage();
-  await pop.setViewportSize({ width: 360, height: 600 });
+  await pop.setViewportSize({ width: 380, height: 600 });
   await pop.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
   await pop.waitForTimeout(500);
   await render('2-levels.png', frame({
-    title: '守りの強さは 5 段階から選べる',
-    sub: 'クリアしたらワンクリックでオフ。進み具合に合わせて調整できます。',
+    title: '守りの強さは 3 つから選ぶだけ',
+    sub: 'ゆるめ・ふつう・がっちり。細かく 5 段階にもできます。大きな傘でオン・オフ（オフは 5 秒の取り消し猶予つき）。',
     img: await shot(pop, { fullPage: true }),
     imgWidth: 340,
   }));
@@ -99,8 +99,8 @@ async function main() {
   // 4. 登録サイト
   const site = await h.ctx.newPage();
   await site.setViewportSize({ width: 900, height: 700 });
-  await site.goto('http://localhost:8788/');
-  await site.waitForSelector('#confirm:not(.hidden)');
+  await site.goto('http://localhost:8788/register.html');
+  await site.waitForSelector('#st-confirm:not(.hidden)');
   await site.check('#cleared');
   await site.click('#go');
   await site.fill('#words', '新しいキャラクターの名前\nボスの名前');

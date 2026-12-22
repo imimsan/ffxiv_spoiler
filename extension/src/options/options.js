@@ -4,8 +4,9 @@
   const $ = (id) => document.getElementById(id);
   const send = (msg) => chrome.runtime.sendMessage(msg);
   document.title = `設定 | ${SF.CONFIG.APP_NAME}`;
-  $('title').textContent = `設定 | ${SF.CONFIG.APP_NAME}`;
+  $('brand-name').textContent = SF.CONFIG.APP_NAME;
   $('privacy').href = new URL('privacy.html', SF.CONFIG.SITE_URL).toString();
+  $('guide').href = new URL('guide.html', SF.CONFIG.SITE_URL).toString();
 
   function li(...children) {
     const e = document.createElement('li');
@@ -33,37 +34,33 @@
 
   // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
   const MASK = '●●●●●●';
-  const EYE = 'M12 5c4.5 0 8.3 2.9 10 7-1.7 4.1-5.5 7-10 7s-8.3-2.9-10-7c1.7-4.1 5.5-7 10-7zm0 2c-3.3 0-6.2 2-7.8 5 1.6 3 4.5 5 7.8 5s6.2-2 7.8-5c-1.6-3-4.5-5-7.8-5zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z';
+  // 伏せた語（左）と、目のボタン（右のボタンの並びに入れる）を返す
+  const EYE_PATHS = ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'];
   function maskedWord(text) {
-    const wrap = document.createElement('span');
-    wrap.className = 'grow';
-    const label = span(MASK, 'mask');
+    const label = span(MASK, 'grow mask');
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'eye';
+    b.className = 'btn eye';
     b.setAttribute('aria-label', '語を表示する（ネタバレ注意）');
     b.setAttribute('aria-pressed', 'false');
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', EYE);
-    svg.appendChild(path);
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of EYE_PATHS) {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    }
     b.appendChild(svg);
     b.addEventListener('click', () => {
       const show = label.textContent === MASK;
       label.textContent = show ? text : MASK;
-      label.className = show ? '' : 'mask';
+      label.className = show ? 'grow' : 'grow mask';
       b.setAttribute('aria-pressed', String(show));
       b.setAttribute('aria-label', show ? '語を伏せる' : '語を表示する（ネタバレ注意）');
     });
-    const row = document.createElement('span');
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
-    row.style.gap = '6px';
-    row.append(b, label);
-    wrap.appendChild(row);
-    return wrap;
+    return [label, b];
   }
   function empty(ul) {
     const e = li(span('まだありません'));
@@ -73,48 +70,55 @@
 
   // ---- レベル ----
   async function drawLevels(level) {
-    SF.renderLevelSegment($('levels'), level, async (v) => drawLevels((await SF.saveSettings({ level: v })).level));
+    const choose = async (v) => drawLevels((await SF.saveSettings({ level: v })).level);
+    SF.renderLevelPresets($('presets'), level, choose);
+    SF.renderLevelSegment($('levels'), level, choose);
   }
   drawLevels((await SF.getSettings()).level);
 
-  // ---- FF14 勢 ----
+  // ---- FF14 勢（登録した人）と、FF14 勢から外す人。保存は同じ manualAuthors（true / false） ----
   async function drawAuthors() {
     const { authors } = await send({ type: 'listManualAuthors' });
-    const ul = $('authors');
-    ul.textContent = '';
     const entries = Object.entries(authors).sort((a, b) => a[0].localeCompare(b[0]));
-    $('author-count').textContent = `${entries.length} 人`;
-    if (!entries.length) empty(ul);
-    for (const [handle, yes] of entries) {
-      const a = document.createElement('a');
-      a.href = `https://x.com/${handle}`;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = '@' + handle;
-      const grow = document.createElement('span');
-      grow.className = 'grow';
-      grow.appendChild(a);
-      ul.appendChild(
-        li(
-          grow,
-          span(yes ? 'FF14 勢' : 'FF14 勢ではない', 'badge' + (yes ? '' : ' no')),
-          btn('取り消す', async () => {
-            await send({ type: 'setAuthor', handle, isFF14: null });
-            drawAuthors();
-          })
-        )
-      );
+    for (const [listId, countId, yes] of [['authors', 'author-count', true], ['excludes', 'exclude-count', false]]) {
+      const ul = $(listId);
+      ul.textContent = '';
+      const mine = entries.filter(([, v]) => v === yes);
+      $(countId).textContent = `${mine.length} 人`;
+      if (!mine.length) empty(ul);
+      for (const [handle] of mine) {
+        const a = document.createElement('a');
+        a.href = `https://x.com/${handle}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = '@' + handle;
+        const grow = document.createElement('span');
+        grow.className = 'grow';
+        grow.appendChild(a);
+        ul.appendChild(
+          li(
+            grow,
+            btn(yes ? '登録を取り消す' : '外すのをやめる', async () => {
+              await send({ type: 'setAuthor', handle, isFF14: null });
+              drawAuthors();
+            })
+          )
+        );
+      }
     }
   }
-  $('author-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const handle = $('author-handle').value.trim().replace(/^@/, '');
-    const r = await send({ type: 'setAuthor', handle, isFF14: $('author-kind').value === '1' });
-    if (!r || !r.ok) return msg('author-msg', 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
-    $('author-handle').value = '';
-    msg('author-msg', `@${handle.toLowerCase()} を登録しました`, true);
-    drawAuthors();
-  });
+  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は「登録」か「外す」のどちらか）
+  for (const [formId, inputId, msgId, yes] of [['author-form', 'author-handle', 'author-msg', true], ['exclude-form', 'exclude-handle', 'exclude-msg', false]]) {
+    $(formId).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const handle = $(inputId).value.trim().replace(/^@/, '');
+      const r = await send({ type: 'setAuthor', handle, isFF14: yes });
+      if (!r || !r.ok) return msg(msgId, 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
+      $(inputId).value = '';
+      msg(msgId, yes ? `@${handle.toLowerCase()} を FF14 勢に登録しました` : `@${handle.toLowerCase()} を FF14 勢から外しました`, true);
+      drawAuthors();
+    });
+  }
   drawAuthors();
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
@@ -125,11 +129,14 @@
     ul.textContent = '';
     if (!words.length) empty(ul);
     for (const w of words.sort((a, b) => b.t - a.t)) {
+      const [word, eye] = maskedWord(w.label || w.value);
       ul.appendChild(
         li(
-          maskedWord(w.label || w.value),
-          span(w.kind === 'related' ? '関連語' : '確定語', 'badge' + (w.kind === 'related' ? ' no' : '')),
+          word,
+          // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
+          ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
           span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
+          eye,
           btn('取り消す', async () => {
             await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
             drawWords();
@@ -145,9 +152,11 @@
     ul.textContent = '';
     if (!words.length) empty(ul);
     for (const w of words.sort((a, b) => b.t - a.t)) {
+      const [word, eye] = maskedWord(w.v);
       ul.appendChild(
         li(
-          maskedWord(w.v),
+          word,
+          eye,
           btn('戻す', async () => {
             await send({ type: 'unmarkKnown', value: w.v });
             drawKnown();
@@ -161,7 +170,7 @@
     e.preventDefault();
     const value = $('word-input').value.trim();
     if (!value) return;
-    const r = await send({ type: 'addWord', value, kind: $('word-kind').value });
+    const r = await send({ type: 'addWord', value, kind: 'spoiler' });
     if (!r || !r.ok) {
       const text = { too_short: '3 文字以上にしてください', too_long: '長すぎます' }[r && r.error] || '登録できませんでした';
       return msg('word-msg', text, false);
@@ -204,7 +213,7 @@
     const avg = m.judged ? (m.totalMs / m.judged).toFixed(2) : '0';
     row(t, '処理時間（平均 / 最大）', `${avg} ms / ${(m.maxMs || 0).toFixed(2)} ms`);
     const r = m.reports || {};
-    row(t, '報告: 見えた / 隠しすぎ / 間違った語', `${r.leak || 0} / ${r.overhide || 0} / ${r.wrongWord || 0}`);
+    row(t, '報告: 見えた / 隠しすぎ / 語の間違い', `${r.leak || 0} / ${r.overhide || 0} / ${r.wrongWord || 0}`);
   }
 
   async function drawData() {
@@ -250,7 +259,8 @@
   );
 
   // ---- クリアしたら読む。クリアするまでは件数だけ出し、投稿は開けないようにする ----
-  const REASON = { spoiler: '確定語', related: 'FF14 関連語', author: 'FF14 勢', quote: '引用元', care: 'ネタバレ注意のタグ' };
+  // 理由は、隠した投稿のカバーと同じ言い方にそろえる（短く。2026-12-20）
+  const REASON = { spoiler: 'ネタバレとして登録された語', related: 'FF14の話題の語', author: 'FF14をプレイしている人の投稿', quote: '引用元', care: 'ネタバレ注意のタグ' };
   async function drawLater() {
     const s = await SF.getSettings();
     const { items } = await send({ type: 'listReadLater' });
@@ -291,7 +301,23 @@
     if (ch.readLater || ch.settings) drawLater();
   });
 
-  drawFeatures();
-  drawLater();
-  drawData();
+  SF.renderPalettePicker($('palette'));
+
+  // 左のメニュー: いま見ている項目に印を付ける（仕様 2.23）
+  const links = [...document.querySelectorAll('.toc a')];
+  const mark = (id) => links.forEach((a) => (a.getAttribute('href') === `#${id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const seen = new Map();
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+      const first = links.map((a) => a.getAttribute('href').slice(1)).find((id) => seen.get(id));
+      if (first) mark(first);
+    },
+    { rootMargin: '-10% 0px -55% 0px' }
+  );
+  document.querySelectorAll('main .card[id]').forEach((c) => io.observe(c));
+  mark((location.hash || '#sec-level').slice(1));
+
+  // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
+  Promise.all([drawFeatures(), drawLater(), drawData()]).then(() => performance.mark('sf-ready'));
 })();

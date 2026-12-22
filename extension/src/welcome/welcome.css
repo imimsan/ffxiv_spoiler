@@ -1,52 +1,59 @@
-.wizard { max-width: 640px; }
-.wiz-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.wiz-name { font-weight: 700; flex: 1; }
-.wiz-step { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
-.wiz-bar { height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 18px; overflow: hidden; }
-.wiz-bar span { display: block; height: 100%; width: 33%; background: var(--accent); transition: width 0.2s; }
-.step h1 { font-size: 22px; margin-bottom: 6px; }
-.choices { display: grid; gap: 10px; margin: 16px 0 12px; }
+/* ようこそ: 1 問ずつ 3 画面。ガラスのデザイン（2026-12-21）に合わせた（この画面はデザインに絵がないので、設定ページと同じ調子で組んだ） */
+.wizard { max-width: 640px; gap: 16px; }
+.wiz-head { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.wiz-head .logo { flex: none; }
+.wiz-name { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
+.wiz-step { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.wiz-bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.wiz-bar span { display: block; height: 100%; width: 33%; background: var(--fg); transition: width 0.2s; }
+.step h1 { font-size: clamp(24px, 4vw, 32px); font-weight: 300; line-height: 1.3; letter-spacing: 0.02em; }
+.step h1:focus { outline: none; }
+.choices { display: grid; gap: 10px; }
 .choice {
   display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left;
-  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
-  border-radius: 14px; padding: 14px 16px; cursor: pointer;
+  font: inherit; color: var(--fg); background: var(--track); border: 1px solid var(--edge);
+  border-radius: 16px; padding: 14px 16px; cursor: pointer;
 }
 .choice:hover { background: var(--hover); }
-.choice b { font-size: 16px; }
-.choice b em { font-style: normal; font-size: 12px; color: var(--accent); margin-left: 6px; }
-.choice span { color: var(--sub); font-size: 13px; grid-column: 1; }
-.choice small { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--sub); }
-.choice.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#fine summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.choice b { font-size: 20px; font-weight: 300; }
+.choice b em { font-style: normal; font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
+.choice span { font-size: 13px; grid-column: 1; }
+.choice small { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 12px; }
+.choice.on, .choice.on:hover { background: var(--selbg); color: var(--selfg); }
+#fine summary { cursor: pointer; font-size: 13px; text-decoration: underline; color: var(--soft); border-radius: 4px; }
 .fine-levels { margin-top: 10px; }
-.wiz-nav { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; }
+.wiz-nav { display: flex; align-items: center; gap: 10px; }
 .wiz-nav .grow { flex: 1; }
+.wiz-nav .btn { border-radius: 999px; padding: 0 22px; }
 .demo-post { padding: 4px 2px; }
-.demo-post .who { font-weight: 700; }
-.demo-post .who span { color: var(--sub); font-weight: normal; }
+.demo-post .who { font-weight: 600; }
+.demo-post .who span { color: var(--soft); font-weight: 400; }
 .demo-post p { margin: 4px 0 8px; }
 .demo .btn.small { cursor: pointer; }
-.demo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.demo-note { color: var(--sub); font-size: 12px; margin: 8px 0 0; }
-.step h1:focus { outline: none; }
+.demo-actions { flex: 1 1 100%; display: flex; gap: 8px; flex-wrap: wrap; }
+.demo-note { color: var(--soft); font-size: 12px; margin: 8px 0 0; }
 
 /* 3 画面目: ピン留めの手順（Chrome のツールバーを簡単に描いた絵） */
-.pin-steps { list-style: none; margin: 16px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
+.pin-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
 .pin-steps li { display: flex; flex-direction: column; gap: 8px; font-size: 13px; counter-increment: pin; }
-.pin-steps li > span::before { content: counter(pin) ". "; font-weight: 700; color: var(--accent); }
-.pin-shot { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--hover); display: flex; align-items: center; gap: 8px; padding: 0 10px; }
-.pin-shot.list { background: var(--bg); }
-.pin-url { flex: 1; height: 18px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }
-.pin-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); flex: none; }
+.pin-steps li > span::before { content: counter(pin) ". "; font-weight: 600; }
+.pin-steps li > span { word-break: auto-phrase; }
+/* flex-direction と margin は、共通の .list（語の一覧）の指定が .pin-shot.list に当たらないよう、ここで決める */
+.pin-shot { height: 60px; margin: 0; border-radius: 14px; border: 1px solid var(--edge); background: var(--track); display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 0 12px; overflow: hidden; }
+.pin-shot.list { background: var(--hover); }
+.pin-name { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin-row img { flex: none; }
+.pin-url { flex: 1; height: 18px; border-radius: 9px; background: var(--track); border: 1px solid var(--line); }
+.pin-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); flex: none; }
 .pin-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.pin-ic.small { width: 22px; height: 22px; margin-left: auto; }
+.pin-ic.small { width: 24px; height: 24px; margin-left: auto; }
 .pin-row { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12px; }
-.hl { box-shadow: 0 0 0 2px var(--accent); border-radius: 50%; color: var(--accent); }
-img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent); }
-.step h2.after { font-size: 16px; margin: 18px 0 4px; }
+.hl { box-shadow: 0 0 0 2px var(--fg); border-radius: 50%; color: var(--fg); }
+img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--track), 0 0 0 4px var(--fg); }
+.step h2.after { font-size: 16px; margin-top: 6px; }
 @media (max-width: 560px) { .pin-steps { grid-template-columns: 1fr; } }
-/* 見本: 投稿の左下の傘のマーク */
-.demo-menu { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--sub); }
-.demo-menu .demo-umb { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; padding: 0; }
+/* 見本: 投稿の傘のマーク（実際の X では右上） */
+.demo-menu { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--soft); }
+.demo-menu .demo-umb { flex: none; width: 36px; height: 36px; min-height: 0; border-radius: 50%; border: 1px solid var(--edge); background: var(--track); color: var(--fg); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .demo-menu .demo-umb svg { width: 17px; height: 17px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .wiz-bar span { transition: none; } }

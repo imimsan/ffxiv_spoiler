@@ -15,12 +15,17 @@
       'anima', 'asura', 'chocobo', 'hades', 'ixion', 'masamune', 'pandaemonium', 'titan',
       'belias', 'mandragora', 'ramuh', 'shinryu', 'unicorn', 'valefor', 'yojimbo', 'zeromus',
     ],
+    // X の画面の目印。2026 年 11 月から、data-testid のない新しい X の画面が順に配られている
+    // （人によって旧・新どちらかが出る）ので、両方の目印を並べる（2026-12-20「隠れない」の報告）。
+    //   新: 投稿は article（引用は投稿の中の article）、本文は id が「-text」で終わる要素や
+    //       div[dir=auto].whitespace-pre-wrap、投稿者は id が「-author」で終わる要素や .x-middot-group、
+    //       画像・動画は id が「-attachments」で終わる要素
     selectors: Object.freeze({
-      article: 'article[data-testid="tweet"]',
-      text: '[data-testid="tweetText"]',
-      user: '[data-testid="User-Name"]',
+      article: 'article[data-testid="tweet"], article:not([data-testid]):not(article article)',
+      text: '[data-testid="tweetText"], [id$="-text"], div[dir="auto"].whitespace-pre-wrap',
+      user: '[data-testid="User-Name"], [id$="-author"], .x-middot-group',
       media:
-        '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]',
+        '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"], [id$="-attachments"]',
       card: '[data-testid="card.wrapper"]',
       // 検索欄の候補 1 行ずつ（仕様 2.16）
       suggest:
@@ -30,7 +35,8 @@
       // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）
       homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
       // 投稿を書く欄（仕様 2.21）
-      compose: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+      compose:
+        '[data-testid^="tweetTextarea_"][contenteditable="true"], [contenteditable="true"][aria-label="いまどうしてる？"], [contenteditable="true"][aria-label="What\'s happening?"]',
       // 判定の届かない「おすすめユーザー」などの枠。ホームと話題を検索でだけ隠す（仕様 2.21）
       recommend:
         '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',

@@ -76,7 +76,7 @@ test('別々の 2 人が登録すると配布リストに入る。同じ人の�
   assert.equal(list.status, 200);
   assert.deepEqual(decode(list.data.spoiler), ['ヴァルド']);
   assert.equal(JSON.stringify(list.data).includes('ヴァルド'), false); // 平文で返さない
-  // 本文や投稿 ID は保存しない
+  // 本文は保存しない（投稿 ID は「ネタバレが見えた」のときだけ、value に数字として入る）
   const cols = e.DB.raw.prepare('SELECT * FROM reports LIMIT 1').get();
   assert.deepEqual(Object.keys(cols).sort(), ['created_at', 'kind', 'reporter', 'value', 'vote']);
   assert.notEqual(cols.reporter, uid(1)); // 匿名 ID はハッシュにして保存
@@ -266,7 +266,7 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   // テスト用に 1 人で配る
   let r = await admin({ addThreshold: 1 });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1, post: 1 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), ['ヒトリメノ語']);
   assert.deepEqual(decode(list.data.related), ['カンレンノ語']);
@@ -275,7 +275,7 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
 
   // 本番用に上げる: 届かなくなった語は外れる
   r = await admin({ addThreshold: { spoiler: 2, related: 5 } });
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2, post: 2 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), []);
   assert.deepEqual(decode(list.data.related), []);
@@ -283,13 +283,13 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   assert.equal(r.data.published, true);
 
   const ent = await call(e, 'GET', '/v1/entries');
-  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2 });
+  assert.deepEqual(ent.data.addThresholds, { spoiler: 2, related: 5, author: 2, post: 2 });
 
   // 不正な値は受け付けない。null で初期値（2 人）に戻る
   assert.equal((await admin({ addThreshold: 0 })).status, 400);
   assert.equal((await admin({ addThreshold: { foo: 1 } })).status, 400);
   r = await admin({ addThreshold: null });
-  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2 });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2, post: 2 });
 });
 
 test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.21）', async () => {
@@ -309,4 +309,99 @@ test('遠隔設定: 発売日・見直しの節目・新しい目印（仕様 2.
   assert.equal(c.releaseDate, '2027-02-23T00:00:00+09:00');
   assert.deepEqual(c.reviewDays, [7, 14]);
   assert.equal(c.selectors.homeTabs, '[role="tab"]');
+});
+
+// 「ネタバレが見えた」を押した投稿（2026-12-20 追加）。語と同じく、別々の人がそろったら全員に配る
+test('「ネタバレが見えた」の投稿: 2 人そろったら配る。ID は数字だけ。人数は遠隔設定で変えられる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  let r = await report(e, 1, '1870000000000000001', 'add', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+  let list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), [], '1 人では配らない（いたずら対策）');
+  r = await report(e, 1, '1870000000000000001', 'add', 'post'); // 同じ人の 2 回目は 1 人のまま
+  assert.equal(r.data.reporters, 1);
+  r = await report(e, 2, '1870000000000000001', 'add', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 2, published: true });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), ['1870000000000000001']);
+  assert.equal(list.data.counts.posts, 1);
+  // 数字以外（URL・本文・アカウント）は受け付けない
+  for (const bad of ['https://x.com/a/status/1', 'abc', '12 34', '1'.repeat(26), '']) {
+    assert.equal((await report(e, 3, bad, 'add', 'post')).status, 400, bad);
+  }
+  // 「間違い」5 人で外れる・取り消しで人数が減る（語と同じ）
+  r = await report(e, 1, '1870000000000000001', 'retract', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 1, published: false });
+  // そろう人数は遠隔設定で変えられる（最初は 2。投稿だけ変えることもできる）
+  r = await admin({ addThreshold: { post: 1 } });
+  assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 2, author: 2, post: 1 });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), ['1870000000000000001']);
+  r = await admin({ addThreshold: { post: 3 } });
+  list = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(list.data.posts), []);
+  // 投稿は語の一覧（登録サイト）には出さない
+  const ent = await call(e, 'GET', '/v1/entries');
+  assert.equal(ent.data.entries.some((x) => x.kind === 'post'), false);
+});
+
+// 「隠す必要なかった」で投稿を外すのは、「見えた」の票と比べて大きく上回ったときだけ（2026-12-20）
+// 少人数で本物のネタバレを全員の画面に戻せないようにする。倍率と最低人数は遠隔設定で変えられる
+test('「ネタバレが見えた」の投稿: 「隠す必要なかった」が最低人数以上かつ「見えた」の倍率以上で外れる', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  const posts = async () => decode((await call(e, 'GET', '/v1/list')).data.posts);
+  const id = '1870000000000000002';
+  // 「見えた」4 人
+  for (let u = 1; u <= 4; u++) await report(e, u, id, 'add', 'post');
+  assert.deepEqual(await posts(), [id]);
+  // 初期値は 2 倍・最低 5 人。「隠す必要なかった」7 人（4 の 2 倍に届かない）では外れない
+  for (let u = 11; u <= 17; u++) await report(e, u, id, 'wrong', 'post');
+  assert.deepEqual(await posts(), [id], '7 人 < 4×2 なので外さない');
+  let r = await report(e, 18, id, 'wrong', 'post');
+  assert.deepEqual(r.data, { ok: true, reporters: 4, published: false }, '8 人 = 4×2 で外れる');
+  assert.deepEqual(await posts(), []);
+  // 「見えた」が増えると戻る
+  r = await report(e, 5, id, 'add', 'post');
+  assert.equal(r.data.published, true);
+  // 倍率と最低人数は遠隔設定で変えられる（小数も可）
+  r = await admin({ postRemoveRatio: 1.5, postRemoveMin: 3 });
+  assert.deepEqual(r.data.thresholds.postRemove, { ratio: 1.5, min: 3 });
+  assert.deepEqual(await posts(), [], '8 人 ≥ 5×1.5 なので外れる');
+  r = await admin({ postRemoveRatio: 3 });
+  assert.deepEqual(r.data.thresholds.postRemove, { ratio: 3, min: 3 }, '指定しなかった値は前のまま');
+  assert.deepEqual(await posts(), [id]);
+  // 「見えた」が少ない投稿でも、最低人数に届くまでは外れない
+  const id2 = '1870000000000000003';
+  await admin({ postRemoveRatio: 2, postRemoveMin: 5 });
+  for (let u = 1; u <= 2; u++) await report(e, u, id2, 'add', 'post');
+  for (let u = 21; u <= 24; u++) await report(e, u, id2, 'wrong', 'post');
+  assert.ok((await posts()).includes(id2), '4 人 < 最低 5 人なので外さない');
+  await report(e, 25, id2, 'wrong', 'post');
+  assert.ok(!(await posts()).includes(id2));
+  // おかしな値は受け付けない
+  for (const bad of [{ postRemoveRatio: 0 }, { postRemoveRatio: '2' }, { postRemoveMin: 0 }, { postRemoveMin: 1.5 }]) {
+    assert.equal((await admin(bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
+// 語は従来どおり「間違い」の人数だけで外す（投稿だけを変えた）
+test('語の外し方は変えていない（「間違い」5 人で外れる）', async () => {
+  const e = env();
+  for (let u = 1; u <= 10; u++) await report(e, u, 'ヴァルド', 'add', 'spoiler');
+  for (let u = 11; u <= 14; u++) await report(e, u, 'ヴァルド', 'wrong', 'spoiler');
+  let list = await call(e, 'GET', '/v1/list');
+  assert.ok(decode(list.data.spoiler).includes('ヴァルド'));
+  await report(e, 15, 'ヴァルド', 'wrong', 'spoiler');
+  list = await call(e, 'GET', '/v1/list');
+  assert.ok(!decode(list.data.spoiler).includes('ヴァルド'));
+});
+
+// Workers は、入口のファイルが数や文字列を export していると起動しない（2026-12-20 に手元の wrangler dev で見つけた）
+test('入口のファイルは数・文字列を export しない（Workers が起動しなくなる）', async () => {
+  const mod = await import('../server/src/index.js');
+  for (const [k, v] of Object.entries(mod)) {
+    assert.ok(!['number', 'string', 'boolean'].includes(typeof v), `export ${k} は ${typeof v}`);
+  }
 });
