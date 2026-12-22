@@ -36,9 +36,10 @@ const { launch } = require('./harness.js');
       const day = (add) => new Date(t + add * 86400000).toISOString().slice(0, 10);
       return chrome.storage.local.set({ remoteConfig: { version: 't' + t, body: { earlyAccessDate: day(0), releaseDate: day(4), endDate: day(32) } } });
     }, Date.now() + n * DAY);
-  // 保存が終わるまで少し待ってから確かめる（画面の書き換えと保存の順番がずれることがある）
+  // 保存が終わるまで待ってから確かめる。画面を描くのは保存のあとなので、もう少しだけ待つ
   const settled = async (fn) => {
     for (let i = 0; i < 50 && !fn(await settings()); i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 200));
   };
   const myWords = () =>
     h.sw.evaluate(async () => SF.decode((await chrome.storage.local.get('myWords')).myWords, []).map((w) => `${w.kind}:${w.raw}`));
@@ -55,15 +56,26 @@ const { launch } = require('./harness.js');
     };
     await load();
 
-    // まだ何もはじいていないうちは、見張っている語の数を出す。X 以外のタブ（ここではポップアップ自身）では、このタブの数は出さない
+    // まだ何もはじいていないうちは、アーリーアクセスまでの日数（同じことを上の 1 行には書かない）。始まったら、見張っている語の数
+    await early(12);
+    await load();
+    assert.equal(await pop.textContent('#big'), '12日');
+    assert.equal(await pop.textContent('#big-label'), 'アーリーアクセスまで');
+    assert.ok(await pop.isHidden('#days'));
+    await early(0);
+    await load();
     assert.match(await pop.textContent('#big'), /^[\d,]+語$/);
     assert.equal(await pop.textContent('#big-label'), 'ネタバレ語を見張っています');
+    assert.match(await pop.textContent('#days'), /^アーリーアクセス/);
+    await early(12);
+    // X 以外のタブ（ここではポップアップ自身）では、このタブの数は出さない
     assert.ok(await pop.isHidden('#tabcount-box'));
     // はじいた数が届いたら、それが主役になる
     await h.sw.evaluate(() => addTabMetrics({ judged: 3, actions: { hide: 2 }, ids: ['1', '2'] }));
     await load();
     assert.equal(await pop.textContent('#big'), '2件');
     assert.equal(await pop.textContent('#big-label'), 'これまでにはじいた投稿');
+    assert.equal(await pop.textContent('#days'), 'アーリーアクセスまであと 12 日');
 
     // 大きな傘がスイッチ（2026-12-20 の決定）。押すと 5 秒数えてからオフ。数えている間にもう一度押すと取り消し
     assert.equal(await pop.textContent('#status'), '守っています');
@@ -119,18 +131,25 @@ const { launch } = require('./harness.js');
 
     // いつまで閉じるか。矢印キーでも選べる
     const until = () => pop.$$eval('#until button', (bs) => bs.map((b) => `${b.dataset.value}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`).join(' '));
-    assert.equal(await until(), 'hour* morning start none');
+    // 保存がすんでから画面を描くので、画面のほうも変わるまで待つ
+    const untilIs = async (want, why) => {
+      for (let i = 0; i < 50 && (await until()) !== want; i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await until(), want, why);
+    };
+    await untilIs('hour* morning start none');
     await pop.click('#until button[data-value="morning"]');
     await settled((x) => x.offUntil !== closed.offUntil);
     const morning = new Date((await settings()).offUntil);
     assert.equal(await pop.evaluate((t) => new Date(t).getHours(), morning.getTime()), 6);
     assert.ok(morning > Date.now() && morning - Date.now() < 25 * 3600000);
-    assert.equal(await until(), 'hour morning* start none');
+    await untilIs('hour morning* start none');
     await pop.keyboard.press('ArrowRight');
     await settled((x) => x.offUntil === 'start');
-    assert.equal(await until(), 'hour morning start* none', '矢印キーで「アーリーアクセスの日まで」');
+    await untilIs('hour morning start* none', '矢印キーで「アーリーアクセスの日まで」');
+    assert.ok(await pop.isHidden('#days'), '大きな数字と同じ日数を、上の 1 行で繰り返さない');
     await pop.click('#until button[data-value="none"]');
     await settled((x) => x.offUntil === null);
+    await untilIs('hour morning start none*');
     assert.equal(await pop.textContent('#big-label'), '前から、何も隠していません');
     assert.equal((await settings()).lastLevel, 3, '長さを選び直しても、前の強さは変わらない');
     assert.ok(await pop.isHidden('#clear-go'), '始まる前は「クリアした」を出さない');
@@ -223,7 +242,7 @@ const { launch } = require('./harness.js');
     const tipShown = (id) => pop.$eval(`#${id}`, (e) => getComputedStyle(e).display !== 'none');
     for (const [label, id, re] of [
       ['ネタバレ語', 'tip-spoiler', /ネタバレそのもの/],
-      ['FF14 勢', 'tip-authors', /強さ 4 からは/],
+      ['FF14 勢', 'tip-authors', /「ふつう＋」からは/],
       ['自分の登録', 'tip-mine', /あなたがこのパソコンで/],
     ]) {
       const tile = `.stat[aria-describedby="${id}"]`;

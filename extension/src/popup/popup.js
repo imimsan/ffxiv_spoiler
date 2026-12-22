@@ -123,7 +123,7 @@
     const items = [
       { v: 'hour', name: '1 時間' },
       { v: 'morning', name: '朝 6 時' },
-      ...(Date.now() < start ? [{ v: 'start', name: `${dayText(start)}まで`, label: `アーリーアクセスの日（${SF.dateText(start)}）まで` }] : []),
+      ...(Date.now() < start ? [{ v: 'start', name: dayText(start), label: `${dayText(start)} まで（アーリーアクセスの日）` }] : []),
       { v: 'none', name: 'ずっと' },
     ];
     SF.renderChoices($('until'), items, untilOf(cur), (v) =>
@@ -164,8 +164,12 @@
     const hits = Math.max(st.hits, (tab && tab.count) || 0);
     if (cur.state === 'cleared') return hits ? [fmt(hits), '件', 'ここまでにはじいた投稿'] : ['', '', 'もう何も隠していません'];
     if (hits) return [fmt(hits), '件', 'これまでにはじいた投稿'];
+    // まだ何もはじいていないうちは、いつ始まるか。始まってからは、見張っている語の数
+    if (countsDays()) return [fmt(st.days.early), '日', 'アーリーアクセスまで'];
     return [fmt(counts().spoiler), '語', 'ネタバレ語を見張っています'];
   }
+  // 大きな数字が、アーリーアクセスまでの日数になるか
+  const countsDays = () => !!st && !!st.days && st.days.early > 0 && cur.state === 'on' && !Math.max(st.hits, (tab && tab.count) || 0);
   // 配布リストを受け取っていない間は、同梱の初期リストの数を使う
   const counts = () => (st.shared && st.shared.counts) || st.initial;
 
@@ -237,13 +241,16 @@
 
     // 日数・クリアしたら読む・登録
     const d = st && st.days;
-    show('days', !!d && state !== 'stopped');
+    // 大きな数字が同じ日数のときは、上の 1 行では繰り返さない
+    const same = state === 'off' ? cur.offUntil === 'start' : countsDays() && !trouble && !countdown;
+    show('days', !!d && state !== 'stopped' && !same);
     if (d) text('days', daysText(d));
     show('later-box', state === 'cleared' && !!st && st.readLater > 0);
     if (st) text('later-num', fmt(st.readLater));
     // クリアした人には、登録の欄を最初から開いておく。閉じているだけの間は、数の行をしまって高さを空ける
     show('stats-box', state !== 'off');
-    text('add-title', state === 'cleared' ? '次の人の傘になる（ネタバレ語を登録）' : 'ネタバレ語を登録する');
+    text('add-title', state === 'cleared' && !cur.ended ? '次の人の傘になる（ネタバレ語を登録）' : 'ネタバレ語を登録する');
+    text('add-note', cur.ended ? '3 文字以上。みんなへの配布は終わったので、このパソコンだけで使います。' : '3 文字以上。みんなの報告が集まると、全員に配られます。');
     if (state !== drawn && (state === 'cleared' || drawn === 'cleared')) $('add-box').open = state === 'cleared';
     drawn = state;
     if (st) renderStats();
@@ -267,7 +274,10 @@
     show('review-box', !!review);
     if (review) text('review-day', `発売から ${review} 日目です。`);
     show('offer-box', !!offer);
-    if (offer) text('offer-ask', `「${SF.levelName(offer)}」に上げますか？`);
+    if (offer) {
+      text('offer-day', `${dayText(SF.startTime(cur.config))} から`);
+      text('offer-ask', `「${SF.levelName(offer)}」に上げますか？`);
+    }
     const booked = on && Date.now() < SF.startTime(cur.config) && cur.startLevel > cur.level;
     show('booked', !!booked);
     if (booked) text('booked-text', `${SF.dateText(SF.startTime(cur.config))} から「${SF.levelName(cur.startLevel)}」に上げます`);

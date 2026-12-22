@@ -30,12 +30,22 @@
     return e;
   }
 
+  // 見本の写真。横に長い枠（およそ 7:1）に合わせた小さな絵
+  const photo = (inner) =>
+    `center / cover no-repeat url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 60" preserveAspectRatio="xMidYMid slice">${inner}</svg>`)}")`;
+  const PHOTO = {
+    // 夜明けの山なみ
+    view: photo('<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#5b7fc0"/><stop offset=".62" stop-color="#c9d3ee"/><stop offset="1" stop-color="#f7dcc4"/></linearGradient></defs><rect width="420" height="60" fill="url(#s)"/><circle cx="306" cy="17" r="6.5" fill="#fff" opacity=".92"/><path d="M0 47 44 27l30 13 46-27 52 27 34-14 40 18 62-25 48 22 64-17v50H0z" fill="#8fa3d2"/><path d="M0 55q56-13 112-4t118-3 104 1 86-6v17H0z" fill="#4b629f"/>'),
+    // 皿にのせたオムライス
+    omelette: photo('<rect width="420" height="60" fill="#ecdccb"/><ellipse cx="210" cy="36" rx="88" ry="25" fill="#c9b39c" opacity=".55"/><ellipse cx="210" cy="32" rx="88" ry="25" fill="#fff"/><ellipse cx="210" cy="31" rx="70" ry="18" fill="#eef0f3"/><path d="M152 31q8-23 58-23t58 23q-8 15-58 15t-58-15z" fill="#f6c43c"/><path d="M164 24q12-11 44-11 26 0 42 8" fill="none" stroke="#fbe08a" stroke-width="4" stroke-linecap="round"/><path d="m172 28 10-7 9 10 10-11 9 11 10-11 9 11 10-10 9 7" fill="none" stroke="#c83a2a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="278" cy="38" r="5" fill="#5d9a4a"/><circle cx="285" cy="34" r="4" fill="#79b35f"/>'),
+  };
+
   // 見本のタイムライン。語も人もすべて架空。隠すかどうかは X の上と同じ判定（SF.judge）で決める
   const TRY = [
     { h: 'mog_example', name: 'もぐ', text: 'ヴァルドが最後にあんなことになるなんて', av: '#7C9CE6' },
-    { h: 'kotori_example', name: 'ことり@Tiamat', text: '今日のスクショ！', av: '#E6A8C4', pic: 'linear-gradient(135deg, #35507F, #B9C8E8 55%, #F3E3C8)' },
+    { h: 'kotori_example', name: 'ことり@Tiamat', text: '今日のスクショ！', av: '#E6A8C4', pic: PHOTO.view },
     { h: 'sora_example', name: 'そら', text: 'FF14 のメンテ、朝までだって', av: '#8FC7B5' },
-    { h: 'neko_example', name: 'ねこごはん', text: 'オムライス、卵がうまく巻けた', av: '#E9C46A', pic: 'linear-gradient(135deg, #F6D26B, #F2A65A 60%, #D9583B)' },
+    { h: 'neko_example', name: 'ねこごはん', text: 'オムライス、卵がうまく巻けた', av: '#E9C46A', pic: PHOTO.omelette },
   ];
   const TRY_STATE = {
     spoilerWords: [SF.normalize('ヴァルド')], relatedWords: [SF.normalize('FF14')], ignoredWords: new Set(),

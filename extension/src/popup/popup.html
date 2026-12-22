@@ -94,7 +94,7 @@
         <button id="review-ok" type="button" class="btn small">このままでいい</button>
       </section>
       <section id="offer-box" class="notice hidden">
-        <p id="offer-text"><span>アーリーアクセスから</span><span id="offer-ask"></span></p>
+        <p id="offer-text"><span id="offer-day"></span><span id="offer-ask"></span></p>
         <button id="offer-ok" type="button" class="btn small">予約する</button>
         <button id="offer-no" type="button" class="close-btn" aria-label="この案内を閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </section>
@@ -127,7 +127,7 @@
               <input id="add-word" type="text" maxlength="100" placeholder="例: 黒幕の名前" />
               <button id="add-go" type="submit" class="btn primary">登録</button>
             </form>
-            <p class="note">3 文字以上。みんなの報告が集まると、全員に配られます。</p>
+            <p class="note" id="add-note"></p>
           </div>
         </details>
 
@@ -138,10 +138,10 @@
             <!-- 各タイルはカーソルを乗せるか、キーボードで選ぶと説明が出る（説明は読み上げにも渡す） -->
             <div class="stats">
               <div class="stat" role="group" aria-label="ネタバレ語" tabindex="0" aria-describedby="tip-spoiler"><b id="c-spoiler">-</b><span>ネタバレ語</span>
-                <span class="tip" role="tooltip" id="tip-spoiler">みんなの登録から配られている、ネタバレそのものの語の数です。この語を含む投稿は、強さ 1 から隠します。</span></div>
+                <span class="tip" role="tooltip" id="tip-spoiler">みんなの登録から配られている、ネタバレそのものの語の数です。この語を含む投稿は、どの強さでも隠します。</span></div>
               <!-- 「FF14の話題の語」の数は出さない。運営のリストで、利用者は登録しない（2026-12-20 決定） -->
               <div class="stat" role="group" aria-label="FF14 勢" tabindex="0" aria-describedby="tip-authors"><b id="c-authors">-</b><span>FF14 勢</span>
-                <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。強さ 3 では画像・動画を、強さ 4 からは投稿をまるごと隠します。</span></div>
+                <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。「ふつう」では画像・動画を、「ふつう＋」からは投稿をまるごと隠します。</span></div>
               <div class="stat" role="group" aria-label="自分の登録" tabindex="0" aria-describedby="tip-mine"><b id="c-mine">-</b><span>自分の登録</span>
                 <span class="tip" role="tooltip" id="tip-mine">あなたがこのパソコンで登録した語と、FF14 勢として登録した人の合計です。</span></div>
             </div>
