@@ -133,7 +133,7 @@
   function resultRow(word, r, kind) {
     let text = `「${word}」: ${ERRORS[r.error] || '登録できませんでした'}`;
     if (r.ok) {
-      out[r.published ? 'add' : 'delete'](key(word));
+      if (!r.already) out[r.published ? 'add' : 'delete'](key(word));
       // asked: 「みんなにも登録する」を選んだ、ありふれた言葉。人数がそろっても、開発者が確かめるまで配らない
       const more = r.asked && !r.published && !r.error ? '。開発者が確かめてから、みんなに配ります'
         : typeof r.reporters === 'number' ? `（報告 ${r.reporters} 件${r.published ? '・みんなに配布中' : ''}）`
@@ -141,7 +141,7 @@
           // 以前の版（0.2.x）は、上限を超えた分を翌日に送り直さない
           : r.error === 'rate_limited' && !r.later ? '（今日の分がいっぱいなので、このパソコンだけに登録しました）'
             : r.error ? `（${ERRORS[r.error] || ERRORS.offline}）` : '';
-      text = `「${word}」を登録しました${more}`;
+      text = r.already ? `「${word}」は、もう登録してあります` : `「${word}」を登録しました${more}`;
     }
     const li = el('li', r.ok ? '' : 'ng');
     li.dataset.word = key(word);

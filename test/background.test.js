@@ -458,6 +458,30 @@ test('8 秒のあいだに 2 回登録して取り消した語は、何も送ら
   assert.equal(h.reports().length, 0);
 });
 
+// 登録し直したつもりで「取り消す」を押すと、前からの登録まで消えていた
+test('もう登録してある語は、登録し直しても何も変えない', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWordHeld', value: 'ヴァルド' });
+  await h.advance(60000);
+  const before = h.data.myWords;
+  assert.deepEqual(plain(await h.send({ type: 'addWordHeld', value: ' ヴァルド ' })), { ok: true, already: true, word: 'ヴァルド', kind: 'spoiler' });
+  await h.advance(60000);
+  assert.equal(h.data.myWords, before);
+  assert.equal(h.reports().length, 1, 'もう一度は送らない');
+  // このパソコンだけに登録してあるありふれた言葉は、あとからでも「みんなにも登録する」を選べる
+  await h.send({ type: 'addWordHeld', value: 'ありがとう' });
+  const again = await h.send({ type: 'addWordHeld', value: 'ありがとう' });
+  assert.deepEqual([again.already, again.common], [true, true]);
+  const share = await h.send({ type: 'addWordHeld', value: 'ありがとう', share: true });
+  assert.deepEqual([share.ok, share.already, share.asked], [true, undefined, true]);
+  await h.advance(9000);
+  assert.equal(h.reports().length, 2);
+  // 自分で登録して、「この語を外す（自分だけ）」にした語は、登録し直すと、また使う
+  await h.send({ type: 'markKnown', words: ['ヴァルド'] });
+  assert.equal((await h.send({ type: 'addWordHeld', value: 'ヴァルド' })).already, undefined);
+  assert.deepEqual(words(h, 'knownWords'), []);
+});
+
 // 外してあった語を、登録して、やっぱり取り消すと、外した印までなくなり、その語でまた隠れるようになっていた
 test('外してあった語を登録して取り消したら、外したままに戻す', async () => {
   const h = open({ server: () => OK });

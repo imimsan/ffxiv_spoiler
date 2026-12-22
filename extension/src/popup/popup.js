@@ -421,11 +421,11 @@
       actions: [
         // 人の名前が、たまたまふだんの言葉と同じこともある
         ...(r.common ? [[T.share, async () => toastAdded(await send({ type: 'addWordHeld', value: r.word, share: true }))]] : []),
-        [T.undo, async () => {
+        ...(r.already ? [] : [[T.undo, async () => {
           await send({ type: 'removeMyWord', value: r.word, kind: r.kind });
           toast(T.undone(r.word));
           refresh();
-        }],
+        }]]),
       ],
     });
   }

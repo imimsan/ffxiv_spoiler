@@ -577,9 +577,17 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
   const { value, error } = validWord(raw);
   if (error) return { ok: false, error };
   const word = String(raw).trim().slice(0, 100);
+  const saved = await store.get(['myWords', 'ignoredWords', 'knownWords']);
+  const had = SF.decode(saved.myWords, []).find((w) => w.v === value && w.kind === kind);
+  // もう登録してあって、いまも使っている語は、何も変えない（登録し直したつもりで「取り消す」を押すと、前からの登録が消えてしまう）
+  const unused = SF.decode(saved.ignoredWords, []).includes(value) || SF.decode(saved.knownWords, []).some((w) => w.v === value);
+  if (had && !unused && !(had.local && share)) {
+    const alone = had.local && !(await hasEnded()) && (await isCommon(value)); // 「みんなにも登録する」は、あとからでも選べる
+    return { ok: true, already: true, word, kind, ...(alone ? { common: true } : {}) };
+  }
   // もうみんなに送ってある語か（前に「みんなにも登録する」を押した、など）。登録し直しても同じ扱いにする。
   // 「このパソコンだけ」に変えてしまうと、あとで取り消しても、サーバーに票が残る
-  const sent = SF.decode((await store.get('myWords')).myWords, []).some((w) => w.v === value && w.kind === kind && !w.local);
+  const sent = !!had && !had.local;
   // ありふれた言葉と、語の配布が終わったあとの登録は、このパソコンでだけ使う
   const common = !share && !sent && kind === 'spoiler' && (await isCommon(value));
   const local = common || (await hasEnded());

@@ -52,4 +52,7 @@ test('語を登録したあとの文: 配られない語を「みんなに配る
   assert.match(say({ asked: true }), /開発者が確かめてから、みんなに配ります/);
   assert.match(say({ asked: true, later: true }), /明日から自動で送ります/);
   assert.match(say({ asked: true, error: 'ended' }), /このパソコンだけで使います/);
+  // 前から登録してある語は、いま登録したとは言わない
+  assert.equal(say({ already: true }), '「ヴァルド」は、もう登録してあります');
+  assert.equal(say({ already: true, common: true }), '「ヴァルド」は、もう登録してあります（このパソコンだけ）');
 });
