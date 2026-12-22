@@ -18,6 +18,9 @@ X（PC 版）で FF14 8.0「白銀のワンダラー」のネタバレを見ず�
 - `src/shared/normalize.js` 表記をそろえる（全角/半角・ひらがな/カタカナ・空白・英字の大小）
 - `src/shared/judge.js` 判定（キャッシュ → キーワード → 投稿者、フィルターレベル 0〜5）
 - `src/content/extract.js` X の投稿から ID・本文・投稿者・引用元・画像の有無を取り出す
+- `src/content/dom.js` X のページに足す部品（要素・ボタン・アイコン）を作る道具
+- `src/content/texts.js` 隠した投稿のカバーと、開いたあとの帯に出す言葉
+- `src/content/layout.js` 投稿の中の名前の行・列を見つけ、案内や帯を置く場所を決める
 - `src/content/content.js` 隠す・ぼかす・トレンド欄・文字選択で登録・投稿ごとのメニュー・計測
 - `src/background.js` 配布リストの取得（15 分おき）・登録の送信・右クリックメニュー・登録サイトとの連携
 - `src/popup/` レベル切替・登録数（件数だけ）・計測

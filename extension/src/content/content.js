@@ -2,6 +2,9 @@
 (function () {
   const SF = globalThis.SF;
   const html = document.documentElement;
+  // 部品を作る道具（dom.js）と、置き場所を決める道具（layout.js）
+  const { el, button, stopClicks, icon } = SF.dom;
+  const L = SF.layout;
 
   // 読み込み直後から安全側: 設定を読むまで投稿はぼかしておく
   html.classList.add('sf-on', 'sf-hide-trends');
@@ -305,135 +308,21 @@
     article.querySelectorAll(BARS).forEach((n) => {
       if (n.closest(sel.article) === article) n.remove();
     });
-    const out = barsOutside.get(article);
-    if (out) {
-      out.remove();
-      barsOutside.delete(article);
-    }
+    L.removeOutsideBar(article);
     delete article.dataset.sfAction;
     delete article.dataset.sfBar;
     delete article.dataset.sfMedia;
     delete article.dataset.sfHead;
     clearHighlight(article);
-    article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
-    article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
+    L.clearConceal(article);
   }
 
   // 案内と帯（隠した投稿の案内・画像を隠した帯・開いた投稿の帯）
   const BARS = '.sf-ph, .sf-mediabar, .sf-revealbar';
-  // 投稿の下に置き直した帯（投稿の中に置くと X の作りによってはボタンの行と重なったため）
-  const barsOutside = new WeakMap();
-  const ownOf = (article) => (n) => n.closest(sel.article) === article;
-
-  // 帯を置く。投稿の操作の行（返信・いいねなど）が見つかれば、その行のすぐ下（同じ列の中）に置く。
-  // 以前は投稿の末尾に足していたが、本物の X では帯が操作の行と同じ高さに重なることがあった（2026-12-20 報告）。
-  // 置いたあとに 1 度だけ測り、操作の行と重なっているか、投稿からはみ出していれば、投稿のすぐ下（外）に置き直す
-  // 投稿を開いたページでは、操作の行が横並びの箱や高さの決まった箱に入っていることがあり、行のすぐ後ろに足すと
-  // 帯が見えなかった（2026-12-21 報告「開いた状態で 5 秒だけ見るを押すと帯が出ない」）。
-  // そこで、名前の行と同じ列（カバーを置く列。開いたページでもカバーは見えている）の子のうち、操作の行を含むもののすぐ下に置く。
-  // 列が見つからないときは、これまでどおり操作の行のすぐ後ろか、投稿の末尾
-  function attachBar(article, bar, handle) {
-    article.dataset.sfBar = '1';
-    const group = [...article.querySelectorAll('[role="group"]')].find(ownOf(article));
-    const hc = group ? headCol(article, handle) : null;
-    let anchor = null;
-    if (hc && hc.col !== article && hc.col.contains(group) && !hc.row.contains(group)) {
-      anchor = group;
-      while (anchor.parentElement !== hc.col) anchor = anchor.parentElement;
-    } else if (group && group.parentElement && group.parentElement !== article) anchor = group;
-    if (anchor && !anchor.closest('[data-sf-conceal]')) {
-      bar.classList.add('sf-in-col');
-      anchor.after(bar);
-    } else {
-      article.appendChild(bar);
-    }
-    requestAnimationFrame(() => fixBar(article, bar, group));
-  }
-  // 帯が、囲んでいる箱からはみ出して切れていないか（投稿の中の、はみ出しを隠す箱だけ見る）
-  function clippedBar(article, bar, b) {
-    for (let p = bar.parentElement; p && p !== article && article.contains(p); p = p.parentElement) {
-      const r = p.getBoundingClientRect();
-      if (b.bottom <= r.bottom + 1 && b.top >= r.top - 1 && b.right <= r.right + 1 && b.left >= r.left - 1) continue;
-      const cs = getComputedStyle(p);
-      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') return true;
-    }
-    return false;
-  }
-  function fixBar(article, bar, group) {
-    if (!bar.isConnected || !article.isConnected) return;
-    const b = bar.getBoundingClientRect();
-    const a = article.getBoundingClientRect();
-    const g = group && group.isConnected ? group.getBoundingClientRect() : null;
-    const overlap = !!(g && g.height && b.top < g.bottom - 1 && b.bottom > g.top + 1);
-    const outside = b.height > 0 && (b.bottom > a.bottom + 1 || b.top < a.top - 1);
-    // 置いたのに大きさがない（見えない箱の中）・箱からはみ出して切れている。投稿そのものに大きさがないとき（まだ描かれていない）は見ない
-    const unseen = (a.width > 0 && a.height > 0 && (!b.width || !b.height)) || clippedBar(article, bar, b);
-    if (!overlap && !outside && !unseen) return;
-    const parent = article.parentElement;
-    if (!parent) return;
-    bar.classList.remove('sf-in-col');
-    bar.classList.add('sf-bar-out');
-    article.after(bar);
-    barsOutside.set(article, bar);
-  }
-
-  // 隠した投稿でも、だれの投稿かわかるように、アイコンと名前の行は残して、その下（本文・画像・引用・カード・操作の行）を消す
-  // （2026-12-20 決定。名前にネタバレ語を入れている人の、その語は見える）。
-  // 名前の行から親をたどり、本文などを含む列の直前まで上がった要素を「名前の行」とし、その後ろの兄弟に目印を付ける。
-  // 見つからないとき（X の作りが変わったときなど）は false を返し、これまでどおり投稿をまるごと隠す
-  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar)(\s|$)/;
-  // 名前の行の手がかり。いつもの目印（sel.user）がないとき（新しい X の詳細ページは、名前と @ が 2 行に分かれ、
-  // タイムラインの目印が付いていないらしい。2026-12-20 報告）は、投稿者のページへのリンク（アイコンの中のものは除く）、アイコンの順に探す
-  function findHead(article, handle) {
-    const own = ownOf(article);
-    // 引用された投稿の名前の行・リンク・アイコンは、手がかりにしない。投稿を開いたページでは外側の名前の行に目印がなく、
-    // 引用の名前の行を「残す行」と取り違えて、引用の本文と画像がそのまま見えていた（2026-12-21 報告）
-    const notBody = (n) => own(n) && !n.closest(sel.text) && !SF.inQuote(n, article);
-    const user = [...article.querySelectorAll(sel.user)].find(notBody);
-    if (user) return user;
-    const AVATAR = '[data-post-avatar], [data-testid="Tweet-User-Avatar"]';
-    if (handle) {
-      const h = '/' + handle.toLowerCase();
-      const link = [...article.querySelectorAll('a[href]')].find(
-        (a) => notBody(a) && !a.closest(AVATAR) && (a.getAttribute('href') || '').toLowerCase() === h
-      );
-      if (link) return link;
-    }
-    return [...article.querySelectorAll(AVATAR)].find(notBody) || null;
-  }
-  // 名前の行（row）と、それを含む列（col。本文・画像・引用・操作の行が並ぶ）を探す。見つからなければ null
-  function headCol(article, handle) {
-    const own = ownOf(article);
-    const user = findHead(article, handle);
-    if (!user) return null;
-    const body = [...article.querySelectorAll(`${sel.text}, ${sel.media}, [role="group"]`)].find(
-      (n) => own(n) && !user.contains(n) && !n.contains(user)
-    );
-    if (!body) return null;
-    let row = user;
-    while (row.parentElement && row.parentElement !== article && !row.parentElement.contains(body)) row = row.parentElement;
-    const col = row.parentElement;
-    if (!col || !col.contains(body)) return null;
-    return { row, col };
-  }
-  function concealBody(article, handle) {
-    const hc = headCol(article, handle);
-    // 名前の行が投稿のすぐ下にあるとき（詳細ページの先頭の投稿など）は、投稿の子のうち名前の行より後ろを消す
-    if (!hc) return null;
-    const { row, col } = hc;
-    let after = false;
-    let n = 0;
-    for (const c of col.children) {
-      if (c === row) after = true;
-      else if (after && !OUR_PARTS_RE.test(c.className || '')) {
-        if (c.dataset.sfConceal !== '1') c.dataset.sfConceal = '1';
-        n++;
-      }
-    }
-    if (!n) return null;
-    if (row.dataset.sfHeadrow !== '1') row.dataset.sfHeadrow = '1';
-    return row;
-  }
+  // 置き場所を決める道具（layout.js）に、いまの画面の目印を渡す
+  const ownOf = (article) => L.ownOf(article, sel);
+  const concealBody = (article, handle) => L.concealBody(article, handle, sel);
+  const attachBar = (article, bar, handle) => L.attachBar(article, bar, handle, sel);
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
   const covered = (n) => !!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(sel.media);
@@ -744,41 +633,33 @@
   }
 
   // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
-  const MARK_NOTE = '隠すもとになった語に色を付けています';
-  // ボタンの名前のうしろに付ける札: 押した結果がだれに届くか
-  const TAG = { me: '自分だけ', all: 'みんなに報告', log: '記録だけ' };
+  // カバーと帯に出す言葉（texts.js）
+  const T = SF.TEXT;
+  const markNote = (marked) => (marked ? `。${T.markNote}` : '');
   // 「隠しすぎ（記録だけ）」を出すか。押してもこの端末に回数が残るだけなので、いったん出さない（2026-12-21）。
   // 戻すときは true にする。みんなの「見えた」で隠れた投稿の「隠しすぎ（みんなに報告）」は票を送るので、いつも出す
   const SHOW_RECORD_ONLY = false;
-  // カーソルを合わせたときの説明: 押すと何が起きるか
-  const TIP = {
-    known: 'この投稿を隠した語では、この端末で今後隠しません。ほかの人には影響しません。設定ページで戻せます。',
-    wrong: 'この投稿を隠した語を「ネタバレではない語」として、みんなのリストに報告します。報告がそろうと、みんなのリストから外れます。この端末では、すぐに使わなくなります。',
-    overhide: 'この投稿は隠さなくてよかった、という記録です。この端末に回数が残るだけで、隠し方は変わりません。',
-    overhideVote: 'この投稿は隠さなくてよい、とみんなのリストに報告します。報告がそろうと、ほかの人の画面でも隠れなくなります。',
-    rehide: 'この投稿をもう一度隠します。',
-  };
   function peekBar(article, key, marked) {
     const bar = stopClicks(el('div', 'sf-revealbar'));
     bar.setAttribute('role', 'status');
     const msg = el('span', 'sf-msg');
     const tick = () => {
       const left = Math.max(0, Math.ceil((peeking.get(key) - Date.now()) / 1000));
-      msg.textContent = `あと ${left} 秒で隠します${marked ? `。${MARK_NOTE}` : ''}`;
+      msg.textContent = T.peek.left(left) + markNote(marked);
       if (left > 0 && bar.isConnected !== false) setTimeout(tick, 250);
     };
     tick();
     bar.appendChild(icon('eyeOff'));
     bar.appendChild(msg);
     bar.appendChild(
-      button('このまま表示', () => {
+      button(T.peek.keep, () => {
         peeking.delete(key);
         revealed.add(key);
         rejudgeKey(key);
       }, 'small')
     );
     bar.appendChild(
-      button('いま隠す', () => {
+      button(T.peek.hideNow, () => {
         peeking.delete(key);
         rejudgeKey(key);
       }, 'small')
@@ -798,104 +679,25 @@
     const reason = (why || (v && v.result) || {}).reason;
     const bar = stopClicks(el('div', 'sf-revealbar'));
     const cause = SF.REASON_CAUSE[reason];
-    const note = marked ? `。${MARK_NOTE}` : '';
-    bar.appendChild(el('span', 'sf-msg', (cause ? `${cause}、隠していました` : `${SF.REASON_LABEL[reason] || ''}で隠していました`) + note));
+    bar.appendChild(el('span', 'sf-msg', (cause ? T.opened.byCause(cause) : T.opened.byLabel(SF.REASON_LABEL[reason] || '')) + markNote(marked)));
     if (why) {
       bar.appendChild(
-        button('この語を外す', async () => {
+        button(T.known.label, async () => {
           revealedWhy.delete(key);
           await send({ type: 'markKnown', words: why.matched });
-          toast('この語を、この端末で外しました（設定ページで戻せます）');
-        }, 'small', { tag: TAG.me, tip: TIP.known })
+          toast(T.known.toast);
+        }, 'small', { tag: T.tag.me, tip: T.known.tip })
       );
     }
     bar.append(...fb);
     bar.appendChild(
-      button('隠す', () => {
+      button(T.opened.rehide, () => {
         revealed.delete(key);
         revealedWhy.delete(key);
         rejudgeKey(key);
-      }, 'small', { tip: TIP.rehide })
+      }, 'small', { tip: T.opened.rehideTip })
     );
     return bar;
-  }
-
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text) e.textContent = text;
-    return e;
-  }
-
-  // tag: だれに届くかの札（「自分だけ」「みんなに報告」「記録だけ」）。名前のうしろに小さく出す
-  // tip: 押すと何が起きるかの説明。カーソルを合わせたときとキーボードで移ったときに、CSS だけで出す（読み上げにも渡す）
-  function button(label, onClick, variant, { tag, tip } = {}) {
-    const b = el('button', 'sf-btn' + (variant ? ' sf-' + variant : ''), label);
-    b.type = 'button';
-    if (tag) b.appendChild(el('span', 'sf-tag', `（${tag}）`));
-    if (tip) {
-      b.dataset.sfTip = tip;
-      b.setAttribute('aria-description', tip);
-    }
-    b.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      onClick(ev);
-    });
-    return b;
-  }
-
-  // 投稿のクリックで詳細ページに飛ばないようにする
-  function stopClicks(node) {
-    node.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-    });
-    return node;
-  }
-
-  // ---------- アイコン（Trusted Types の影響を受けないよう createElementNS で作る） ----------
-
-  // 隠した投稿の案内に出す傘の印（ガラスのデザイン。2026-12-21）。ポップアップや設定の画面の印と同じ形
-  const LOGO_DOME = 'M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z';
-  const LOGO_SHAFT = 'M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3';
-  const ICONS = {
-    // 目に斜線
-    eyeOff:
-      'M12 6c3.8 0 7.1 2.2 8.9 5.5a1 1 0 0 1 0 1C20.3 13.6 19.5 14.6 18.6 15.4l-1.4-1.4c.7-.6 1.3-1.3 1.7-2-1.5-2.4-4-4-6.9-4-.7 0-1.4.1-2 .3L8.4 6.7C9.5 6.2 10.7 6 12 6zM3.7 2.3l18 18-1.4 1.4-3.3-3.3c-1.5.7-3.2 1.1-5 1.1-3.8 0-7.1-2.2-8.9-5.5a1 1 0 0 1 0-1c.8-1.4 1.9-2.7 3.2-3.7L2.3 3.7l1.4-1.4zm3.9 6.7c-.9.7-1.7 1.6-2.3 2.5 1.5 2.4 4 4 6.9 4 1.2 0 2.3-.3 3.4-.7l-1.7-1.7c-.5.2-1.1.4-1.7.4a3 3 0 0 1-3-3c0-.6.2-1.2.4-1.7L7.6 9z',
-    // 傘（アイコンと同じ形）
-    umbrella:
-      'M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z',
-    // 旗
-    flag: 'M5 2h2v1h11.5l-2.7 5 2.7 5H7v9H5V2zm2 3v6h8.1l-1.6-3 1.6-3H7z',
-    // 人＋
-    userPlus: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2 20c0-3.3 3.6-6 8-6s8 2.7 8 6h-2c0-2-2.7-4-6-4s-6 2-6 4H2zm17-11V6h2v3h3v2h-3v3h-2v-3h-3V9h3z',
-    // 人ー
-    userMinus: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2 20c0-3.3 3.6-6 8-6s8 2.7 8 6h-2c0-2-2.7-4-6-4s-6 2-6 4H2zm14-11h8v2h-8V9z',
-    // 戻す
-    undo: 'M7.8 7H14a6 6 0 1 1 0 12H6v-2h8a4 4 0 1 0 0-8H7.8l2.6 2.6L9 13 4 8l5-5 1.4 1.4L7.8 7z',
-    // 画像
-    image: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.6l4-4 4 4 3-3 5 5V6H4zm11 3.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
-  };
-
-  function icon(name) {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', name === 'logo' ? LOGO_DOME : ICONS[name]);
-    svg.appendChild(path);
-    if (name === 'logo') {
-      // 柄は線で描く（塗らない）。色は文字の色に合わせる
-      const shaft = document.createElementNS(NS, 'path');
-      shaft.setAttribute('d', LOGO_SHAFT);
-      shaft.setAttribute('fill', 'none');
-      shaft.setAttribute('stroke', 'currentColor');
-      shaft.setAttribute('stroke-width', '1.8');
-      shaft.setAttribute('stroke-linecap', 'round');
-      svg.appendChild(shaft);
-    }
-    return svg;
   }
 
   // 「FF14 勢」が理由のとき、その理由になった投稿者（本人か引用元）
@@ -910,16 +712,16 @@
     const handle = blamedAuthor(info);
     if (!handle) return null;
     return button(
-      handle === info.handle ? 'FF14 勢から外す' : `@${handle} を FF14 勢から外す`,
+      T.notFF14.label(handle, handle === info.handle),
       async () => {
         send({ type: 'reportOverhide' });
         if (onDone) onDone();
         else revealed.add(key);
         await send({ type: 'setAuthor', handle, isFF14: false });
-        toast(`@${handle} を FF14 勢から外しました。報告ありがとうございます`);
+        toast(T.notFF14.toast(handle));
       },
       variant,
-      { tag: TAG.all, tip: `@${handle} を、この端末の FF14 勢からすぐに外します。みんなのリストにも「FF14 勢ではない」と報告します。` }
+      { tag: T.tag.all, tip: T.notFF14.tip(handle) }
     );
   }
 
@@ -929,13 +731,13 @@
     const ic = el('div', 'sf-ph-icon');
     ic.appendChild(icon('logo'));
     const body = el('div', 'sf-ph-body');
-    body.appendChild(el('div', 'sf-ph-title', 'ネタバレの可能性があります'));
+    body.appendChild(el('div', 'sf-ph-title', T.cover.title));
     // 理由に語そのものは書かない（仕様 2.8）
-    body.appendChild(el('div', 'sf-ph-reason', `理由: ${SF.REASON_LABEL[result.reason] || ''}`));
+    body.appendChild(el('div', 'sf-ph-reason', T.cover.reason(SF.REASON_LABEL[result.reason] || '')));
     const actions = el('div', 'sf-ph-actions');
     // 見る前は「表示する」「5 秒だけ見る」だけ。5 秒見て隠し直したあとは、判断の報告も出したままにする
-    actions.appendChild(button('表示する', () => reveal(article, key, result, info), 'primary'));
-    actions.appendChild(button('5 秒だけ見る', () => peek(article, key, result, info)));
+    actions.appendChild(button(T.cover.show, () => reveal(article, key, result, info), 'primary'));
+    actions.appendChild(button(T.cover.peek, () => peek(article, key, result, info)));
     actions.append(...feedbackButtons(article, key));
     ph.append(ic, body, actions);
     return ph;
@@ -956,12 +758,12 @@
     const out = [];
     if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
       out.push(
-        button('この語は間違い', () => {
-          if (!confirm('この投稿を隠した語を「間違い」として、みんなのリストに報告します。この端末では、すぐに使わなくなります。よろしいですか？')) return;
+        button(T.wrong.label, () => {
+          if (!confirm(T.wrong.confirm)) return;
           send({ type: 'reportWrong', words: result.matched });
           done();
-          toast('間違いとして報告しました。この端末では、この語を外しました');
-        }, variant, { tag: TAG.all, tip: TIP.wrong })
+          toast(T.wrong.toast);
+        }, variant, { tag: T.tag.all, tip: T.wrong.tip })
       );
     }
     if (result.reason === SF.REASON.AUTHOR && info) {
@@ -973,12 +775,12 @@
     const votes = result.reason === SF.REASON.REPORTED && info && info.id;
     if (!votes && !SHOW_RECORD_ONLY) return out;
     out.push(
-      button('隠しすぎ', () => {
+      button(T.overhide.label, () => {
         send({ type: 'reportOverhide' });
         if (votes) send({ type: 'reportPostWrong', id: info.id });
         done();
-        toast(votes ? '報告しました。報告がそろうと、ほかの人の画面でも隠れなくなります' : '隠しすぎとして記録しました');
-      }, variant, votes ? { tag: TAG.all, tip: TIP.overhideVote } : { tag: TAG.log, tip: TIP.overhide })
+        toast(votes ? T.overhide.toastVote : T.overhide.toast);
+      }, variant, votes ? { tag: T.tag.all, tip: T.overhide.tipVote } : { tag: T.tag.log, tip: T.overhide.tip })
     );
     return out;
   }
@@ -987,13 +789,13 @@
     const bar = stopClicks(el('div', 'sf-mediabar'));
     bar.appendChild(icon('image'));
     const cause = SF.REASON_CAUSE[result.reason];
-    bar.appendChild(el('span', 'sf-msg', cause ? `${cause}、画像・動画を隠しています` : `画像・動画を隠しています（${SF.REASON_LABEL[result.reason] || ''}）`));
+    bar.appendChild(el('span', 'sf-msg', cause ? T.media.byCause(cause) : T.media.byLabel(SF.REASON_LABEL[result.reason] || '')));
     if (result.reason === SF.REASON.AUTHOR) {
       const b = notFF14Button(article, info, key, 'small');
       if (b) bar.appendChild(b);
     }
-    bar.appendChild(button('5 秒だけ見る', () => peek(article, key, result, info), 'small'));
-    bar.appendChild(button('表示する', () => reveal(article, key, result, info), 'small'));
+    bar.appendChild(button(T.cover.peek, () => peek(article, key, result, info), 'small'));
+    bar.appendChild(button(T.cover.show, () => reveal(article, key, result, info), 'small'));
     return bar;
   }
 

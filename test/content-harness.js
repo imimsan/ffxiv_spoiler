@@ -15,6 +15,9 @@ const SCRIPTS = [
   'shared/judge.js',
   'data/initial-lists.js',
   'content/extract.js',
+  'content/dom.js',
+  'content/texts.js',
+  'content/layout.js',
   'content/content.js',
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
