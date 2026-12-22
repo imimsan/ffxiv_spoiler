@@ -53,7 +53,7 @@ async function check(p, label) {
     for (const a of document.querySelectorAll('article')) {
       const ar = a.getBoundingClientRect();
       const groups = [...a.querySelectorAll('[role="group"]')].map((g) => g.getBoundingClientRect()).filter((g) => g.height);
-      for (const n of a.querySelectorAll('.sf-mediabar, .sf-ph, .sf-revealbar')) {
+      for (const n of a.querySelectorAll('.sf-mediabar, .sf-ph, .sf-revealbar, .sf-mcover')) {
         if (n.closest('article') !== a) continue;
         const nr = n.getBoundingClientRect();
         if (nr.top < ar.top - 1 || nr.bottom > ar.bottom + 1) out.bad.push('帯が投稿の枠からはみ出している');

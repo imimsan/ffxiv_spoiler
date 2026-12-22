@@ -144,11 +144,12 @@
     clearTimeout(turnTimer);
     turnAt = SF.nextTurn(state.settings, config, now);
     // setTimeout は 24 日ほどより先を待てない（すぐ動いてしまう）ので、長いときは途中で待ち直す
-    if (turnAt !== null) turnTimer = setTimeout(turn, Math.min(turnAt - Date.now(), 2 ** 31 - 1));
+    if (turnAt !== null) turnTimer = setTimeout(turn, Math.min(turnAt - now, 2 ** 31 - 1));
   }
   function turn() {
     if (turnAt === null || !ctx) return;
-    if (Date.now() < turnAt) return waitTurn();
+    const now = Date.now();
+    if (now < turnAt) return waitTurn(now);
     const before = ctx.level;
     applyState(state);
     askStart();
@@ -900,7 +901,9 @@
   // 「この語を外す（自分だけ）」に使う控え。「5 秒だけ見る」から「このまま表示」で開いたときも残す
   function keepWhy(key) {
     const v = viewed.get(key);
-    if (v && v.result && v.result.matched && v.result.matched.length && !feedbackDone.has(key)) revealedWhy.set(key, v.result);
+    if (!v || !v.result) return;
+    if (!v.result.matched || !v.result.matched.length) revealedWhy.delete(key); // 前に語で隠れていた控えを、いまの理由と取り違えない
+    else if (!feedbackDone.has(key)) revealedWhy.set(key, v.result);
   }
   function reveal(article, key, result, info) {
     if (result) viewed.set(key, { result, info });
@@ -1057,12 +1060,25 @@
     markPics(article);
     return attachCovers(article, ...coverOf.get(article));
   }
+  // 読み上げ: 画像の代わりの文（aria-label）は、画像を見えなくしても、リンクと投稿の名前に入って読まれる。
+  // 隠しているあいだは、カバーの題に差し替える。X が新しい文を入れていたら、戻さない（判定は img の alt を読むので、変わらない）
+  const altOf = new WeakMap(); // 画像の箱・カードのリンク → { before, now }
+  const altNodes = (host) => [host, ...host.querySelectorAll(`:is(${sel.media})[aria-label], a[aria-label]`)].filter((n) => n.hasAttribute('aria-label'));
+  function hushAlt(host, title) {
+    for (const n of altNodes(host)) {
+      const before = n.getAttribute('aria-label');
+      if (before === title) continue;
+      altOf.set(n, { before, now: title });
+      n.setAttribute('aria-label', title);
+    }
+  }
   function dropCover(n) {
     const host = n.parentElement;
     delete host.dataset.sfHost;
-    if (host.dataset.sfAlt !== undefined) {
-      host.setAttribute('aria-label', host.dataset.sfAlt);
-      delete host.dataset.sfAlt;
+    for (const m of altNodes(host)) {
+      const alt = altOf.get(m);
+      if (alt && m.getAttribute('aria-label') === alt.now) m.setAttribute('aria-label', alt.before);
+      altOf.delete(m);
     }
     n.remove();
   }
@@ -1074,9 +1090,11 @@
       if (!hosts.includes(n.parentElement)) dropCover(n);
     });
     for (const host of hosts) {
+      const title = T.media.title(!!host.querySelector('video'));
+      hushAlt(host, title);
       if (host.querySelector(':scope > .sf-mcover')) continue;
       host.dataset.sfHost = '1';
-      host.appendChild(D.mediaCover(T.media.title(!!host.querySelector('video')), T.media.reason[result.again ? 'again' : result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
+      host.appendChild(D.mediaCover(title, T.media.reason[result.again ? 'again' : result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
     }
     return hosts.length > 0;
   }
@@ -1184,10 +1202,19 @@
     }
     b.style.cssText = `left:auto;bottom:auto;right:${Math.round(ar.right - left + 4)}px;top:${Math.round(cy - ar.top - 15)}px`;
   }
+  // 自分の部品だけが外されたとき（隠れたままだが、押せるものがない）は、カーソルか焦点が来たら付け直す
+  const lookedAt = new WeakMap();
+  function recover(article) {
+    const now = performance.now();
+    if (!ctx || now - (lookedAt.get(article) || -1e9) < 500) return;
+    lookedAt.set(article, now);
+    if (!intact(article)) process(article);
+  }
   const placedAt = new WeakMap();
   listen(document, 'pointerover',
     (ev) => {
       const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
+      if (a) recover(a);
       const b = a && a.querySelector(':scope > .sf-menu-btn');
       if (!b) return;
       // 同じボタンは、投稿の中を動くたびに測らない（0.5 秒に 1 回まで）。
@@ -1201,7 +1228,9 @@
   );
   listen(document, 'focusin', (ev) => {
     const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
-    if (a) placeMenuButton(a);
+    if (!a) return;
+    recover(a);
+    placeMenuButton(a);
   });
 
   // 投稿ごとの傘のボタン。どの投稿にも付くので、ひな形を複製するだけにし、押したときの処理は 1 か所で受ける
@@ -1297,12 +1326,16 @@
         'ネタバレが見えた（この投稿を隠す）',
         () => {
           const wasOpen = revealed.delete(key);
+          const why = revealedWhy.get(key);
+          const seen = viewed.get(key);
           // まずこの画面で隠す（ID が読めない広告や、拡張機能とつながらない画面でも、押したら必ず隠れるように）
           localHidden.add(key);
           rejudgeKey(key);
           const undo = () => {
             localHidden.delete(key);
             if (wasOpen) revealed.add(key);
+            if (why) revealedWhy.set(key, why);
+            if (seen) viewed.set(key, seen);
             rejudgeKey(key);
           };
           if (!info.id) return toastUndo('この画面で隠しました（この投稿は、みんなには報告できません）', 'この投稿を元に戻しました', undo);

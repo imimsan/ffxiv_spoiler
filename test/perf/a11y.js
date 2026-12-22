@@ -42,7 +42,7 @@ async function audit(p) {
       return base;
     };
     const bad = [];
-    const roots = document.querySelectorAll('.sf-ph, .sf-mediabar, .sf-revealbar');
+    const roots = document.querySelectorAll('.sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover');
     for (const root of roots) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let t = walker.nextNode(); t; t = walker.nextNode()) {

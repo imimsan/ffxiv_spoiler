@@ -47,14 +47,15 @@ html {
   --sf-icon: var(--sf-fg);
   /* 投稿の右上の傘の印。ガラスの面ではなく X の背景の上に直接出るので、X のテーマで決める（下の「傘の印」） */
   --sf-mark: #2f78bd;
-  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
-  --sf-sky: linear-gradient(180deg, #9ecaf8 0%, #ecf5ff 100%);
-  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23c0daf8' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23a9c9f2' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%2392b7e9' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23eef5fe' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
-  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23b7d5f7'/%3E%3Cstop offset='1' stop-color='%23d3e5fb'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%239dc1f0'/%3E%3Cstop offset='1' stop-color='%23c0d8f7'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2387aee5'/%3E%3Cstop offset='1' stop-color='%23a9c8f0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23eef5fe' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
-  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.56) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
-  --sf-card: rgba(255, 255, 255, 0.66);
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #add2fa 0%, #b6d8fa 30%);
+  --sf-view: var(--sf-scene);
+  --sf-scene: url("data:image/webp;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.68) 60%, rgba(255, 255, 255, 0.34) 100%);  /* 文字の下の白み */
+  --sf-veil: rgba(255, 255, 255, 0.5);   /* 開いた投稿の帯に敷く白み */
+  --sf-card: rgba(255, 255, 255, 0.76);
   --sf-disc: rgba(255, 255, 255, 0.8);
-  --sf-pill: rgba(255, 255, 255, 0.74);
+  --sf-pill: rgba(255, 255, 255, 0.92);
   --sf-pill-line: rgba(18, 48, 94, 0.3);
   --sf-soft: rgba(40, 90, 170, 0.24);
   /* 画像・動画のカバー */
@@ -78,14 +79,13 @@ html[data-sf-palette="pink"] {
   --sf-btn-line: rgba(74, 31, 61, 0.4);
   --sf-pri-bg: #4a1f3d;
   --sf-mark: #c2416f;
-  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
-  --sf-sky: linear-gradient(180deg, #f5b3cc 0%, #fdeadf 100%);
-  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23f7cadb' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23efbfd5' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%23e1a8c7' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23fef1f4' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
-  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f5c1d6'/%3E%3Cstop offset='1' stop-color='%23fbdbe4'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23ecb6d0'/%3E%3Cstop offset='1' stop-color='%23f6d1de'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23db9cc0'/%3E%3Cstop offset='1' stop-color='%23edbfd4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23fef1f4' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
-  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.54) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
-  --sf-card: rgba(255, 255, 255, 0.66);
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #f8c0d3 0%, #fac8d7 30%);
+  --sf-scene: url("data:image/webp;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.68) 60%, rgba(255, 255, 255, 0.34) 100%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.76);
   --sf-disc: rgba(255, 255, 255, 0.8);
-  --sf-pill: rgba(255, 255, 255, 0.74);
+  --sf-pill: rgba(255, 255, 255, 0.92);
   --sf-pill-line: rgba(74, 31, 61, 0.3);
   --sf-soft: rgba(160, 70, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #feeff3 0%, #fcdde6 100%) #fcdde6;
@@ -107,14 +107,13 @@ html[data-sf-palette="light"] {
   --sf-btn-line: rgba(27, 35, 64, 0.4);
   --sf-pri-bg: #1b2340;
   --sf-mark: #536471;
-  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
-  --sf-sky: linear-gradient(180deg, #cdd6e8 0%, #f8f7f5 100%);
-  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23dbe1ed' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23cdd5e6' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%23bcc6db' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23f8fafc' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
-  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23d5dcea'/%3E%3Cstop offset='1' stop-color='%23e8ebf3'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23c5cfe2'/%3E%3Cstop offset='1' stop-color='%23dce2ee'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23b3bed6'/%3E%3Cstop offset='1' stop-color='%23cdd5e4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23f8fafc' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
-  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.58) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
-  --sf-card: rgba(255, 255, 255, 0.7);
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #e0e4f0 0%, #e5e8f2 30%);
+  --sf-scene: url("data:image/webp;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.62) 60%, rgba(255, 255, 255, 0.26) 100%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.8);
   --sf-disc: rgba(255, 255, 255, 0.84);
-  --sf-pill: rgba(255, 255, 255, 0.78);
+  --sf-pill: rgba(255, 255, 255, 0.94);
   --sf-pill-line: rgba(27, 35, 64, 0.3);
   --sf-soft: rgba(60, 76, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #f7f8fb 0%, #eef1f8 100%) #eef1f8;
@@ -139,14 +138,14 @@ html[data-sf-palette="dark"] {
   --sf-pri-bg: #ffffff;
   --sf-pri-fg: #141833;
   --sf-mark: #536471;
-  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
-  --sf-sky: linear-gradient(180deg, #0c112e 0%, #34366a 100%);
-  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cdefs%3E%3CradialGradient id='g' cx='524' cy='34' r='64' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f0a072' stop-opacity='.95'/%3E%3Cstop offset='.45' stop-color='%23d98a7c' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%238a6a94' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='524' cy='34' r='64' fill='url(%23g)'/%3E%3Cpath fill='%23726b91' d='M0 12l21 1l28 1l20 0l29 2l9-2l34 2l19 0l25-2l25 0l8 1l15-4l16-3l11 1l25-2l11 0l21 1l9 0l30 6l29 4l28 7l20-1l23 5l12 0l13 2l16 5l23 4V64H0z'/%3E%3Cpath fill='%234d4d75' d='M0 20l8 0l13 2l11 6l11 2l12-2l22 3l35-5l20-1l14 6l26 2l13-2l18 0l14 2l22-3l21-4l9 4l16 5l34 4l28-3l22 3l23-3l21 1l18-2l43 4l46 7V64H0z'/%3E%3Cpath fill='%23303357' d='M0 49l43 4l28-1l38 2l32-3l23 1l32-3l23 1l32-4l41-2l46-1l82-3l61-4l23 1l16-3V64H0z'/%3E%3Cpath fill='%2320233c' d='M0 63l43-2l37-1l18-2l31-2l35 3l37-6l48-5l29 1l25 8l35 1l27 1l30-3l31 1l44 4l50 1V64H0z'/%3E%3C/svg%3E");
-  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%236d6b94'/%3E%3Cstop offset='1' stop-color='%237b6a8c'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%234b4d74'/%3E%3Cstop offset='1' stop-color='%23524d78'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2333375a'/%3E%3Cstop offset='1' stop-color='%232a2c52'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='384' cy='92' r='96' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f0a072' stop-opacity='.95'/%3E%3Cstop offset='.45' stop-color='%23d98a7c' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%238a6a94' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='384' cy='92' r='96' fill='url(%23g)'/%3E%3Cpath fill='url(%23a)' d='M0 25l15 3l21 4l15-2l21 6l6-3l25 3l14 0l18-5l18 0l6 3l11-10l12-7l8 1l18-4l9 0l15 3l6 0l22 13l22 12l20 17l15-1l16 11l9 0l10 5l11 13l17 11V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l6 0l9 4l8 11l9 4l8-5l16 7l26-10l15-1l10 11l19 4l9-4l13 1l10 3l17-5l15-9l7 8l11 9l25 9l20-6l16 5l18-6l15 2l13-3l32 6l33 14V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 147l32 8l20-2l27 5l24-6l17 1l23-7l17 3l23-8l30-5l34-2l60-8l45-9l16 2l12-6V196H0z'/%3E%3Cpath fill='%2320233c' d='M0 193l32-4l26-3l14-3l22-5l26 7l27-13l35-9l21 2l19 17l25 1l20 2l21-5l24 2l31 8l37 2V196H0z'/%3E%3C/svg%3E");
-  --sf-frost: linear-gradient(90deg, rgba(14, 17, 44, 0.8) 0%, rgba(14, 17, 44, 0.62) 50%, rgba(14, 17, 44, 0.1) 85%);  /* 文字の下の白み */
-  --sf-card: rgba(18, 22, 52, 0.64);
-  --sf-disc: rgba(255, 255, 255, 0.14);
-  --sf-pill: rgba(24, 28, 62, 0.66);
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #191d43 0%, #262a54 30%);
+  --sf-scene: url("data:image/webp;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(14, 17, 44, 0.84) 0%, rgba(14, 17, 44, 0.76) 60%, rgba(14, 17, 44, 0.46) 100%);  /* 文字の下の白み */
+  --sf-veil: rgba(14, 17, 44, 0.45);
+  --sf-card: rgba(18, 22, 52, 0.7);
+  --sf-disc: rgba(44, 49, 96, 0.92);
+  --sf-pill: rgba(34, 39, 82, 0.94);
   --sf-pill-line: rgba(255, 255, 255, 0.42);
   --sf-soft: rgba(4, 6, 22, 0.5);
   --sf-cover-bg: linear-gradient(160deg, #262a50 0%, #14173a 100%) #1b1e3c;
@@ -289,7 +288,9 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  padding-left: 42px; /* 1 段目の文と左をそろえる（丸の幅＋余白。カバーは 34＋8、帯は 30＋12） */
+  margin: 1px 0 0 42px; /* 1 段目の文と左をそろえる（丸の幅＋余白。カバーは 34＋8、帯は 30＋12） */
+  padding-top: 7px;
+  border-top: 1px solid var(--sf-line); /* ポップアップの一覧と同じ細い線で分ける */
 }
 .sf-fix-label {
   font-size: 12px;
@@ -425,6 +426,8 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 /* カバーと同じ高さから始める（下は本文との間） */
 .sf-revealbar {
+  /* カバーと同じ眺めをうすく敷く（カバーと帯が、同じ 1 枚の札に見えるように） */
+  --sf-glass: linear-gradient(var(--sf-veil), var(--sf-veil)), var(--sf-view) 100% 12% / 100% auto no-repeat, var(--sf-sky);
   scroll-margin: 64px 0 12px; /* 上は X の見出し、下は窓のはし */
 }
 .sf-revealbar.sf-in-col.sf-top {
@@ -487,19 +490,30 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   box-shadow: 0 0 0 1px var(--sf-accent);
 }
 /* 眺めの 3 通り */
-.sf-v1 { --sf-at: 0% 100%; --sf-zoom: 140%; }
-.sf-v2 { --sf-at: 78% 100%; --sf-zoom: 185%; }
+.sf-ph { --sf-at: 100% 12%; }
+.sf-ph.sf-v1 { --sf-at: 100% 58%; --sf-zoom: 112%; }
+.sf-ph.sf-v2 { --sf-at: 100% 70%; }
+.sf-mcover.sf-v1 { --sf-at: 0% 100%; --sf-zoom: 115%; }
+.sf-mcover.sf-v2 { --sf-at: 78% 100%; --sf-zoom: 130%; }
 /* 横長で低い枠: 横並び */
-@container (max-height: 210px) {
+@container (min-width: 481px) and (max-height: 210px) {
   .sf-card { flex-direction: row; text-align: left; gap: 12px; padding: 11px 12px; border-radius: 16px; }
   .sf-card .sf-ph-icon { width: 38px; height: 38px; margin: 0; }
   .sf-card .sf-ph-icon svg { width: 21px; height: 21px; }
   .sf-card .sf-ph-actions { margin: 0; }
 }
+/* せまい列の 16:9・4 枚の並びなど: 縦に並べたまま、小さく詰める */
+@container (max-width: 480px) and (max-height: 210px) {
+  .sf-card { padding: 9px 16px 11px; }
+  .sf-card .sf-ph-icon { width: 38px; height: 38px; margin-bottom: 3px; }
+  .sf-card .sf-ph-icon svg { width: 21px; height: 21px; }
+  .sf-card .sf-ph-actions { margin-top: 7px; }
+}
 /* 小さな枠（引用の中の小さな画像・小さなカード）: 傘の丸いボタンだけ。押すと 5 秒だけ見る */
-@container (max-width: 270px) or (max-height: 90px) or ((max-width: 480px) and (max-height: 210px)) {
+@container (max-width: 259px) or (max-height: 90px) or ((max-width: 480px) and (max-height: 155px)) {
   .sf-card { padding: 0; background: none; box-shadow: none; }
   .sf-card .sf-ph-icon, .sf-card .sf-ph-body, .sf-card .sf-btn:not(.sf-look) { display: none; }
+  .sf-card .sf-ph-actions { margin: 0; }
   .sf-card .sf-btn.sf-look { width: 40px; min-height: 40px; padding: 0; font-size: 0; forced-color-adjust: none; background: var(--sf-cover-mark) no-repeat center / 22px 22px, var(--sf-disc); }
 }
 
@@ -579,9 +593,9 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 .sf-fix .sf-btn[data-sf-tip]:hover::after,
 .sf-fix .sf-btn[data-sf-tip]:focus-visible::after {
-  left: 42px;
+  left: 0;
   bottom: calc(100% + 4px);
-  max-width: calc(100% - 42px);
+  max-width: 100%;
 }
 .sf-btn:focus-visible,
 .sf-menu button:focus-visible,
