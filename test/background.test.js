@@ -150,14 +150,27 @@ test('自分で登録した語を「間違い」にして取り消すと、登�
   assert.deepEqual(h.reports().map((r) => r.action), ['add', 'wrong', 'add']);
 });
 
-test('「ネタバレが見えた」を取り消すと、手元も票も元に戻る', async () => {
+test('「ネタバレが見えた」は 8 秒待ってから送る。待っているあいだに取り消せば、票は出ない', async () => {
   const h = open({ server: () => OK, data: { manualHidden: ['5'] } });
   await h.send({ type: 'hidePost', id: '901' });
-  assert.deepEqual(plain(h.data.manualHidden), ['5', '901']);
+  assert.deepEqual(plain(h.data.manualHidden), ['5', '901'], '手元ではすぐに隠れる');
+  await h.advance(5000);
+  assert.deepEqual(h.reports(), [], 'まだ送っていない');
   await h.send({ type: 'unhidePost', id: '901' });
   assert.deepEqual(plain(h.data.manualHidden), ['5']);
-  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [['post', '901', 'add'], ['post', '901', 'retract']]);
+  await h.advance(20000);
+  assert.deepEqual(h.reports(), [], '取り消したので、送らない');
   assert.equal((await h.send({ type: 'unhidePost', id: '999' })).ok, false);
+});
+
+test('「ネタバレが見えた」を送ったあとの取り消しは、票を取り下げる', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'hidePost', id: '901' });
+  await h.advance(9000);
+  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [['post', '901', 'add']]);
+  await h.send({ type: 'unhidePost', id: '901' });
+  assert.deepEqual(plain(h.data.manualHidden), []);
+  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [['post', '901', 'add'], ['post', '901', 'retract']]);
 });
 
 test('「この語を外す」は、まとめて戻せる', async () => {
@@ -186,7 +199,7 @@ test('ツールバーの傘: 閉じているあいだは閉じた傘になり、
   assert.match(lastTitle(h), /（傘を閉じています）$/);
   await h.write({ settings: { level: 4, levelChosen: true } });
   assert.equal(lastIcon(h), '/icons/icon16.png');
-  assert.match(lastTitle(h), /（守っています・レベル 4）$/);
+  assert.match(lastTitle(h), /（守っています・ふつう＋）$/);
 });
 
 test('ツールバーの傘: 時間を決めて閉じた傘は、その時刻に目を覚まして、ひらいた傘に戻す', async () => {

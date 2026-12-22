@@ -47,7 +47,7 @@ html[data-palette="dark"] {
   --img: url(/src/ui/img/scene-dark.webp);
   --base: #141833;
   --fg: #FFFFFF;
-  --soft: rgba(255, 255, 255, 0.84);
+  --soft: rgba(255, 255, 255, 0.9);
   --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(18, 22, 52, 0.42) 45%, rgba(18, 22, 52, 0.52) 100%);
   --pop-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(18, 22, 52, 0.22) 45%, rgba(18, 22, 52, 0.3) 100%);
   --edge: rgba(255, 255, 255, 0.26);

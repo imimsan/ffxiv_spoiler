@@ -281,7 +281,7 @@ async function report(kind, value, action) {
   } catch (e) {
     // 上限に当たった「取り消し」「間違い」は、日付が変わってから送り直す（以前は捨てていたので、
     // 語をまとめて取り消すと 50 件より先が、みんなのリストに残ったままになっていた）。
-    // 「登録」は、この端末だけに登録したと画面で伝えるので、送り直さない
+    // 「登録」は、このパソコンだけに登録したと画面で伝えるので、送り直さない
     const later = e.status === 429 && action !== 'add';
     if (e.status && e.status < 500 && !later) return { ok: false, error: e.message };
     await serial(async () => {
@@ -356,7 +356,7 @@ async function holdReport(kind, value) {
   scheduleHeldFlush(HOLD_MS);
 }
 
-// 自分で登録し直した語は、前に「間違った語」「もう知っている」にしていても、この端末でまた使う。
+// 自分で登録し直した語は、前に「間違った語」「もう知っている」にしていても、このパソコンでまた使う。
 // （「もう知っている」の控えが残っていて、登録し直しても隠れなかった）。書き込む値を返す
 async function unignore(value) {
   const { ignoredWords, knownWords } = await store.get(['ignoredWords', 'knownWords']);
@@ -505,7 +505,7 @@ async function undoWrong() {
   return { ok: true };
 }
 
-// 「この語はもう知っている」。この端末でだけ使わないようにする。サーバーには送らない（仕様 2.16）
+// 「この語はもう知っている」。このパソコンでだけ使わないようにする。サーバーには送らない（仕様 2.16）
 async function markKnown(words) {
   const values = (words || []).map((w) => SF.normalize(w)).filter(Boolean);
   await serial(async () => {
@@ -615,9 +615,9 @@ function capAuthorStats(s, need) {
 // ---------- 手動で隠す（「ネタバレが見えた」） ----------
 
 // 手元ではすぐに隠し、サーバーには投稿の ID（数字だけ）を送る。別々の人がそろったら全員に配られる
-// （そろう人数はサーバーの設定。最初は 2 人。2026-12-20 追加）。本文・URL・投稿者は送らない
+// （そろう人数はサーバーの設定。最初は 2 人。2026-12-20 追加）。本文・URL・投稿者は送らない。
+// 押しまちがいでほかの人の画面から消えないよう、語の登録と同じく 8 秒待ってから送る
 async function hidePost(id) {
-  let res = null;
   if (id) {
     await serial(async () => {
       const { manualHidden } = await store.get('manualHidden');
@@ -625,24 +625,29 @@ async function hidePost(id) {
       list.push(id);
       await store.set({ manualHidden: list.slice(-MAX_MANUAL_HIDDEN) });
     });
-    if (/^[0-9]{1,25}$/.test(String(id)) && (await takeDailyQuota())) res = await report('post', String(id), 'add');
+    if (/^[0-9]{1,25}$/.test(String(id)) && (await takeDailyQuota())) await holdReport('post', String(id));
   }
   await addMetrics({ reports: { leak: 1 } });
-  return { ok: true, reporters: res && res.reporters, published: res && res.published, queued: res && res.queued };
+  return { ok: true };
 }
 
-// 「ネタバレが見えた」を取り消す。手元で元に戻し、送った票も取り下げる
+// 「ネタバレが見えた」を取り消す。手元で元に戻す。8 秒以内ならまだ送っていないので取り置きを消すだけ、送ったあとなら票を取り下げる
 async function unhidePost(id) {
   let had = false;
+  let held = false;
   await serial(async () => {
-    const { manualHidden } = await store.get('manualHidden');
-    const list = Array.isArray(manualHidden) ? manualHidden : [];
+    const s = await store.get(['manualHidden', 'pending']);
+    const list = Array.isArray(s.manualHidden) ? s.manualHidden : [];
     had = list.includes(id);
-    if (had) await store.set({ manualHidden: list.filter((x) => x !== id) });
+    if (!had) return;
+    const pending = SF.decode(s.pending, []);
+    const rest = pending.filter((p) => !(p.kind === 'post' && p.value === String(id) && p.action === 'add' && p.dueAt));
+    held = rest.length !== pending.length;
+    await store.set({ manualHidden: list.filter((x) => x !== id), ...(held ? { pending: SF.encode(rest) } : {}) });
   });
   if (!had) return { ok: false };
   await addMetrics({ reports: { leak: -1 } });
-  if (/^[0-9]{1,25}$/.test(String(id))) await report('post', String(id), 'retract');
+  if (!held && /^[0-9]{1,25}$/.test(String(id))) await report('post', String(id), 'retract');
   return { ok: true };
 }
 
@@ -849,7 +854,7 @@ const handlers = {
   },
   clearManualHidden: () => store.set({ manualHidden: [] }).then(() => ({ ok: true })),
   clearIgnored: () => store.set({ ignoredWords: SF.encode([]) }).then(() => ({ ok: true })),
-  // この端末のデータをすべて消す（匿名 ID も作り直す）
+  // このパソコンのデータをすべて消す（匿名 ID も作り直す）
   resetAll: async () => {
     // 途中の書き込みが、消したあとに古い内容を書き戻さないよう、順番待ちに入れて消す
     relatedBuffer.clear();

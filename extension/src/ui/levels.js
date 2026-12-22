@@ -57,7 +57,7 @@
 
   SF.renderLevelPresets = (box, level, onChoose) => SF.renderChoices(box, SF.LEVEL_PRESETS, level, onChoose, { key: 'level' });
 
-  // 1〜5 のボタンで選ぶ形。数字だけを並べ、名前は読み上げ用の aria-label に入れる。
+  // 1〜5 のボタンで選ぶ形。数字だけを並べ、呼び名は下の説明と読み上げ用の aria-label に入れる。
   // 「オフ」はここに置かない（傘を閉じるのは、いつまで閉じるかを選べるポップアップの傘だけ）
   SF.renderLevelSegment = function (box, level, onChange) {
     let row = box.querySelector('.seg');
@@ -71,10 +71,13 @@
       desc.className = 'seg-desc';
       box.replaceChildren(row, desc);
     }
-    const items = SF.LEVELS.filter((l) => l.value > 0).map((l) => ({ v: l.value, name: String(l.value), label: l.label }));
+    const items = SF.LEVELS.filter((l) => l.value > 0).map((l) => ({ v: l.value, name: String(l.value), label: `${l.value} ${l.name}` }));
     SF.renderChoices(row, items, level, onChange, { cls: 'seg-btn', key: 'level' });
-    // ボタンの下には、いまの強さの説明だけを出す（ガラスのデザイン。2026-12-21）
-    desc.textContent = (SF.LEVELS.find((l) => l.value === level) || SF.LEVELS[0]).long;
+    // ボタンの下には、いまの強さの呼び名と説明だけを出す（ガラスのデザイン。2026-12-21）
+    const now = SF.LEVELS.find((l) => l.value === level) || SF.LEVELS[0];
+    const name = document.createElement('b');
+    name.textContent = now.name;
+    desc.replaceChildren(name, ` ${now.long}`);
   };
 
   // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル。時間がきてひらいた傘もここに出る）

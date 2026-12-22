@@ -11,14 +11,13 @@
 
   // tag: だれに届くかの札（「自分だけ」「みんなに報告」「記録だけ」）。名前のうしろに小さく出す
   // tip: 押すと何が起きるかの説明。カーソルを合わせたときとキーボードで移ったときに、CSS だけで出す（読み上げにも渡す）
-  function button(label, onClick, variant, { tag, tip } = {}) {
+  // say: 見れば分かるボタンの説明。画面には出さず、読み上げにだけ渡す
+  function button(label, onClick, variant, { tag, tip, say } = {}) {
     const b = el('button', 'sf-btn' + (variant ? ' sf-' + variant : ''), label);
     b.type = 'button';
     if (tag) b.appendChild(el('span', 'sf-tag', `（${tag}）`));
-    if (tip) {
-      b.dataset.sfTip = tip;
-      b.setAttribute('aria-description', tip);
-    }
+    if (tip) b.dataset.sfTip = tip;
+    if (tip || say) b.setAttribute('aria-description', tip || say);
     b.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -40,6 +39,8 @@
   // 隠した投稿の案内に出す傘の印（ガラスのデザイン。2026-12-21）。ポップアップや設定の画面の印と同じ形
   const LOGO_DOME = 'M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z';
   const LOGO_SHAFT = 'M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3';
+  const CLOSED_DOME = 'M12 2.6 8.6 15.6Q10.3 17 12 15.8 13.7 17 15.4 15.6z';
+  const CLOSED_SHAFT = 'M12 15.8v3.6a1.8 1.8 0 0 0 3.6 0M12 1.2v1.6';
   const ICONS = {
     // 目に斜線
     eyeOff:
@@ -65,12 +66,13 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', name === 'logo' ? LOGO_DOME : ICONS[name]);
+    const drawn = { logo: [LOGO_DOME, LOGO_SHAFT], closed: [CLOSED_DOME, CLOSED_SHAFT] }[name];
+    path.setAttribute('d', drawn ? drawn[0] : ICONS[name]);
     svg.appendChild(path);
-    if (name === 'logo') {
+    if (drawn) {
       // 柄は線で描く（塗らない）。色は文字の色に合わせる
       const shaft = document.createElementNS(NS, 'path');
-      shaft.setAttribute('d', LOGO_SHAFT);
+      shaft.setAttribute('d', drawn[1]);
       shaft.setAttribute('fill', 'none');
       shaft.setAttribute('stroke', 'currentColor');
       shaft.setAttribute('stroke-width', '1.8');
@@ -80,5 +82,65 @@
     return svg;
   }
 
-  SF.dom = { el, button, stopClicks, icon };
+  // ---------- カバーと帯（X の上でも、ようこそ画面の見本でも、同じ部品で描く） ----------
+
+  const disc = (mark) => {
+    const d = el('div', 'sf-ph-icon');
+    d.appendChild(mark);
+    return d;
+  };
+  const words = (title, sub) => {
+    const b = el('div', 'sf-ph-body');
+    b.appendChild(el('div', 'sf-ph-title', title));
+    if (sub) b.appendChild(el('div', 'sf-ph-reason', sub));
+    return b;
+  };
+  const row = (buttons) => {
+    const a = el('div', 'sf-ph-actions');
+    a.append(...buttons);
+    return a;
+  };
+  // 読み上げでは「メモ」として伝える。role="group" は、X の操作の行（返信・いいね）を探す目印なので使わない
+  function note(cls, name) {
+    const n = stopClicks(el('div', cls));
+    n.setAttribute('role', 'note');
+    if (name) n.setAttribute('aria-label', name);
+    return n;
+  }
+
+  // 隠した投稿のカバー（1 段）。view: 眺めの 3 通り（0〜2）
+  function cover(title, reason, view, buttons) {
+    const c = note(`sf-ph sf-v${view}`);
+    c.append(disc(icon('logo')), words(title, reason), row(buttons));
+    return c;
+  }
+  // 画像・動画の枠の中に敷くカバー。小さな枠では、CSS（@container）が文字を消して、ボタン look を傘の丸だけにする
+  function mediaCover(title, reason, view, look, show) {
+    const c = note(`sf-mcover sf-v${view}`, title);
+    look.classList.add('sf-look');
+    look.title = look.textContent;
+    const card = el('div', 'sf-card');
+    card.append(disc(icon('logo')), words(title, reason), row([look, show]));
+    c.appendChild(card);
+    return c;
+  }
+  // 開いた投稿の帯: 丸（残りの秒・たたんだ傘）、ひとこと、ボタン
+  function openBar(mark, title, sub, buttons) {
+    const bar = note('sf-revealbar', title);
+    const msg = el('div', 'sf-msg');
+    msg.appendChild(el('div', 'sf-msg-main', title));
+    if (sub) msg.appendChild(el('div', 'sf-ph-reason', sub));
+    bar.append(disc(mark), msg, row(buttons));
+    return bar;
+  }
+  // 「まちがいなら」の段（2 段目）。直すボタンがなければ足さない
+  function withFix(box, label, buttons) {
+    if (!buttons.length) return box;
+    const f = el('div', 'sf-fix');
+    f.append(el('span', 'sf-fix-label', label), ...buttons);
+    box.appendChild(f);
+    return box;
+  }
+
+  SF.dom = { el, button, stopClicks, icon, disc, words, row, cover, mediaCover, openBar, withFix };
 })(globalThis);

@@ -62,7 +62,7 @@ test('X 上の CSS: 色ごとの値があり、X のテーマには合わせな�
   assert.match(css, /html\[data-sf-palette="pink"\] \{[^}]*--sf-fg: #4a1f3d[^}]*--sf-base: #fcdde6[^}]*--sf-pri-bg: #4a1f3d/);
   // ライトはいつも明るく、ダークはいつも暗い（X のテーマで地の色を変えない。変えるのは傘のボタンの色だけ）
   assert.match(css, /html\[data-sf-palette="light"\] \{[^}]*--sf-fg: #1b2340[^}]*--sf-base: #eef1f8/);
-  assert.match(css, /html\[data-sf-palette="dark"\] \{[^}]*--sf-fg: #ffffff[^}]*--sf-base: #1c1d27/);
+  assert.match(css, /html\[data-sf-palette="dark"\] \{[^}]*--sf-fg: #ffffff[^}]*--sf-base: #1b1e3c/);
   assert.doesNotMatch(noComments, /data-sf-theme[^{]*\{[^}]*--sf-(base|glass|fg|cover-bg):/);
   // 面は透かさない: ガラスの面には、下に敷く色（--sf-base）を必ず重ねる（X が白でも黒でも同じに見える。読みやすさの試験もこの色で測る）
   for (const sel of ['\n.sf-ph {', '.sf-mediabar,\n.sf-revealbar {', '\n.sf-compose {']) {
@@ -81,7 +81,10 @@ test('X 上の CSS: 色ごとの値があり、X のテーマには合わせな�
   assert.doesNotMatch(noComments, /backdrop-filter/, 'すりガラス（重い）を使わない');
   assert.doesNotMatch(noComments, /[^-]filter\s*:/, 'ぼかしなどの filter を使わない');
   assert.doesNotMatch(noComments, /color-mix\(/);
-  assert.doesNotMatch(noComments, /@font-face|url\((?!"data:)/, '書体や画像のファイルを X のページに読み込まない');
+  // 書体や画像のファイルを X のページに読み込まない。CSS に直接書いた線画（data:）だけ。線画の中からも、外のものを指さない
+  assert.doesNotMatch(noComments.replace(/url\("data:[^"]*"\)/g, ''), /@font-face|url\(/, 'ファイルを読み込まない');
+  const drawings = noComments.match(/url\("data:[^"]*"\)/g).join('\n').replaceAll('http://www.w3.org/2000/svg', '');
+  assert.doesNotMatch(drawings, /https?:|href|%3Cimage|%3Cscript|%3Cstyle|%3CforeignObject/i, '線画は図形だけ');
   assert.match(read('src/content/content.js'), /\['light', 'dark', 'blue', 'pink'\]\.includes\(palette\)/);
 });
 
@@ -111,4 +114,25 @@ test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち
     assert.doesNotMatch(src, /animation|transition/);
   }
   assert.doesNotMatch(block, /url\((?!"data:)/, '画像ファイルを読まない');
+});
+
+test('画像・動画のカバーの CSS は、同梱（content.css）と、遠隔設定の目印に当てる分（content.js）で同じ', () => {
+  const css = read('src/content/content.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const js = read('src/content/content.js');
+  const flat = (t) => t.replace(/\s+/g, ' ').split(';').map((x) => x.trim()).filter(Boolean);
+  // 同梱のほうの、画像の枠（:is(…)）のうしろの形ごとに中身を取り出す
+  const bundled = (tail) => {
+    const at = css.indexOf(tail);
+    assert.ok(at > 0, `content.css に ${tail} がある`);
+    return flat(css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at)));
+  };
+  const dynamic = (tail) => {
+    const m = new RegExp('`[^`\\n]*:is\\(\\$\\{sel\\.media\\}\\)' + tail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{ ([^`]*?) \\}`').exec(js);
+    assert.ok(m, `content.js に ${tail} がある`);
+    return flat(m[1]);
+  };
+  const media = '[data-testid="card.layoutSmall.media"])';
+  assert.deepEqual(dynamic(' > :not(.sf-mcover)'), bundled(`${media} > :not(.sf-mcover)`));
+  assert.deepEqual(dynamic('::before'), bundled(`${media}::before`));
+  assert.deepEqual(dynamic('::after'), bundled(`${media}::after`));
 });

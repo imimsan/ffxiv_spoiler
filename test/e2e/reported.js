@@ -1,8 +1,8 @@
 // みんなの「ネタバレが見えた」（2026-12-20 追加）。
 // 別々の人が「ネタバレが見えた」を押してそろった投稿は、サーバーが ID を配り、ほかの人の画面でも隠れる。
-//   - 配られた投稿は、どの強さでも隠す（理由「ほかの人が「ネタバレが見えた」と報告」）。その投稿の引用も隠す
+//   - 配られた投稿は、どの強さでも隠す（理由「ほかの人から報告がありました」）。その投稿の引用も隠す
 //   - 配られていない投稿は隠さない
-//   - 「表示する」で見たあとの「隠す必要なかった」は、その投稿に「間違い」を 1 票送る
+//   - 「表示する」で見たあとの「隠しすぎ」は、その投稿に「間違い」を 1 票送る
 // サーバーの代わりに差し替えで答える（本番には送らない）。
 const assert = require('node:assert/strict');
 const { launch } = require('./harness.js');
@@ -38,7 +38,7 @@ const TWEETS = [
       await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 3);
       const acts = await p.$$eval('article[data-sf-done]', (as) => as.map((a) => a.dataset.sfAction));
       assert.deepEqual(acts, ['show', 'hide', 'hide'], `強さ ${level}: 配られた投稿とその引用を隠す`);
-      assert.match(await p.textContent('article >> nth=1'), /ほかの人が「ネタバレが見えた」と報告/);
+      assert.match(await p.textContent('article >> nth=1'), /ほかの人から報告がありました/);
       if (level === 3) {
         // 見たあとの「隠しすぎ（みんなに報告）」で「間違い」を送る
         const a = p.locator('article').nth(1);

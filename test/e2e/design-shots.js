@@ -131,7 +131,7 @@ async function main() {
         await wel.click('#next');
         await wel.waitForTimeout(200);
         await shot(wel, `welcome-${tag}-2`, { fullPage: true });
-        const show = wel.locator('#demo button').first();
+        const show = wel.locator('#demo button:has-text("表示する")');
         if (await show.count()) {
           await show.click();
           await wel.waitForTimeout(200);

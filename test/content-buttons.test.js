@@ -1,7 +1,7 @@
-// X 上で隠した投稿のボタン: 見る前は「表示する」「5 秒だけ見る」だけ。
+// X 上で隠した投稿のボタン: 見る前は「5 秒だけ見る」「表示する」だけ。「表示する」は右端で、開いたあとの「隠す」と同じ場所にある。
 // 「この語は間違い（みんなに報告）」は、見たあと（表示した・5 秒見た・5 秒見て隠し直した）に出す。
 // 名前のうしろの札（自分だけ・みんなに報告）で、押した結果がだれに届くかを言う。
-// 押してもこの端末に回数が残るだけの「隠しすぎ（記録だけ）」は、いったん出さない（2026-12-21）
+// 押してもこのパソコンに回数が残るだけの「隠しすぎ（記録だけ）」は、いったん出さない（2026-12-21）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { open, sleep, closeAll } = require('./content-harness.js');
@@ -17,15 +17,17 @@ const press = (root, label) => {
 };
 const KNOWN = 'この語を外す（自分だけ）';
 const WRONG = 'この語は間違い（みんなに報告）';
+const PEEK = '5 秒だけ見る';
+const SHOW = '表示する';
 
-test('見る前は「表示する」「5 秒だけ見る」だけ', async () => {
+test('見る前は「5 秒だけ見る」「表示する」だけ', async () => {
   const h = await open({ n: 6 });
   await sleep(600);
   const ph = hiddenPost(h.w.document).querySelector('.sf-ph');
-  assert.deepEqual(labels(ph), ['表示する', '5 秒だけ見る']);
+  assert.deepEqual(labels(ph), [PEEK, SHOW]);
 });
 
-test('「表示する」のあと、帯に「この語を外す」「この語は間違い」「隠す」が札つきで出る', async () => {
+test('「表示する」のあと、帯の 1 段目に「隠す」、2 段目に「この語を外す」「この語は間違い」が札つきで出る', async () => {
   const h = await open({ n: 6 });
   await sleep(600);
   const art = hiddenPost(h.w.document);
@@ -33,12 +35,18 @@ test('「表示する」のあと、帯に「この語を外す」「この語�
   await sleep(50);
   const bar = art.querySelector('.sf-revealbar');
   assert.ok(bar);
-  assert.deepEqual(labels(bar), [KNOWN, WRONG, '隠す']);
+  assert.deepEqual(labels(bar), ['隠す', KNOWN, WRONG]);
+  assert.deepEqual(labels(bar.querySelector('.sf-ph-actions')), ['隠す']);
+  assert.deepEqual(labels(bar.querySelector('.sf-fix')), [KNOWN, WRONG], 'まちがいを直すボタンは 2 段目');
   // 札は名前と別の要素（軽く描く）。説明はカーソルを合わせたとき用の属性と、読み上げ用の属性の両方に入れる
-  for (const b of bar.querySelectorAll('button')) {
+  for (const b of bar.querySelectorAll('.sf-fix button')) {
     assert.ok(b.dataset.sfTip, `${b.textContent}: 説明がある`);
     assert.equal(b.getAttribute('aria-description'), b.dataset.sfTip);
   }
+  // 「隠す」は見れば分かるので、説明は読み上げにだけ渡す（吹き出しを出さない）
+  const hide = bar.querySelector('.sf-ph-actions button');
+  assert.ok(hide.getAttribute('aria-description'));
+  assert.equal(hide.dataset.sfTip, undefined);
   assert.equal(bar.querySelector('button .sf-tag').textContent, '（自分だけ）');
 });
 
@@ -53,7 +61,7 @@ test('「5 秒だけ見る」のあいだと、隠し直したあとも、「こ
   await sleep(5300); // 5 秒たって隠し直す
   const ph = art.querySelector('.sf-ph');
   assert.ok(ph, '隠し直した');
-  assert.deepEqual(labels(ph), ['表示する', '5 秒だけ見る', WRONG]);
+  assert.deepEqual(labels(ph), [PEEK, SHOW, WRONG]);
 });
 
 test('「この語は間違い」は、確認の窓を出さずにすぐ効き、「取り消す」で元に戻る', async () => {
@@ -73,7 +81,7 @@ test('「この語は間違い」は、確認の窓を出さずにすぐ効き�
   press(t, '取り消す');
   await sleep(50);
   assert.equal(h.counts.messages.undoWrong, 1);
-  assert.deepEqual(labels(art.querySelector('.sf-revealbar')), [KNOWN, WRONG, '隠す']);
+  assert.deepEqual(labels(art.querySelector('.sf-revealbar')), ['隠す', KNOWN, WRONG]);
   assert.match(h.w.document.querySelector('.sf-toast').textContent, /取り消しました/);
 });
 
@@ -114,7 +122,7 @@ test('記録だけの「隠しすぎ」は出さない。報告のボタンが�
   assert.ok(!h.counts.messages.reportOverhide);
   press(bar, '隠す');
   await sleep(50);
-  assert.deepEqual(labels(art.querySelector('.sf-ph')), ['表示する', '5 秒だけ見る']);
+  assert.deepEqual(labels(art.querySelector('.sf-ph')), [PEEK, SHOW]);
 });
 
 test('投稿の傘のボタンを押すとメニューが開き、X の投稿を開く処理には届かない', async () => {

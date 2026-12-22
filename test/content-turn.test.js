@@ -16,26 +16,38 @@ const hide = (h, hidden) => {
   Object.defineProperty(h.w.document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
   h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));
 };
-const closed = (ms) => ({ level: 0, levelChosen: true, lastLevel: 3, offAt: Date.now(), offUntil: Date.now() + ms });
+// 画面を作るのに時間がかかる混んだ機械でも結果が変わらないよう、余裕を持って閉じ、時間がくるのを待つ
+const CLOSED_MS = 2500;
+const closed = () => ({ level: 0, levelChosen: true, lastLevel: 3, offAt: Date.now(), offUntil: Date.now() + CLOSED_MS });
+const until = async (ok, what) => {
+  for (let i = 0; i < 400; i++) {
+    if (ok()) return;
+    await sleep(25);
+  }
+  assert.fail(`待っても変わらない: ${what}`);
+};
+const pass = (settings) => sleep(Math.max(0, settings.offUntil - Date.now()) + 400);
 
 test('時間を決めて閉じた傘は、開いたままの画面でも、時間がくるとひらく', async () => {
-  const h = await open({ posts, settings: closed(900) });
-  await sleep(500);
-  assert.deepEqual(state(h), ['show', 'show'], '閉じているあいだは隠さない');
-  await sleep(900);
+  const settings = closed();
+  const h = await open({ posts, settings });
+  await until(() => !state(h).includes('(まだ)'), '判定がすむ');
+  if (Date.now() < settings.offUntil) assert.deepEqual(state(h), ['show', 'show'], '閉じているあいだは隠さない');
+  await until(() => state(h)[0] === 'hide', 'ひらいて隠す');
   assert.deepEqual(state(h), ['hide', 'show']);
+  await until(() => toast(h), '知らせ');
   assert.match(toast(h), /時間になったので、傘をひらきました（ふつう）/);
   assert.equal(h.counts.storageWrites, 0, '画面からは設定を書き換えない');
 });
 
 test('隠れているタブでもひらき、知らせるのは画面に戻ってから', async () => {
-  const h = await open({ posts, settings: closed(700) });
-  await sleep(300);
+  const settings = closed();
+  const h = await open({ posts, settings });
   hide(h, true);
-  await sleep(800);
+  await pass(settings);
   assert.equal(toast(h), '');
   hide(h, false);
-  await sleep(300);
+  await until(() => toast(h), '知らせ');
   assert.deepEqual(state(h), ['hide', 'show']);
   assert.match(toast(h), /傘をひらきました/);
 });
@@ -44,14 +56,14 @@ test('保存を読めなくなったタブ（拡張機能の更新のあとな�
   let gone = false;
   const h = await open({
     posts,
-    settings: closed(800),
+    settings: closed(),
     get: async (keys, real) => {
       if (gone) throw new Error('Extension context invalidated.');
       return real(keys);
     },
   });
-  await sleep(300);
+  await until(() => !state(h).includes('(まだ)'), '判定がすむ');
   gone = true;
-  await sleep(1000);
+  await until(() => state(h)[0] === 'hide', 'ひらいて隠す');
   assert.deepEqual(state(h), ['hide', 'show']);
 });

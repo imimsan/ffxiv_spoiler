@@ -224,7 +224,7 @@ const { launch } = require('./harness.js');
     for (const [label, id, re] of [
       ['ネタバレ語', 'tip-spoiler', /ネタバレそのもの/],
       ['FF14 勢', 'tip-authors', /強さ 4 からは/],
-      ['自分の登録', 'tip-mine', /あなたがこの端末で/],
+      ['自分の登録', 'tip-mine', /あなたがこのパソコンで/],
     ]) {
       const tile = `.stat[aria-describedby="${id}"]`;
       assert.equal(await tipShown(id), false, `${label}: 最初は説明を出さない`);
@@ -284,7 +284,7 @@ const { launch } = require('./harness.js');
       const p = await h.ctx.newPage();
       await p.addInitScript(stub);
       await p.goto(url);
-      await p.waitForFunction(() => performance.getEntriesByName('sf-ready').length > 0);
+      await p.waitForFunction(() => performance.getEntriesByName('sf-tab').length > 0);
       const r = { status: await p.textContent('#status'), go: (await p.isVisible('#tab-alert-go')) && (await p.textContent('#tab-alert-go')) };
       await p.close();
       return r;

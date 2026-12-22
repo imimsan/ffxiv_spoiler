@@ -297,16 +297,14 @@
       onlyActive().catch(() => null),
       chrome.permissions.contains({ origins: ['https://x.com/*'] }).catch(() => true),
     ]);
-    const onX = !!t && /^https:\/\/(x|twitter)\.com\//.test(t.url || '');
-    const ask = () => (t ? chrome.tabs.sendMessage(t.id, { type: 'tabCount' }).catch(() => null) : null);
-    let r = await ask();
-    for (let i = 0; !r && onX && allowed && i < 3; i++) {
-      await new Promise((ok) => setTimeout(ok, 250)); // 読み込み中かもしれないので、少しだけ待つ
-      r = await ask();
-    }
-    if (r && typeof r.count === 'number') return { count: r.count };
     if (!allowed) return { trouble: 'denied' };
-    return onX && t.status !== 'loading' ? { trouble: 'stale' } : null;
+    if (!t || !/^https:\/\/(x|twitter)\.com\//.test(t.url || '')) return null;
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 250)); // 読み込み中かもしれないので、少しだけ待つ
+      const r = await chrome.tabs.sendMessage(t.id, { type: 'tabCount' }).catch(() => null);
+      if (r && typeof r.count === 'number') return { count: r.count };
+    }
+    return t.status === 'loading' ? null : { trouble: 'stale' };
   }
   // 強さを変えたら、少し待って（X が判定し直してから）このタブの件数を聞き直す
   let askTimer = null;
@@ -329,15 +327,19 @@
   });
 
   async function refresh() {
+    // 設定・数・タブの様子は同時に聞き、そろったものから出す（返事のないタブを待たない）
+    const status = send({ type: 'getStatus' });
     cur = await SF.getSettings();
     render();
-    // タブは聞かれると、まだ送っていない数を背景に渡してから答える。その数も入るよう先に聞くが、返事のないタブは待たない
-    const asked = askTab().then((r) => (tab = r));
-    await Promise.race([asked, new Promise((ok) => setTimeout(ok, 150))]);
-    st = (await send({ type: 'getStatus' })) || st;
+    const asked = askTab();
+    st = (await status) || st;
     render();
-    await asked;
+    performance.mark('sf-ready'); // 速さの試験で使う印（開いてから、数まで出そろった時刻）
+    tab = await asked;
+    // X のタブは聞かれると、まだ送っていない数を背景に渡してから答える。その数も入れて出し直す
+    if (tab && tab.count) st = (await send({ type: 'getStatus' })) || st;
     render();
+    performance.mark('sf-tab'); // 試験で使う印（タブの様子まで出した時刻）
   }
   // 閉じている間は、残りの時間を進める。時間がきたら、開いたままのポップアップもひらいた傘に変わる
   setInterval(async () => {
@@ -401,7 +403,7 @@
         return;
       }
       input.value = '';
-      if (r.error === 'rate_limited') toast('今日の送信上限に達したため、この端末だけに登録しました');
+      if (r.error === 'rate_limited') toast('今日の送信上限に達したため、このパソコンだけに登録しました');
       else if (r.held) toastHeld(r.word, r.holdMs);
       else toast('登録しました');
       refresh();
@@ -461,6 +463,5 @@
   $('open-later').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#sec-later') }));
 
   SF.renderPalettePicker($('palette'), { mini: true });
-  // 速さの試験で使う印（開いてから、状態まで出そろった時刻）
-  refresh().then(() => performance.mark('sf-ready'));
+  refresh();
 })();

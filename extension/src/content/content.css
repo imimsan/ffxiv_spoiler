@@ -46,6 +46,16 @@ html {
   --sf-icon: var(--sf-fg);
   /* 投稿の右上の傘の印。ガラスの面ではなく X の背景の上に直接出るので、X のテーマで決める（下の「傘の印」） */
   --sf-mark: #2f78bd;
+  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
+  --sf-sky: linear-gradient(180deg, #9ecaf8 0%, #ecf5ff 100%);
+  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23c0daf8' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23a9c9f2' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%2392b7e9' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23eef5fe' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
+  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23b7d5f7'/%3E%3Cstop offset='1' stop-color='%23d3e5fb'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%239dc1f0'/%3E%3Cstop offset='1' stop-color='%23c0d8f7'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2387aee5'/%3E%3Cstop offset='1' stop-color='%23a9c8f0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23eef5fe' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.56) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.66);
+  --sf-disc: rgba(255, 255, 255, 0.8);
+  --sf-pill: rgba(255, 255, 255, 0.74);
+  --sf-pill-line: rgba(18, 48, 94, 0.3);
+  --sf-soft: rgba(40, 90, 170, 0.24);
   /* 画像・動画のカバー */
   --sf-cover-bg: linear-gradient(160deg, #e9f3fe 0%, #d2e7fd 100%) #d2e7fd;
   --sf-cover-fg: #12305e;
@@ -67,6 +77,16 @@ html[data-sf-palette="pink"] {
   --sf-btn-line: rgba(74, 31, 61, 0.4);
   --sf-pri-bg: #4a1f3d;
   --sf-mark: #c2416f;
+  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
+  --sf-sky: linear-gradient(180deg, #f5b3cc 0%, #fdeadf 100%);
+  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23f7cadb' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23efbfd5' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%23e1a8c7' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23fef1f4' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
+  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f5c1d6'/%3E%3Cstop offset='1' stop-color='%23fbdbe4'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23ecb6d0'/%3E%3Cstop offset='1' stop-color='%23f6d1de'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23db9cc0'/%3E%3Cstop offset='1' stop-color='%23edbfd4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23fef1f4' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.54) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.66);
+  --sf-disc: rgba(255, 255, 255, 0.8);
+  --sf-pill: rgba(255, 255, 255, 0.74);
+  --sf-pill-line: rgba(74, 31, 61, 0.3);
+  --sf-soft: rgba(160, 70, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #feeff3 0%, #fcdde6 100%) #fcdde6;
   --sf-cover-fg: #4a1f3d;
   --sf-cover-line: rgba(74, 31, 61, 0.22);
@@ -86,6 +106,16 @@ html[data-sf-palette="light"] {
   --sf-btn-line: rgba(27, 35, 64, 0.4);
   --sf-pri-bg: #1b2340;
   --sf-mark: #536471;
+  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
+  --sf-sky: linear-gradient(180deg, #cdd6e8 0%, #f8f7f5 100%);
+  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath fill='%23dbe1ed' d='M0 36l28-1l18 3l27 1l14 3l25-6l18-6l21-1l12 1l10-2l23 3l21-3l11 1l22-5l10 1l32-8l20-4l13 2l24-6l11 0l20 2l26-1l18-1l9-3l22 3l22-3l20 1l23 6V64H0z'/%3E%3Cpath fill='%23cdd5e6' d='M0 18l13 5l9 5l22 1l31 8l23 9l100 0l20-4l31-10l22-4l21-3l11-1l14 2l9 4l28 1l13-2l24 3l22-7l5 2l8-3l14-1l21 5l16 7l27-1l16 3V64H0z'/%3E%3Cpath fill='%23bcc6db' d='M0 35l21-2l41-1l22 1l28 0l40 1l24-1l21 2l17 5l24 0l43 7l22 2l23 3l43 3l19-1l23-4l45 0l64 1V64H0z'/%3E%3Cpath fill='%23f8fafc' d='M0 61l34-1l30-2l23-1l37 4l40 1l9 2l23-3l32-1l10-4l33 0l32 3l23 1l38 2l28-5l28-1l48-4l10 1l12-3l30-4V64H0z'/%3E%3C/svg%3E");
+  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23d5dcea'/%3E%3Cstop offset='1' stop-color='%23e8ebf3'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23c5cfe2'/%3E%3Cstop offset='1' stop-color='%23dce2ee'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23b3bed6'/%3E%3Cstop offset='1' stop-color='%23cdd5e4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 84l21-2l12 6l20 2l10 7l19-13l13-14l15-2l9 2l8-6l16 8l15-6l9 0l15-11l8 2l23-18l15-9l10 5l17-14l8 0l15 6l19-3l13-4l7-6l16 8l15-7l15 1l17 15V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l9 10l7 8l16 1l23 15l17 15l73-1l14-6l23-18l16-7l15-5l9-1l10 3l6 7l20 1l10-3l18 5l16-11l4 2l6-4l10-2l15 8l11 13l20-2l12 6V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 118l15-4l30-1l17 2l20-1l29 3l17-1l16 3l13 9l17 0l31 15l17 3l16 6l31 6l14-1l17-8l33 0l47 2V196H0z'/%3E%3Cpath fill='%23f8fafc' d='M0 191l25-2l22-4l16-2l28 7l29 2l7 4l16-6l24-2l7-8l24 0l24 6l16 3l28 3l21-9l20-2l35-8l7 2l9-5l22-8V196H0z'/%3E%3C/svg%3E");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.58) 50%, rgba(255, 255, 255, 0) 85%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.7);
+  --sf-disc: rgba(255, 255, 255, 0.84);
+  --sf-pill: rgba(255, 255, 255, 0.78);
+  --sf-pill-line: rgba(27, 35, 64, 0.3);
+  --sf-soft: rgba(60, 76, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #f7f8fb 0%, #eef1f8 100%) #eef1f8;
   --sf-cover-fg: #1b2340;
   --sf-cover-line: rgba(27, 35, 64, 0.22);
@@ -98,8 +128,8 @@ html[data-sf-palette="dark"] {
   --sf-line: rgba(255, 255, 255, 0.16);
   --sf-edge: rgba(255, 255, 255, 0.26);
   --sf-hi: rgba(255, 255, 255, 0.35);
-  --sf-base: #1c1d27;
-  --sf-glass: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%);
+  --sf-base: #1b1e3c;
+  --sf-glass: linear-gradient(160deg, #262a50 0%, #14173a 100%);
   --sf-hover: rgba(255, 255, 255, 0.12);
   --sf-warn: #ffb0b6;
   --sf-shadow: 0 16px 36px rgba(4, 6, 22, 0.5), 0 0 2px rgba(255, 255, 255, 0.3);
@@ -108,7 +138,17 @@ html[data-sf-palette="dark"] {
   --sf-pri-bg: #ffffff;
   --sf-pri-fg: #141833;
   --sf-mark: #536471;
-  --sf-cover-bg: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%) #1c1d27;
+  /* 情景（ポップアップの絵の山並みを線画に写したもの。ファイルは読まない）: 空・1 段のカバーの眺め・画像のカバーの窓 */
+  --sf-sky: linear-gradient(180deg, #0c112e 0%, #34366a 100%);
+  --sf-view: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 64' preserveAspectRatio='xMaxYMax slice'%3E%3Cdefs%3E%3CradialGradient id='g' cx='524' cy='34' r='64' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f0a072' stop-opacity='.95'/%3E%3Cstop offset='.45' stop-color='%23d98a7c' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%238a6a94' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='524' cy='34' r='64' fill='url(%23g)'/%3E%3Cpath fill='%23726b91' d='M0 12l21 1l28 1l20 0l29 2l9-2l34 2l19 0l25-2l25 0l8 1l15-4l16-3l11 1l25-2l11 0l21 1l9 0l30 6l29 4l28 7l20-1l23 5l12 0l13 2l16 5l23 4V64H0z'/%3E%3Cpath fill='%234d4d75' d='M0 20l8 0l13 2l11 6l11 2l12-2l22 3l35-5l20-1l14 6l26 2l13-2l18 0l14 2l22-3l21-4l9 4l16 5l34 4l28-3l22 3l23-3l21 1l18-2l43 4l46 7V64H0z'/%3E%3Cpath fill='%23303357' d='M0 49l43 4l28-1l38 2l32-3l23 1l32-3l23 1l32-4l41-2l46-1l82-3l61-4l23 1l16-3V64H0z'/%3E%3Cpath fill='%2320233c' d='M0 63l43-2l37-1l18-2l31-2l35 3l37-6l48-5l29 1l25 8l35 1l27 1l30-3l31 1l44 4l50 1V64H0z'/%3E%3C/svg%3E");
+  --sf-scene: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 196'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='14' x2='0' y2='110' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%236d6b94'/%3E%3Cstop offset='1' stop-color='%237b6a8c'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='70' x2='0' y2='140' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%234b4d74'/%3E%3Cstop offset='1' stop-color='%23524d78'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='110' x2='0' y2='186' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2333375a'/%3E%3Cstop offset='1' stop-color='%232a2c52'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='384' cy='92' r='96' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23f0a072' stop-opacity='.95'/%3E%3Cstop offset='.45' stop-color='%23d98a7c' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%238a6a94' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='384' cy='92' r='96' fill='url(%23g)'/%3E%3Cpath fill='url(%23a)' d='M0 25l15 3l21 4l15-2l21 6l6-3l25 3l14 0l18-5l18 0l6 3l11-10l12-7l8 1l18-4l9 0l15 3l6 0l22 13l22 12l20 17l15-1l16 11l9 0l10 5l11 13l17 11V196H0z'/%3E%3Cpath fill='url(%23b)' d='M0 71l6 0l9 4l8 11l9 4l8-5l16 7l26-10l15-1l10 11l19 4l9-4l13 1l10 3l17-5l15-9l7 8l11 9l25 9l20-6l16 5l18-6l15 2l13-3l32 6l33 14V196H0z'/%3E%3Cpath fill='url(%23c)' d='M0 147l32 8l20-2l27 5l24-6l17 1l23-7l17 3l23-8l30-5l34-2l60-8l45-9l16 2l12-6V196H0z'/%3E%3Cpath fill='%2320233c' d='M0 193l32-4l26-3l14-3l22-5l26 7l27-13l35-9l21 2l19 17l25 1l20 2l21-5l24 2l31 8l37 2V196H0z'/%3E%3C/svg%3E");
+  --sf-frost: linear-gradient(90deg, rgba(14, 17, 44, 0.8) 0%, rgba(14, 17, 44, 0.62) 50%, rgba(14, 17, 44, 0.1) 85%);  /* 文字の下の白み */
+  --sf-card: rgba(18, 22, 52, 0.64);
+  --sf-disc: rgba(255, 255, 255, 0.14);
+  --sf-pill: rgba(24, 28, 62, 0.66);
+  --sf-pill-line: rgba(255, 255, 255, 0.42);
+  --sf-soft: rgba(4, 6, 22, 0.5);
+  --sf-cover-bg: linear-gradient(160deg, #262a50 0%, #14173a 100%) #1b1e3c;
   --sf-cover-fg: #ffffff;
   --sf-cover-line: rgba(255, 255, 255, 0.26);
   --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
@@ -146,16 +186,19 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   align-self: flex-start;
 }
 
-/* ガラスの面: 傘の印と見出し・理由が 1 段目、ボタンが 2 段目 */
+/* 隠した投稿のカバー: 傘の印・見出しと理由・ボタンを 1 段に並べる。続けて隠れても、1 つが 62px で済む（2026-12-22）。
+   主なボタンは塗らない（どちらを押すかを急がせない）。列がせまいときは理由を 2 行に折り、もっとせまいときだけボタンを 2 段目に落とす */
 .sf-ph {
   font: 15px/1.5 var(--sf-font);
   color: var(--sf-fg);
   display: flex;
   align-items: center;
-  gap: 14px 10px;
+  gap: 8px;
   margin: 10px 16px;
-  padding: 18px;
-  border-radius: 20px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  /* 左は文字のための白み、右にいくほど眺めが見える */
+  --sf-glass: var(--sf-frost), var(--sf-view) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) auto no-repeat, var(--sf-sky);
   background: var(--sf-glass) var(--sf-base);
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
@@ -166,11 +209,14 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
 }
 .sf-ph-icon {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   color: var(--sf-fg);
   display: grid;
   place-items: center;
+  background: var(--sf-disc);
+  box-shadow: inset 0 0 0 1px var(--sf-hi), 0 1px 4px var(--sf-soft);
 }
 .sf-ph-icon svg,
 .sf-mediabar svg,
@@ -181,25 +227,77 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   fill: currentColor;
 }
 .sf-ph-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
+/* 見出し（14px × 13 文字 = 182px）はいつも 1 行。それも入らないほどせまいときは、ボタンを 2 段目に落とす。
+   丸・余白・ボタンの幅は、カバーの幅が 450px あれば 1 段に収まるように決めてある（いちばんせまいのは、新しい X で縦のスクロールバーが出たとき） */
 .sf-ph-body {
-  flex: 1 1 calc(100% - 40px);
-  min-width: 0;
+  flex: 1 1 182px;
+  min-width: 182px;
 }
 .sf-ph-title {
   font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
 }
 .sf-ph-reason {
   color: var(--sf-sub);
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 17px;
 }
 .sf-ph-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.sf-ph .sf-ph-actions .sf-btn.sf-small,
+.sf-mcover .sf-btn.sf-small {
+  min-height: 36px;
+}
+/* 「表示する」と、開いたあとの「隠す」は、同じ幅で同じ場所（右端）に出る。押しまちがえても、もう一度押せば戻る */
+.sf-ph .sf-ph-actions .sf-btn,
+.sf-revealbar .sf-ph-actions .sf-btn {
+  min-width: 82px;
+  padding: 0 12px;
+}
+.sf-ph .sf-btn,
+.sf-revealbar .sf-btn,
+.sf-mcover .sf-btn {
+  background: var(--sf-pill);
+  border-color: var(--sf-pill-line);
+  font-weight: 600;
+}
+.sf-ph .sf-btn:hover,
+.sf-revealbar .sf-btn:hover,
+.sf-mcover .sf-btn:hover {
+  background: var(--sf-pri-bg);
+  border-color: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
+}
+/* まちがいを直すボタン（見たあとだけ）。2 段目に、軽く */
+.sf-fix {
+  position: relative;
   flex: 1 1 100%;
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-left: 42px; /* 1 段目の文と左をそろえる（丸の幅＋余白。カバーは 34＋8、帯は 30＋12） */
+}
+.sf-fix-label {
+  font-size: 12px;
+  color: var(--sf-sub);
+}
+.sf-fix .sf-btn.sf-small {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.sf-count {
+  font: 700 15px/1 var(--sf-font);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 画像・動画の「傘のカバー」 ----------
@@ -215,7 +313,7 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   overflow: hidden;
 }
 /* 元の画像・動画は描かない（大きさはそのまま残るので、縦横の比率は変わらない） */
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > * {
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > :not(.sf-mcover) {
   visibility: hidden !important;
 }
 /* カバー（塗り・模様・細い枠） */
@@ -305,6 +403,93 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-revealbar svg {
   fill: currentColor;
 }
+/* 開いた投稿の帯: カバーのあった場所に、低い 1 段で */
+.sf-revealbar {
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border-radius: 16px;
+}
+.sf-revealbar .sf-ph-icon {
+  width: 30px;
+  height: 30px;
+}
+.sf-revealbar .sf-msg {
+  flex: 1 1 150px;
+  font-size: 13px;
+  line-height: 17px;
+}
+/* カバーと同じ高さから始める（下は本文との間） */
+.sf-revealbar.sf-in-col.sf-top {
+  margin: 8px 0;
+}
+
+/* 画像のカバーの中の操作。画像の枠いっぱいの窓に情景を敷き、まんなかにすりガラス風の札を置く。
+   枠に位置の指定がないときだけ基準にする（:where。X の指定は上書きしない） */
+:where([data-sf-host]) {
+  position: relative;
+}
+.sf-mcover {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  box-sizing: border-box;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  font: 15px/1.5 var(--sf-font);
+  color: var(--sf-fg);
+  background: var(--sf-scene) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) auto no-repeat, var(--sf-sky) var(--sf-base);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+  cursor: default;
+  visibility: visible;
+}
+.sf-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 14px 20px 16px;
+  border-radius: 20px;
+  background: var(--sf-card);
+  box-shadow: inset 0 0 0 1px var(--sf-hi), 0 8px 24px var(--sf-soft);
+}
+.sf-card .sf-ph-body {
+  flex: none;
+  min-width: 0;
+}
+.sf-card .sf-ph-icon {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 6px;
+}
+.sf-card .sf-ph-icon svg {
+  width: 27px;
+  height: 27px;
+}
+.sf-card .sf-ph-actions {
+  margin: 10px 0 0;
+}
+/* 眺めの 3 通り */
+.sf-v1 { --sf-at: 0% 100%; --sf-zoom: 140%; }
+.sf-v2 { --sf-at: 78% 100%; --sf-zoom: 185%; }
+/* 横長で低い枠: 横並び */
+@container (max-height: 210px) {
+  .sf-card { flex-direction: row; text-align: left; gap: 12px; padding: 11px 12px; border-radius: 16px; }
+  .sf-card .sf-ph-icon { width: 38px; height: 38px; margin: 0; }
+  .sf-card .sf-ph-icon svg { width: 21px; height: 21px; }
+  .sf-card .sf-ph-actions { margin: 0; }
+}
+/* 小さな枠（引用の中の小さな画像・小さなカード）: 傘の丸いボタンだけ。押すと 5 秒だけ見る */
+@container (max-width: 270px) or (max-height: 90px) or ((max-width: 480px) and (max-height: 210px)) {
+  .sf-card { padding: 0; background: none; box-shadow: none; }
+  .sf-card .sf-ph-icon, .sf-card .sf-ph-body, .sf-card .sf-btn:not(.sf-look) { display: none; }
+  .sf-card .sf-btn.sf-look { width: 40px; min-height: 40px; padding: 0; font-size: 0; background: var(--sf-cover-mark) no-repeat center / 22px 22px, var(--sf-disc); }
+}
 
 /* 検索欄の候補（仕様 2.16） */
 [data-sf-suggest="hide"] {
@@ -312,7 +497,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 
 /* ---------- ボタン ----------
-   丸い形。主なボタンは塗り、ほかは細い縁だけ。案内の中のボタンは高さ 44px（押しやすさ）、帯の中の小さいボタンは 32px */
+   丸い形。主なボタンは塗り、ほかは細い縁だけ。カバーの中のボタンは高さ 36px、帯の中の小さいボタンは 32px */
 .sf-btn {
   font: 700 14px/1 var(--sf-font);
   border: 1px solid var(--sf-btn-line);
@@ -342,16 +527,18 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   min-height: 32px;
 }
 /* ボタンの名前のうしろの札（「自分だけ」「みんなに報告」「記録だけ」）。名前より軽くして、名前が先に読めるようにする */
+/* 全角のかっこは外側に空きを持つので、そのぶん詰める（「まちがいなら」の段が、X の列の幅で 1 行に収まるように） */
 .sf-btn .sf-tag {
   font-weight: 400;
   font-size: 11px;
-  margin-left: 2px;
+  margin: 0 -4px 0 -2px;
 }
 .sf-btn:not(.sf-small) .sf-tag {
   font-size: 12px;
 }
 /* カーソルを合わせたとき・キーボードで移ったときの説明（content.js の button の tip）。
-   帯やカバーの左上、すぐ上に出す（どのボタンでも同じ場所。帯の幅を超えない）。
+   「まちがいなら」の段では、その段のすぐ上（帯の 1 段目の上）に重ねる。帯の外には出さないので、名前の行も本文も隠れない。
+   画像の帯（.sf-mediabar）では、これまでどおり帯の左上のすぐ上に出す。
    スクリプトも追加の要素も動きも使わず、押せる投稿にだけある属性から CSS で描く */
 .sf-revealbar,
 .sf-mediabar,
@@ -377,6 +564,12 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
   z-index: 3;
   pointer-events: none;
+}
+.sf-fix .sf-btn[data-sf-tip]:hover::after,
+.sf-fix .sf-btn[data-sf-tip]:focus-visible::after {
+  left: 42px;
+  bottom: calc(100% + 4px);
+  max-width: calc(100% - 42px);
 }
 .sf-btn:focus-visible,
 .sf-menu button:focus-visible,
@@ -628,14 +821,14 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   align-items: center;
   gap: 8px 10px;
   margin: 8px 0 4px;
-  padding: 12px 14px;
-  border-radius: 20px;
+  padding: 11px 12px;
+  border-radius: 16px;
   background: var(--sf-glass) var(--sf-base);
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
 }
-.sf-compose .sf-msg {
-  flex: 1 1 240px;
+.sf-compose .sf-btn.sf-small {
+  min-height: 36px;
 }
 
 /* 傘のボタンは、薄くしすぎない（X の背景に対して 3:1 以上を保つ） */

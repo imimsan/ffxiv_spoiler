@@ -32,6 +32,45 @@
     }
     requestAnimationFrame(() => fixBar(article, bar, group));
   }
+  // 帯を、カバーのあった場所に置く: 投稿を隠していたなら名前の行のすぐ下、画像を隠していたなら画像のすぐ下。
+  // 場所が見つからないときは、これまでどおり操作の行の下（attachBar）
+  function placeBar(article, bar, handle, sel, where) {
+    const hc = headCol(article, handle, sel);
+    let anchor = hc && hc.col !== article ? hc.row : null;
+    if (anchor && where === 'media') {
+      const m = [...article.querySelectorAll(sel.media)].filter(ownOf(article, sel)).pop();
+      anchor = null;
+      if (m && hc.col.contains(m)) {
+        anchor = m;
+        while (anchor.parentElement !== hc.col) anchor = anchor.parentElement;
+      }
+    }
+    if (!anchor) return attachBar(article, bar, handle, sel);
+    article.dataset.sfBar = '1';
+    bar.classList.add('sf-in-col');
+    if (where !== 'media') bar.classList.add('sf-top');
+    anchor.after(bar);
+    const group = [...article.querySelectorAll('[role="group"]')].find(ownOf(article, sel));
+    requestAnimationFrame(() => fixBar(article, bar, group));
+  }
+  // カバーを 1 枚ずつ置く枠: 投稿の画像のまとまりと、引用の中の画像のまとまり。
+  // 画像が並ぶときは全部を囲むいちばん内側の箱（本文や名前を含まないときだけ）。見つからなければ 1 枚ずつ
+  function coverHosts(article, sel) {
+    const all = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
+    const hosts = [];
+    for (const quoted of [false, true]) {
+      const media = all.filter((m) => SF.inQuote(m, article) === quoted);
+      if (media.length < 2) {
+        hosts.push(...media);
+        continue;
+      }
+      let box = media[0].parentElement;
+      while (box && box !== article && !media.every((m) => box.contains(m))) box = box.parentElement;
+      if (box && box !== article && !box.querySelector(`${sel.text}, ${sel.user}, [role="group"]`)) hosts.push(box);
+      else hosts.push(...media);
+    }
+    return hosts;
+  }
   // 帯が、囲んでいる箱からはみ出して切れていないか（投稿の中の、はみ出しを隠す箱だけ見る）
   function clippedBar(article, bar, b) {
     for (let p = bar.parentElement; p && p !== article && article.contains(p); p = p.parentElement) {
@@ -64,7 +103,7 @@
   // （2026-12-20 決定。名前にネタバレ語を入れている人の、その語は見える）。
   // 名前の行から親をたどり、本文などを含む列の直前まで上がった要素を「名前の行」とし、その後ろの兄弟に目印を付ける。
   // 見つからないとき（X の作りが変わったときなど）は false を返し、これまでどおり投稿をまるごと隠す
-  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar)(\s|$)/;
+  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar|mcover)(\s|$)/;
   // 名前の行の手がかり。いつもの目印（sel.user）がないとき（新しい X の詳細ページは、名前と @ が 2 行に分かれ、
   // タイムラインの目印が付いていないらしい。2026-12-20 報告）は、投稿者のページへのリンク（アイコンの中のものは除く）、アイコンの順に探す
   function findHead(article, handle, sel) {
@@ -132,5 +171,5 @@
     article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
 
-  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, removeOutsideBar };
+  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, removeOutsideBar };
 })(globalThis);

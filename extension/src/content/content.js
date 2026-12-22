@@ -4,9 +4,10 @@
   const html = document.documentElement;
   // 部品を作る道具（dom.js）と、置き場所を決める道具（layout.js）
   const { el, button, stopClicks, icon } = SF.dom;
+  const D = SF.dom;
   const L = SF.layout;
 
-  // 読み込み直後から安全側: 設定を読むまで投稿はぼかしておく
+  // 読み込み直後から安全側: 設定を読むまで、投稿は見えないようにしておく
   html.classList.add('sf-on', 'sf-hide-trends');
 
   let config = SF.sanitizeConfig(null); // 遠隔設定（届くまでは同梱の初期値）
@@ -155,7 +156,7 @@
       level: stop ? 0 : SF.effectiveLevel(s.settings, config),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
-      // 「この語は間違い」と「この語を外す」にした語は、この端末では使わない
+      // 「この語は間違い」と「この語を外す」にした語は、このパソコンでは使わない
       ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
       sharedAuthors: new Set([].concat(SF.decode(init.authors, []), SF.decode(shared.authors, []))),
       manualAuthors: s.manualAuthors || {},
@@ -234,7 +235,7 @@
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `:where([data-sf-action="blurMedia"] :is(${sel.media})) { position: relative; overflow: hidden; }`,
-      `[data-sf-action="blurMedia"] :is(${sel.media}) > * { visibility: hidden !important; }`,
+      `[data-sf-action="blurMedia"] :is(${sel.media}) > :not(.sf-mcover) { visibility: hidden !important; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media})::before { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; background: var(--sf-cover-pattern), var(--sf-cover-bg); box-shadow: inset 0 0 0 1px var(--sf-cover-line); visibility: visible; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: "ネタバレの可能性"; position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding-top: 44px; box-sizing: border-box; font: 700 13px/1.3 var(--sf-font); color: var(--sf-cover-fg); background: var(--sf-cover-mark) no-repeat center calc(50% - 12px) / 30px 30px; visibility: visible; pointer-events: auto; cursor: default; }`,
       `[data-sf-action="blurMedia"][data-sf-media="many"] :is(${sel.media})::after { content: ""; padding-top: 0; background-position: center; background-size: 24px 24px; }`,
@@ -355,6 +356,11 @@
     article.querySelectorAll(BARS).forEach((n) => {
       if (n.closest(sel.article) === article) n.remove();
     });
+    article.querySelectorAll('.sf-mcover').forEach((n) => {
+      delete n.parentElement.dataset.sfHost;
+      n.remove();
+    });
+    unlabel(article);
     L.removeOutsideBar(article);
     delete article.dataset.sfAction;
     delete article.dataset.sfBar;
@@ -370,9 +376,31 @@
   const ownOf = (article) => L.ownOf(article, sel);
   const concealBody = (article, handle) => L.concealBody(article, handle, sel);
   const attachBar = (article, bar, handle) => L.attachBar(article, bar, handle, sel);
+  const placeBar = (article, bar, handle, where) => L.placeBar(article, bar, handle, sel, where);
+
+  // 読み上げ: X は article の名前（aria-labelledby）に本文の id を並べている。display: none にした本文も名前には入るので、
+  // 隠しているあいだは、名前の行とカバーだけを指すように差し替える。X が新しい値を入れていたら、戻さない
+  let labelSeq = 0;
+  function relabel(article, ph) {
+    const before = article.getAttribute('aria-labelledby');
+    if (before === null) return;
+    const head = article.querySelector('[data-sf-headrow]');
+    const user = head && [...head.querySelectorAll(sel.user)].find((n) => n.id);
+    ph.id = ph.id || `sf-cover-${++labelSeq}`;
+    const now = [user && user.id, ph.id].filter(Boolean).join(' ');
+    labelOf.set(article, { before, now });
+    article.setAttribute('aria-labelledby', now);
+  }
+  const labelOf = new WeakMap();
+  function unlabel(article) {
+    const l = labelOf.get(article);
+    if (!l) return;
+    labelOf.delete(article);
+    if (article.getAttribute('aria-labelledby') === l.now) article.setAttribute('aria-labelledby', l.before);
+  }
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
-  const covered = (n) => !!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(sel.media);
+  const covered = (n) => !!n.closest('[data-sf-action="hide"]') || (!!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(sel.media));
   // カバーの下の動画は再生させない（X が自動で再生しようとしても止める）
   document.addEventListener(
     'play',
@@ -482,20 +510,14 @@
       cleanup(article);
       delete article.dataset.sfKey; // 次に中身が変わったら、もう一度判定する
       article.dataset.sfAction = SF.ACTION.HIDE;
-      const ph = stopClicks(el('div', 'sf-ph'));
-      ph.setAttribute('role', 'note');
-      const body = el('div', 'sf-ph-body');
-      body.appendChild(el('div', 'sf-ph-title', 'ネタバレの可能性があります'));
-      body.appendChild(el('div', 'sf-ph-reason', '理由: うまく確かめられなかったため'));
-      const actions = el('div', 'sf-ph-actions');
-      actions.appendChild(
-        button('表示する', () => {
-          ph.remove();
-          article.dataset.sfAction = SF.ACTION.SHOW;
-        }, 'primary')
-      );
-      ph.append(body, actions);
+      const show = button(T.cover.show, () => {
+        unlabel(article);
+        ph.remove();
+        article.dataset.sfAction = SF.ACTION.SHOW;
+      }, 'small');
+      const ph = D.cover(T.cover.title, T.cover.reason.failsafe, 0, [show]);
       article.appendChild(ph);
+      relabel(article, ph);
     } catch (e) {
       // 案内も出せないときは、投稿の中身だけ隠す（data-sf-action="hide"）
     }
@@ -518,7 +540,8 @@
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
       const marked = highlightWords(article, wordsFor(key));
       const bar = peeking.has(key) ? peekBar(article, key, marked) : knownBar(article, key, marked);
-      if (bar) attachBar(article, bar, info.handle);
+      const v = viewed.get(key);
+      if (bar) placeBar(article, bar, info.handle, v && v.result && v.result.action === SF.ACTION.BLUR_MEDIA ? 'media' : 'head');
       return;
     }
     const t0 = performance.now();
@@ -544,6 +567,7 @@
           article.appendChild(ph);
         }
       }
+      if (result.action === SF.ACTION.BLUR_MEDIA) attachCovers(article, result, info, key);
       if (info.id) remember(info.id, Object.assign({}, before || {}, { action: result.action, reason: result.reason, matched: result.matched, sig, h: info.handle, qh: info.quotedHandle, qid: info.quotedId }));
       return;
     }
@@ -634,13 +658,16 @@
           row.after(ph);
         }
       } else article.appendChild(ph);
+      relabel(article, ph);
+      article.querySelectorAll('video').forEach((v) => v.pause());
       rememberForLater(info, result);
     } else if (result.action === SF.ACTION.BLUR_MEDIA) {
-      attachBar(article, mediaBar(article, result, info, key), info.handle);
+      // 操作は画像のカバーの中に置く。画像がまだ描かれていないときだけ、これまでの帯を出す
+      if (!attachCovers(article, result, info, key)) attachBar(article, mediaBar(article, result, info, key), info.handle);
       // 画像が並ぶ投稿・引用の中に画像がある投稿は、カバーに傘の印だけ出す（content.css。小さくて文字が収まらない）。動画は止めておく
       // 動画は外側と内側の 2 つが当たるので、いちばん外側だけ数える
       const media = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
-      if (media.length > 1 || media.some((m) => m.closest('[role="link"]') && article.contains(m.closest('[role="link"]')))) article.dataset.sfMedia = 'many';
+      if (media.length > 1 || media.some((m) => SF.inQuote(m, article))) article.dataset.sfMedia = 'many';
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
     if (ctx.level > 0 && result.stage !== 'off') {
@@ -656,24 +683,41 @@
 
   function rejudgeKey(key) {
     document.querySelectorAll(sel.article).forEach((a) => {
-      if (a.dataset.sfKey === key) rejudge(a);
+      if (a.dataset.sfKey === key) keepFocus(a, () => rejudge(a));
     });
   }
+  // 押したボタンごと作り直すので、何もしないとフォーカスがページの先頭に戻る。キーボードで使っているとき（:focus-visible）だけ、
+  // 同じ投稿の新しい帯・カバーの最初のボタンに移す（マウスのときは動かさない）
+  function keepFocus(article, fn) {
+    const at = document.activeElement;
+    const ours = at && article.contains(at) && at.closest('.sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover') && at.matches(':focus-visible');
+    fn();
+    if (!ours) return;
+    const next = article.querySelector('.sf-ph button, .sf-revealbar button, .sf-mcover button, .sf-mediabar button');
+    if (next) next.focus({ preventScroll: true });
+  }
 
+  // 「この語を外す（自分だけ）」に使う控え。「5 秒だけ見る」から「このまま表示」で開いたときも残す
+  function keepWhy(key) {
+    const v = viewed.get(key);
+    if (v && v.result && v.result.matched && v.result.matched.length && !feedbackDone.has(key)) revealedWhy.set(key, v.result);
+  }
   function reveal(article, key, result, info) {
     if (result) viewed.set(key, { result, info });
     revealed.add(key);
-    if (result && result.matched && result.matched.length) revealedWhy.set(key, result);
-    rejudge(article);
+    keepWhy(key);
+    keepFocus(article, () => rejudge(article));
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
   function peek(article, key, result, info) {
     if (result) viewed.set(key, { result, info });
-    peeking.set(key, Date.now() + PEEK_MS);
-    rejudge(article);
+    const until = Date.now() + PEEK_MS;
+    peeking.set(key, until);
+    keepFocus(article, () => rejudge(article));
     setTimeout(() => {
-      if (!peeking.has(key)) return;
+      // 途中で隠して、もう一度見ているときは、新しいほうの 5 秒を使う
+      if (peeking.get(key) !== until) return;
       peeking.delete(key);
       rejudgeKey(key);
     }, PEEK_MS);
@@ -682,40 +726,40 @@
   // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
   // カバーと帯に出す言葉（texts.js）
   const T = SF.TEXT;
-  const markNote = (marked) => (marked ? `。${T.markNote}` : '');
-  // 「隠しすぎ（記録だけ）」を出すか。押してもこの端末に回数が残るだけなので、いったん出さない（2026-12-21）。
+  // 「隠しすぎ（記録だけ）」を出すか。押してもこのパソコンに回数が残るだけなので、いったん出さない（2026-12-21）。
   // 戻すときは true にする。みんなの「見えた」で隠れた投稿の「隠しすぎ（みんなに報告）」は票を送るので、いつも出す
   const SHOW_RECORD_ONLY = false;
+  // まちがいを直すボタンは、カバーと帯の 2 段目に分ける
+  const withFix = (box, buttons) => D.withFix(box, T.opened.fix, buttons);
   function peekBar(article, key, marked) {
-    const bar = stopClicks(el('div', 'sf-revealbar'));
-    bar.setAttribute('role', 'status');
-    const msg = el('span', 'sf-msg');
+    // 残りの秒は、左の丸の中の数字だけで見せる（文は変えない。毎秒読み上げられないように、数字は読み上げから外す）
+    const count = el('span', 'sf-count');
+    count.setAttribute('aria-hidden', 'true');
+    let shown = 0;
     const tick = () => {
+      // 最初の 1 回は、帯をまだ投稿に付けていない。付いているかどうかは 2 回目から見る
+      if (!peeking.has(key) || (shown && !bar.isConnected)) return;
       const left = Math.max(0, Math.ceil((peeking.get(key) - Date.now()) / 1000));
-      msg.textContent = T.peek.left(left) + markNote(marked);
-      if (left > 0 && bar.isConnected !== false) setTimeout(tick, 250);
+      if (left !== shown) count.textContent = String((shown = left));
+      if (left > 0) setTimeout(tick, 250);
     };
-    tick();
-    bar.appendChild(icon('eyeOff'));
-    bar.appendChild(msg);
-    bar.appendChild(
+    const bar = D.openBar(count, T.peek.title, marked ? T.opened.marked : '', [
       button(T.peek.keep, () => {
         peeking.delete(key);
         revealed.add(key);
+        keepWhy(key);
         rejudgeKey(key);
-      }, 'small')
-    );
-    bar.appendChild(
+      }, 'small'),
       button(T.peek.hideNow, () => {
         peeking.delete(key);
         rejudgeKey(key);
-      }, 'small')
-    );
-    bar.append(...feedbackButtons(article, key, 'small'));
-    return bar;
+      }, 'small'),
+    ]);
+    tick();
+    return withFix(bar, feedbackButtons(article, key, 'small'));
   }
 
-  // 開いた投稿に「この語を外す（自分だけ）」を出す。押すとその語をこの端末でだけ使わない（サーバーには送らない）
+  // 開いた投稿に「この語を外す（自分だけ）」を出す。押すとその語をこのパソコンでだけ使わない（サーバーには送らない）
   function knownBar(article, key, marked) {
     const why = revealedWhy.get(key);
     const fb = feedbackButtons(article, key, 'small');
@@ -724,11 +768,16 @@
     // 見た投稿には理由と「隠す」を出す
     if (!why && !fb.length && (!v || feedbackDone.has(key))) return null;
     const reason = (why || (v && v.result) || {}).reason;
-    const bar = stopClicks(el('div', 'sf-revealbar'));
-    const cause = SF.REASON_CAUSE[reason];
-    bar.appendChild(el('span', 'sf-msg', (cause ? T.opened.byCause(cause) : T.opened.byLabel(SF.REASON_LABEL[reason] || '')) + markNote(marked)));
+    const bar = D.openBar(icon('closed'), marked ? T.opened.marked : T.opened.why[reason] || '', '', [
+      button(T.opened.rehide, () => {
+        revealed.delete(key);
+        revealedWhy.delete(key);
+        rejudgeKey(key);
+      }, 'small', { say: T.opened.rehideSay }),
+    ]);
+    const fix = [];
     if (why) {
-      bar.appendChild(
+      fix.push(
         button(T.known.label, async () => {
           revealedWhy.delete(key);
           rejudgeKey(key);
@@ -741,15 +790,18 @@
         }, 'small', { tag: T.tag.me, tip: T.known.tip })
       );
     }
-    bar.append(...fb);
-    bar.appendChild(
-      button(T.opened.rehide, () => {
-        revealed.delete(key);
-        revealedWhy.delete(key);
-        rejudgeKey(key);
-      }, 'small', { tip: T.opened.rehideTip })
-    );
-    return bar;
+    if (reason === SF.REASON.MANUAL && v && v.info && v.info.id) {
+      fix.push(
+        button(T.unhide.label, async () => {
+          revealed.delete(key);
+          viewed.delete(key);
+          await send({ type: 'unhidePost', id: v.info.id });
+          toast(T.unhide.toast);
+        }, 'small', { tip: T.unhide.tip })
+      );
+    }
+    fix.push(...fb);
+    return withFix(bar, fix);
   }
 
   // 「FF14 勢」が理由のとき、その理由になった投稿者（本人か引用元）
@@ -781,22 +833,31 @@
     );
   }
 
+  // 続けて並んでも同じ絵に見えないよう、眺めの位置と寄りを 3 通りに変える（投稿の ID で決めるので、描き直しても変わらない）
+  const viewOf = (key) => key.charCodeAt(key.length - 1) % 3;
+  // 見る前は「5 秒だけ見る」「表示する」だけ。「表示する」は右端に置き、開いたあとの「隠す」と同じ場所にする
+  const lookButtons = (article, result, info, key) => [
+    button(T.cover.peek, () => peek(article, key, result, info), 'small'),
+    button(T.cover.show, () => reveal(article, key, result, info), 'small'),
+  ];
   function placeholder(article, result, info, key) {
-    const ph = stopClicks(el('div', 'sf-ph'));
-    ph.setAttribute('role', 'note');
-    const ic = el('div', 'sf-ph-icon');
-    ic.appendChild(icon('logo'));
-    const body = el('div', 'sf-ph-body');
-    body.appendChild(el('div', 'sf-ph-title', T.cover.title));
     // 理由に語そのものは書かない（仕様 2.8）
-    body.appendChild(el('div', 'sf-ph-reason', T.cover.reason(SF.REASON_LABEL[result.reason] || '')));
-    const actions = el('div', 'sf-ph-actions');
-    // 見る前は「表示する」「5 秒だけ見る」だけ。5 秒見て隠し直したあとは、判断の報告も出したままにする
-    actions.appendChild(button(T.cover.show, () => reveal(article, key, result, info), 'primary'));
-    actions.appendChild(button(T.cover.peek, () => peek(article, key, result, info)));
-    actions.append(...feedbackButtons(article, key));
-    ph.append(ic, body, actions);
-    return ph;
+    const ph = D.cover(T.cover.title, T.cover.reason[result.reason] || '', viewOf(key), lookButtons(article, result, info, key));
+    // 5 秒見て隠し直したあとは、判断の報告を 2 段目に出す
+    return withFix(ph, feedbackButtons(article, key, 'small'));
+  }
+
+  // 画像のカバー: 操作を画像の枠の中に置く（帯を足さないので、投稿の高さは変わらない）。
+  // 小さな枠では、CSS（@container）が文字を消して傘の丸いボタンだけにする。画像の描き直しで消えたら付け直す。
+  // 下の色（content.css の ::before / ::after）は残すので、カバーが外れても画像は見えない
+  function attachCovers(article, result, info, key) {
+    const hosts = L.coverHosts(article, sel);
+    for (const host of hosts) {
+      if (host.querySelector('.sf-mcover')) continue;
+      host.dataset.sfHost = '1';
+      host.appendChild(D.mediaCover(T.media.title(!!host.querySelector('video')), T.media.reason[result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
+    }
+    return hosts.length > 0;
   }
 
   // 見たあとに出すボタン: 「この語は間違い」「@… を FF14 勢から外す」「隠しすぎ」。
@@ -835,7 +896,7 @@
       if (b) out.push(b);
     }
     // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）。
-    // それ以外は、この端末に回数を残すだけ
+    // それ以外は、このパソコンに回数を残すだけ
     const votes = result.reason === SF.REASON.REPORTED && info && info.id;
     if (!votes && !SHOW_RECORD_ONLY) return out;
     out.push(
@@ -851,15 +912,7 @@
 
   function mediaBar(article, result, info, key) {
     const bar = stopClicks(el('div', 'sf-mediabar'));
-    bar.appendChild(icon('image'));
-    const cause = SF.REASON_CAUSE[result.reason];
-    bar.appendChild(el('span', 'sf-msg', cause ? T.media.byCause(cause) : T.media.byLabel(SF.REASON_LABEL[result.reason] || '')));
-    if (result.reason === SF.REASON.AUTHOR) {
-      const b = notFF14Button(article, info, key, 'small');
-      if (b) bar.appendChild(b);
-    }
-    bar.appendChild(button(T.cover.peek, () => peek(article, key, result, info), 'small'));
-    bar.appendChild(button(T.cover.show, () => reveal(article, key, result, info), 'small'));
+    bar.append(icon('image'), el('span', 'sf-msg', T.media.bar), ...lookButtons(article, result, info, key));
     return bar;
   }
 
@@ -880,7 +933,7 @@
   // （2026-12-20 の決定。タイムラインも開いた投稿も同じ）。X のボタンの数や大きさは画面で変わるので、
   // マウスを乗せた・キーボードで選んだときに見出しの右端のボタンを測って決める。測れないときは CSS の右上のまま
   const HEAD_BTNS = 'button, [role="button"], [aria-haspopup]';
-  const OUR_PARTS = '.sf-menu-btn, .sf-menu, .sf-ph, .sf-mediabar, .sf-revealbar';
+  const OUR_PARTS = '.sf-menu-btn, .sf-menu, .sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover';
   function placeMenuButton(article) {
     const b = article.querySelector(':scope > .sf-menu-btn');
     if (!b) return;
@@ -974,10 +1027,24 @@
       b.setAttribute('aria-expanded', 'true');
       const first = m.querySelector('button');
       if (first) first.focus({ preventScroll: true });
+      m.addEventListener('keydown', (e) => menuKeys(e, m, b));
     },
     true
   );
 
+  function menuKeys(e, m, opener) {
+    const items = [...m.querySelectorAll('button')];
+    const i = items.indexOf(document.activeElement);
+    const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+    if (go !== undefined) items.at(go % items.length).focus({ preventScroll: true });
+    else if (e.key === 'Escape' || e.key === 'Tab') {
+      closeMenus();
+      opener.focus({ preventScroll: true });
+      if (e.key === 'Tab') return; // 傘のボタンから、次の要素へ進む
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
   function menu(article, info, key, result) {
     const m = stopClicks(el('div', 'sf-menu'));
     m.setAttribute('role', 'menu');
@@ -1003,7 +1070,7 @@
         () => {
           const wasOpen = revealed.delete(key);
           send({ type: 'hidePost', id: info.id });
-          toastUndo('この投稿を隠しました。みんなにも報告します', 'この投稿を元に戻しました', () => {
+          toastUndo('隠しました。ほかの人からも報告が届くと、みんなの画面でも隠れます', 'この投稿を元に戻しました。報告は送っていません', () => {
             if (wasOpen) revealed.add(key);
             return send({ type: 'unhidePost', id: info.id });
           });
@@ -1130,7 +1197,7 @@
   // ---------- 監視と、まとめて判定する仕組み ----------
   // 監視（MutationObserver）は、届いた変化から判定する投稿を集め、まとめて 1 回で判定する（見た目の読み取りはしない）。
   // 1 回は 8ms まで。残りは次のフレームの描画の前に回す。
-  // まだ判定していない投稿は content.css でぼかしてあるので、判定を待つあいだもネタバレは見えない。
+  // まだ判定していない投稿は content.css で見えなくしてあるので、判定を待つあいだもネタバレは見えない。
   // タブが隠れているあいだは集めるだけで、戻ったときに判定する。
   // （次のフレームにまとめて回す形も試したが、X が投稿を足した処理と別に書き換えることになり、
   //   見た目の計算と配置のやり直しが 2 割ほど増えたので、その場で処理する形にした）
@@ -1259,7 +1326,7 @@
   }
 
   // 自分で足した部品（案内・帯・メニュー・通知など）。ここが変わっても判定し直さない
-  const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, style[data-sf]';
+  const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, style[data-sf]';
   const isOwn = (n) => n.nodeType === 1 && n.matches(OWN);
   // node から article までのあいだ（article は含めない）に selector に当たる要素があるか。上の方までは見にいかない
   function within(node, article, selector) {
@@ -1338,14 +1405,32 @@
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
-  // ぼかした画像のクリックで拡大表示が開かないようにする
+  // 隠した画像のクリックで拡大表示が開かないようにする
   document.addEventListener(
     'click',
     (ev) => {
       const t = ev.target;
       if (!(t instanceof Element)) return;
       const article = t.closest('[data-sf-action="blurMedia"]');
-      if (article && t.closest(sel.media)) {
+      if (!article || t.closest('.sf-mcover button')) return;
+      const link = t.closest('a[href]');
+      const inLink = link && article.contains(link) && link.querySelector(sel.media) && !link.querySelector(`${sel.text}, ${sel.user}`);
+      if (t.closest(`.sf-mcover, ${sel.media}`) || inLink) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        // 画像のところを押しただけでは見せない（押しまちがいで見えると取り返しがつかない）。代わりに、押せるボタンを示す
+        const look = (link || t).closest('[data-sf-action="blurMedia"]').querySelector('.sf-mcover .sf-look');
+        if (look) look.focus({ preventScroll: true, focusVisible: true });
+      }
+    },
+    true
+  );
+  document.addEventListener(
+    'auxclick',
+    (ev) => {
+      const t = ev.target;
+      const link = t instanceof Element && t.closest('[data-sf-action="blurMedia"] a[href]');
+      if (link && (link.querySelector(sel.media) || link.closest(sel.media)) && !link.querySelector(`${sel.text}, ${sel.user}`)) {
         ev.preventDefault();
         ev.stopPropagation();
       }
@@ -1435,7 +1520,7 @@
       const msg = { too_short: '3 文字以上を選んでください', too_long: '長すぎます' }[r.error] || '登録できませんでした';
       return toast(msg);
     }
-    if (r.error === 'rate_limited') return toast('今日の送信上限に達したため、この端末だけに登録しました');
+    if (r.error === 'rate_limited') return toast('今日の送信上限に達したため、このパソコンだけに登録しました');
     if (r.held) return toastHeld(r.word, r.kind, r.holdMs);
     if (r.queued) return toast('ネタバレ語に追加しました（サーバーにはあとで送ります）' + notHiddenNote('spoiler'));
     toast('ネタバレ語に追加しました' + countText(r) + notHiddenNote('spoiler'));
@@ -1445,8 +1530,8 @@
   // 登録しても、いまの強さではこの画面で隠れないときは、そう書き添える（「登録したのに隠れない」と迷わないように）
   function notHiddenNote(kind) {
     if (stopped) return '（いまは停止中なので隠しません）';
-    if (!ctx || ctx.level <= 0) return '（いまはオフなので、この画面では隠しません）';
-    if (kind === 'related' && ctx.level < 2) return '（FF14の話題の語は強さ 2 から隠します）';
+    if (!ctx || ctx.level <= 0) return '（いまは傘を閉じているので、この画面では隠しません）';
+    if (kind === 'related' && ctx.level < 2) return `（FF14の話題の語は「${SF.levelName(2)}」から隠します）`;
     return '';
   }
   function toastHeld(word, kind, ms) {
@@ -1582,7 +1667,7 @@
     const text = SF.normalize(box.innerText || '');
     let hit = null;
     if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
-      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレとして登録された語';
+      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレ語';
       else if (SF.findWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14の話題の語';
     }
     if (!hit || box.dataset.sfComposeOk === text) {
@@ -1591,8 +1676,7 @@
     }
     const n = composeNotice(box);
     n.textContent = '';
-    n.appendChild(el('span', 'sf-msg', `ネタバレになりそうな語（${hit}）が入っています。後から追う人のために「#ネタバレ注意」を付けますか？`));
-    n.appendChild(button('#ネタバレ注意 を付ける', () => {
+    const add = button('タグを付ける', () => {
       box.focus();
       const r = document.createRange();
       r.selectNodeContents(box);
@@ -1602,11 +1686,13 @@
       s.addRange(r);
       document.execCommand('insertText', false, ' #ネタバレ注意');
       n.remove();
-    }, 'primary'));
-    n.appendChild(button('このままでいい', () => {
+    }, 'primary');
+    add.classList.add('sf-small');
+    const keep = button('このままでいい', () => {
       box.dataset.sfComposeOk = text;
       n.remove();
-    }, 'small'));
+    }, 'small');
+    n.append(D.disc(icon('logo')), D.words(`${hit}が入っています`, '「#ネタバレ注意」を付けますか？'), D.row([keep, add]));
   }
 
   // 4. クリアしたら読むリスト。隠した投稿の ID と投稿者だけを手元に控える（サーバーには送らない）

@@ -1,7 +1,7 @@
 // 開いた投稿で、隠すもとになった語に色を付ける（2026-12-20）。
 //   - 開く前（カバー）は語を出さない・色も付けない
 //   - 「5 秒だけ見る」「表示する」で開いたら、本文と引用の中のその語に色を付ける（表記ゆれも）
-//   - 帯で「隠すもとになった語に色を付けています」と伝える（語そのものは帯に書かない）
+//   - 帯で「色を付けた語で隠していました」と伝える（語そのものは帯に書かない）
 //   - X の要素は書き換えない（読み上げが変わらない）。X が本文を描き直しても付け直す
 //   - FF14の話題の語で隠した投稿も同じ
 //   - 旧 X・新 X
@@ -54,7 +54,7 @@ const TWEETS = [
       await p.waitForTimeout(300);
       assert.deepEqual(await marks(p), ['ｳﾞｧﾙﾄﾞ', 'ヴァルド'], `${tag}: 5 秒だけ見る`);
       const bar = await p.textContent('.sf-revealbar .sf-msg');
-      assert.match(bar, /隠すもとになった語に色を付けています/);
+      assert.equal(bar, '5 秒だけ表示しています色を付けた語で隠していました');
       assert.doesNotMatch(bar, /ヴァルド/, '帯に語を書かない');
       assert.equal(await p.$eval('article[data-sf-done] >> nth=0', (a) => a.querySelector('.text').innerHTML), html0, 'X の要素を書き換えない（読み上げは同じ）');
       if (!newX) await p.locator('article[data-sf-done]').nth(0).screenshot({ path: '/tmp/shots/hl-peek.png' });
@@ -71,7 +71,7 @@ const TWEETS = [
       await p.click('.sf-revealbar button:has-text("このまま表示")');
       await p.waitForTimeout(300);
       assert.deepEqual(await marks(p), ['ｳﾞｧﾙﾄﾞ', 'ヴァルド']);
-      assert.match(await p.textContent('article[data-sf-done] >> nth=0 >> .sf-revealbar'), /入っていたため、隠していました。隠すもとになった語に色を付けています/);
+      assert.equal(await p.textContent('article[data-sf-done] >> nth=0 >> .sf-revealbar .sf-msg'), '色を付けた語で隠していました');
       // 「隠す」で戻すと色も消える
       await p.click('article[data-sf-done] >> nth=0 >> .sf-revealbar button:text-is("隠す")');
       await p.waitForTimeout(300);

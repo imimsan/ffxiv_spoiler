@@ -257,7 +257,7 @@
       row(t, label, `決定 ${decided} / 次へ ${Math.max(remain, 0)}`);
     }
     const a = m.actions || {};
-    row(t, '隠した / ぼかした / 表示', `${a.hide || 0} / ${a.blurMedia || 0} / ${a.show || 0}`);
+    row(t, '投稿を隠した / 画像を隠した / 表示', `${a.hide || 0} / ${a.blurMedia || 0} / ${a.show || 0}`);
     const avg = m.judged ? (m.totalMs / m.judged).toFixed(2) : '0';
     row(t, '処理時間（平均 / 最大）', `${avg} ms / ${(m.maxMs || 0).toFixed(2)} ms`);
     const r = m.reports || {};
@@ -306,8 +306,6 @@
   );
 
   // ---- クリアしたら読む。クリアするまでは件数だけ出し、投稿は開けないようにする ----
-  // 理由は、隠した投稿のカバーと同じ言い方にそろえる（短く。2026-12-20）
-  const REASON = { spoiler: 'ネタバレとして登録された語', related: 'FF14の話題の語', author: 'FF14をプレイしている人の投稿', quote: '引用元', care: 'ネタバレ注意のタグ' };
   async function drawLater() {
     const s = await SF.getSettings();
     const { items } = await send({ type: 'listReadLater' });
@@ -332,7 +330,7 @@
       a.className = 'grow';
       a.textContent = `@${it.h} の投稿`;
       const when = span(new Date(it.t).toLocaleDateString('ja-JP'), 'sub');
-      ul.appendChild(li(a, span(REASON[it.r] || '', 'tag'), when, btn('消す', async () => {
+      ul.appendChild(li(a, span(SF.TEXT.later[it.r] || '', 'tag'), when, btn('消す', async () => {
         await send({ type: 'removeReadLater', id: it.id });
         drawLater();
       })));

@@ -10,7 +10,7 @@
     "perf": "node test/perf/run.js",
     "flow": "node test/perf/settings-flow.js && node test/perf/layout.js",
     "ui": "node test/e2e/umbrella.js && node test/e2e/popup.js && node test/e2e/pages.js && node test/e2e/onboarding.js && node test/e2e/extras.js && node test/e2e/register.js && node test/e2e/register-hides.js && node test/e2e/newx.js && node test/e2e/authors.js && node test/e2e/busy.js && node test/e2e/colors.js && node test/e2e/detail.js && node test/e2e/reported.js && node test/e2e/hide-head.js && node test/e2e/bars.js && node test/e2e/highlight.js",
-    "nonfunc": "node test/nonfunc/a11y.js && node test/nonfunc/privacy.js && node test/nonfunc/speed.js && node test/nonfunc/robust.js && node test/nonfunc/security.js && node test/nonfunc/longuse.js && node test/nonfunc/failsafe.js",
+    "nonfunc": "node test/nonfunc/a11y.js && node test/nonfunc/contrast.js && node test/nonfunc/privacy.js && node test/nonfunc/speed.js && node test/nonfunc/robust.js && node test/nonfunc/security.js && node test/nonfunc/longuse.js && node test/nonfunc/failsafe.js",
     "a11y": "node test/perf/a11y.js"
   },
   "devDependencies": {

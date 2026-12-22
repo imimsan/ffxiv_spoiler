@@ -186,7 +186,7 @@ test('先の時刻の言い方: きょうは時刻だけ、あしたは「あし
   assert.equal(SF.timeText(at(2027, 1, 19, 0, 0), now), 'あしたの 0:00');
   assert.equal(SF.timeText(at(2027, 1, 20, 0, 0), now), '2/20(土)');
   assert.equal(SF.levelName(5), 'がっちり');
-  assert.equal(SF.levelName(4), 'レベル 4');
+  assert.equal(SF.levelName(4), 'ふつう＋', '間の強さも、番号ではなく呼び名で言う');
 });
 
 test('アーリーアクセスの日から強くする予約を、すすめるとき・すすめないとき', () => {

@@ -5,6 +5,7 @@
   <title>ようこそ</title>
   <link rel="stylesheet" href="../ui/base.css" />
   <link rel="stylesheet" href="../ui/page.css" />
+  <link rel="stylesheet" href="../content/content.css" />
   <link rel="stylesheet" href="welcome.css" />
   <script src="../ui/palette.js"></script>
 </head>
@@ -36,13 +37,13 @@
     </section>
 
     <section class="card step hidden" data-step="2">
-      <h1>隠された投稿はこう見えます</h1>
-      <p class="sub">押して試せます。理由に語そのものは出しません。</p>
+      <h1>隠した投稿は、こう見えます</h1>
+      <p class="sub">押して試せます（架空の投稿です）。理由に、語そのものは出しません。</p>
       <div class="demo" id="demo"></div>
       <ul class="tips">
-        <li>「表示する」で開いた投稿は、ページを再読み込みするまで表示したままです。「5 秒だけ見る」なら自動で戻ります。</li>
-        <li>ネタバレが見えてしまったら、投稿にマウスを乗せると右上（「…」の左）に出る傘のマークから「ネタバレが見えた」で隠せます。上の見本で「表示する」を押すと試せます。</li>
-        <li>FF14 の話題をよく出す人は、同じメニューから「FF14 勢」に登録できます。自分で登録した人の投稿は、どのレベルでも隠します。</li>
+        <li>「5 秒だけ見る」は、自動で元に戻ります。「表示する」で開いた投稿は、ページを再読み込みするまで開いたままです。</li>
+        <li>ネタバレが見えてしまったら、投稿にマウスを乗せると右上（「…」の左）に出る傘を押して、「ネタバレが見えた」を選びます。</li>
+        <li>FF14 の話題をよく出す人は、同じ傘から「FF14 勢」に登録できます。登録した人の投稿は、どの強さでも隠します。</li>
       </ul>
     </section>
 
@@ -96,6 +97,8 @@
   <script src="../shared/remote-config.js"></script>
   <script src="../shared/judge.js"></script>
   <script src="../ui/levels.js"></script>
+  <script src="../content/dom.js"></script>
+  <script src="../content/texts.js"></script>
   <script src="welcome.js"></script>
 </body>
 </html>

@@ -23,6 +23,13 @@
     drawLevel((await SF.saveSettings({ level: v })).level);
   }
 
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+
   // 見本のタイムライン。語も人もすべて架空。隠すかどうかは X の上と同じ判定（SF.judge）で決める
   const TRY = [
     { h: 'mog_example', name: 'もぐ', text: 'ヴァルドが最後にあんなことになるなんて', av: '#7C9CE6' },
@@ -63,76 +70,64 @@
   }
   function cover(text, cls) {
     const c = el('div', `cov ${cls || ''}`);
-    c.append(umbrellaIcon(), el('span', null, text));
+    c.append(SF.dom.icon('logo'), el('span', null, text));
     return c;
   }
 
   // ---- 2. 押して試せる見本（例の語はすべて架空） ----
+  // カバーも帯も傘のボタンも、X の上と同じ部品（content/dom.js・texts.js・content.css）で描く。見た目がずれない
   const demo = $('demo');
+  const D = SF.dom;
+  const T = SF.TEXT;
+  const html = document.documentElement;
+  const samePalette = () => (html.dataset.sfPalette = html.dataset.palette);
+  samePalette();
+  new MutationObserver(samePalette).observe(html, { attributes: true, attributeFilter: ['data-palette'] });
+  const DEMO = { name: 'もぐ', h: 'mog_example', before: 'まさか', word: 'ヴァルド', after: 'が最後にあんなことになるなんて' };
   let peekTimer = null;
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text) e.textContent = text;
-    return e;
+  function drawPost(...parts) {
+    clearTimeout(peekTimer);
+    const av = el('span', 'av');
+    av.style.background = '#7C9CE6';
+    const who = el('div', 'who', `${DEMO.name} `);
+    who.appendChild(el('span', null, `@${DEMO.h}・2時間`));
+    demo.replaceChildren(av, who, ...parts);
   }
-  function btn(text, fn, cls = 'btn small') {
-    const b = el('button', cls, text);
-    b.type = 'button';
-    b.addEventListener('click', fn);
-    return b;
+  // 開いた投稿: 本物と同じく、もとになった語に色を付け、名前の行の右端に傘のボタンを出す
+  function drawOpened(bar) {
+    const text = el('p', 'txt', DEMO.before);
+    text.append(el('mark', null, DEMO.word), DEMO.after);
+    drawPost(bar, text);
+    const umb = el('button', 'demo-umb');
+    umb.type = 'button';
+    umb.setAttribute('aria-label', 'ネタバレが見えた（この投稿を隠す）');
+    umb.appendChild(D.icon('umbrella'));
+    umb.addEventListener('click', drawHidden);
+    demo.appendChild(umb);
   }
   function drawHidden() {
-    clearTimeout(peekTimer);
-    demo.textContent = '';
-    const ph = el('div', 'demo-ph');
-    const icon = el('div', 'demo-icon');
-    icon.appendChild(umbrellaIcon()); // X の上のカバーと同じ傘の印
-    const body = el('div', 'demo-body');
-    body.append(el('b', null, 'ネタバレの可能性があります'), el('span', null, '理由: ネタバレとして登録された語が入っています'));
-    const actions = el('div', 'demo-actions');
-    actions.append(btn('表示する', () => drawShown(false), 'btn primary small'), btn('5 秒だけ見る', () => drawShown(true)));
-    ph.append(icon, body, actions);
-    demo.appendChild(ph);
+    drawPost(D.cover(T.cover.title, T.cover.reason.spoiler, 1, [
+      D.button(T.cover.peek, drawPeek, 'small'),
+      D.button(T.cover.show, drawShown, 'small'),
+    ]));
   }
-  function drawShown(peek) {
-    demo.textContent = '';
-    const post = el('div', 'demo-post');
-    const who = el('div', 'who', 'もぐ ');
-    who.appendChild(el('span', null, '@example_mog'));
-    post.append(who, el('p', null, 'ヴァルドが最後にあんなことになるなんて思わなかった。（見本の架空の投稿です）'));
-    const actions = el('div', 'demo-actions');
-    actions.appendChild(btn('もう一度隠す', drawHidden));
-    post.appendChild(actions);
-    // 実際の X では、投稿の右上（名前の行の「…」の左）に傘のマークが出る
-    const menu = el('div', 'demo-menu');
-    const umb = btn('', drawHidden, 'demo-umb');
-    umb.setAttribute('aria-label', '傘のマーク（ネタバレが見えた）');
-    umb.appendChild(umbrellaIcon());
-    menu.append(umb, el('span', null, '← 実際の X では、投稿にマウスを乗せると右上（「…」の左）に出ます。押して「ネタバレが見えた」を選ぶと隠せます'));
-    post.appendChild(menu);
-    if (peek) {
-      const note = el('p', 'demo-note');
-      post.appendChild(note);
-      let left = 5;
-      const tick = () => {
-        note.textContent = `あと ${left} 秒で隠します`;
-        if (left-- <= 0) return drawHidden();
-        peekTimer = setTimeout(tick, 1000);
-      };
-      tick();
-    }
-    demo.appendChild(post);
+  function drawShown() {
+    drawOpened(D.openBar(D.icon('closed'), T.opened.marked, '', [D.button(T.opened.rehide, drawHidden, 'small')]));
   }
-  function umbrellaIcon() {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', 'M11 1.5h2v1.6c4.9.5 8.6 4.3 9 8.9-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0-.6-.5-1.3-.7-2.2-.7V19a3 3 0 0 1-6 0v-.5h2v.5a1 1 0 0 0 2 0v-7.7c-.9 0-1.6.2-2.2.7-1-.9-2.4-.9-3.4 0-1-.9-2.4-.9-3.4 0 .4-4.6 4.1-8.4 9-8.9V1.5z'); // X 上と同じ傘
-    svg.appendChild(p);
-    return svg;
+  function drawPeek() {
+    const count = el('span', 'sf-count');
+    count.setAttribute('aria-hidden', 'true');
+    drawOpened(D.openBar(count, T.peek.title, T.opened.marked, [
+      D.button(T.peek.keep, drawShown, 'small'),
+      D.button(T.peek.hideNow, drawHidden, 'small'),
+    ]));
+    let left = 5;
+    const tick = () => {
+      if (!left) return drawHidden();
+      count.textContent = String(left--);
+      peekTimer = setTimeout(tick, 1000);
+    };
+    tick();
   }
   drawHidden();
   drawLevel((await SF.getSettings()).level);

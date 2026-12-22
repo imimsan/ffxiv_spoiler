@@ -1,7 +1,7 @@
 // 「登録してもフィルターがかからない」の再現と確認（2026-12-20 の報告）。
 //   X（ダーク表示）で、画像つき投稿の本文の語を選んで「ネタバレに追加」したとき:
 //   - 守っているとき（強さ 3・1）: 開いたままの画面で、すぐにその投稿が隠れる。再読み込みしても隠れたまま
-//   - オフのとき: 隠れない（仕様どおり）。そのかわり通知に「いまはオフなので、この画面では隠しません」と書く
+//   - オフのとき: 隠れない（仕様どおり）。そのかわり通知に「いまは傘を閉じているので、この画面では隠しません」と書く
 // サーバーなしで動く（API はすべて 503。登録は手元にすぐ効く）。
 const assert = require('node:assert/strict');
 const { launch } = require('./harness.js');
@@ -50,7 +50,7 @@ const actions = (p) => p.$$eval('article', (as) => as.map((a) => a.dataset.sfAct
       } else {
         await p.waitForTimeout(1000);
         assert.deepEqual(await actions(p), ['show', 'show', 'show'], 'オフのときは隠さない');
-        assert.match(note, /いまはオフなので、この画面では隠しません/, 'オフのときは通知でそう伝える');
+        assert.match(note, /いまは傘を閉じているので、この画面では隠しません/, 'オフのときは通知でそう伝える');
       }
       await p.reload();
       await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length === 3);

@@ -32,7 +32,7 @@ const { DEFAULT_TWEETS } = require('./fixture.js');
     assert.equal(s.recoCell, 'none');
     assert.equal(s.recoSide, 'none');
     assert.equal(s.care, 'hide');
-    assert.match(s.careReason, /ネタバレ注意のタグ/);
+    assert.equal(s.careReason, 'ネタバレの断り書きがあります');
 
     // 自分で「おすすめ」に戻したら、そのページでは切り替え直さない
     await p.click('[role=tab] >> nth=0');
@@ -44,7 +44,7 @@ const { DEFAULT_TWEETS } = require('./fixture.js');
     await p.click(box);
     await p.keyboard.type(`クリアした！${word}がよかった`);
     await p.waitForSelector('.sf-compose', { timeout: 3000 });
-    const notice = await p.textContent('.sf-compose .sf-msg');
+    const notice = await p.textContent('.sf-compose .sf-ph-title');
     assert.ok(!notice.includes(word), '注意に語そのものは出さない');
     await p.click('.sf-compose .sf-primary');
     await p.waitForTimeout(600);

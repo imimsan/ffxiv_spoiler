@@ -174,13 +174,3 @@ test('配慮タグ（#ネタバレ注意 など）はレベル 1 から隠し、
   assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 0 })).action, SF.ACTION.SHOW, 'オフなら隠さない');
   assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 1, careTags: false, spoilerWords: [] })).action, SF.ACTION.SHOW);
 });
-
-// 隠した理由は、作る側の呼び名（確定語・関連語・FF14 勢）ではなく、何が起きたかを言う文で出す（2026-12-20 決定）
-test('理由の言葉: 確定語・関連語・FF14 勢は文で言い、語そのものは出さない', () => {
-  assert.equal(SF.REASON_LABEL.spoiler, 'ネタバレとして登録された語が入っています');
-  assert.equal(SF.REASON_LABEL.related, 'FF14の話題の語が入っています');
-  assert.equal(SF.REASON_LABEL.author, 'FF14をプレイしている人の投稿です');
-  assert.equal(SF.REASON_CAUSE.spoiler, 'ネタバレとして登録された語が入っていたため');
-  assert.equal(SF.REASON_LABEL.reported, 'ほかの人が「ネタバレが見えた」と報告', 'ほかの理由は変えない');
-  for (const v of Object.values(SF.REASON_LABEL)) assert.doesNotMatch(v, /確定語|関連語|FF14 勢/);
-});

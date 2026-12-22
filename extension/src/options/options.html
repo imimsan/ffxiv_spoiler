@@ -78,7 +78,7 @@
       <p class="msg" id="word-msg" aria-live="polite"></p>
 
       <h3>自分だけ外した語 <span class="count" id="known-count"></span></h3>
-      <p class="sub">この端末でだけ使わないようにしている語です。サーバーには送っていません。</p>
+      <p class="sub">このパソコンでだけ使わないようにしている語です。サーバーには送っていません。</p>
       <ul id="known" class="list"></ul>
     </section>
 
@@ -89,9 +89,9 @@
         <li><label class="check"><input type="checkbox" role="switch" data-feature="following" /> <span><b>ホームを「フォロー中」で開く</b><span class="sub">知らない人の投稿が多い「おすすめ」から、ネタバレが流れてくるのを減らします。</span></span></label></li>
         <li><label class="check"><input type="checkbox" role="switch" data-feature="recommend" /> <span><b>「おすすめユーザー」などの枠を隠す</b><span class="sub">判定の届かない枠に、FF14 の名前が出るのを防ぎます。</span></span></label></li>
         <li><label class="check"><input type="checkbox" role="switch" data-feature="compose" /> <span><b>投稿する前にネタバレを知らせる</b><span class="sub">書いている投稿にネタバレ語が入っていたら、「#ネタバレ注意」を付けるか聞きます。送るのを止めたり、勝手に書き換えたりはしません。</span></span></label></li>
-        <li><label class="check"><input type="checkbox" role="switch" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこの端末に控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこのパソコンに控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
       </ul>
-      <p class="note">「#ネタバレ注意」「#ネタバレあり」などのタグが付いた投稿は、レベル 1 から隠します。</p>
+      <p class="note">「#ネタバレ注意」「#ネタバレあり」などのタグが付いた投稿は、どの強さでも隠します。</p>
     </section>
 
     <section class="card" id="sec-look">
@@ -108,19 +108,19 @@
     </section>
 
     <section class="card" id="sec-data">
-      <h2>この端末のデータ</h2>
+      <h2>このパソコンのデータ</h2>
       <ul class="list">
         <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn">隠した投稿を元に戻す</button></li>
         <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn">外した語を元に戻す</button></li>
       </ul>
       <details class="metrics">
-        <summary>計測（この端末のみ）</summary>
+        <summary>計測（このパソコンのみ）</summary>
         <table class="kv" id="metrics"></table>
         <label class="check"><input type="checkbox" role="switch" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
         <div class="btns"><button id="reset-metrics" type="button" class="btn">計測をリセット</button></div>
       </details>
       <div class="danger-zone">
-        <div class="grow"><b>この端末のデータをすべて消す</b>
+        <div class="grow"><b>このパソコンのデータをすべて消す</b>
           <p class="note">設定（守りの強さ）は残ります。サーバーに送った登録は、一定期間後にサーバーごと削除されます。</p></div>
         <button id="reset-all" type="button" class="btn danger">すべて消す</button>
       </div>
@@ -134,6 +134,7 @@
   <script src="../shared/config.js"></script>
   <script src="../shared/remote-config.js"></script>
   <script src="../ui/levels.js"></script>
+  <script src="../content/texts.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 
   // 結果の種類
   const ACTION = Object.freeze({ HIDE: 'hide', BLUR_MEDIA: 'blurMedia', SHOW: 'show' });
-  // 隠した理由（画面には語そのものは出さない。仕様 2.8）
+  // 隠した理由（画面に出す言葉は content/texts.js。語そのものは出さない。仕様 2.8）
   const REASON = Object.freeze({
     SPOILER: 'spoiler', // 確定語
     RELATED: 'related', // FF14 関連語
@@ -18,17 +18,6 @@
   // 配慮タグ（正規化済みの形）。配布リストが育つ前の数日を、書き手の善意で補う。
   // 「#ネタバレなし」は「#ネタバレ」までしか重ならないので当たらない
   const CARE_TAGS = Object.freeze(['ネタバレ注意', '#ネタバレアリ', '#ネタバレ有', '#ネタバレ含']);
-  const REASON_LABEL = {
-    // 確定語・関連語・FF14 勢は作る側の呼び名なので、何が起きたかを言う文にする（2026-12-20 決定）。隠した語そのものは出さない
-    spoiler: 'ネタバレとして登録された語が入っています',
-    related: 'FF14の話題の語が入っています',
-    author: 'FF14をプレイしている人の投稿です',
-    mediaAll: 'すべての画像を隠す設定',
-    manual: '手動で隠した投稿',
-    reported: 'ほかの人が「ネタバレが見えた」と報告',
-    quote: '引用元がネタバレの可能性あり',
-    care: 'ネタバレ注意のタグ',
-  };
 
   // 「@ワールド名」の形のときだけ当てる（Titan などの一般語で誤爆しないため）。ワールド名は遠隔設定で変えられる
   let worldCache = { key: null, re: null };
@@ -177,8 +166,8 @@
     if (st.includes('manual')) {
       return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
     }
-    // 共有・初期リストで確定した FF14 勢は、レベル 3 は画像・動画のぼかし、レベル 4 から丸ごと隠す。
-    // 自動判定の候補は画像・動画のぼかしまでにとどめる（誤判定の影響を小さくするため）
+    // 共有・初期リストで確定した FF14 勢は、レベル 3 は画像・動画だけ、レベル 4 から丸ごと隠す。
+    // 自動判定の候補は画像・動画を隠すまでにとどめる（誤判定の影響を小さくするため）
     if (level >= 3) {
       const confirmed = st.includes('confirmed');
       if (confirmed && level >= 4) {
@@ -197,14 +186,6 @@
 
   SF.ACTION = ACTION;
   SF.REASON = REASON;
-  // 「〜ため、隠していました」「〜ため、画像・動画を隠しています」につなぐ形（文の理由だけ）
-  const REASON_CAUSE = {
-    spoiler: 'ネタバレとして登録された語が入っていたため',
-    related: 'FF14の話題の語が入っていたため',
-    author: 'FF14をプレイしている人の投稿のため',
-  };
-  SF.REASON_LABEL = REASON_LABEL;
-  SF.REASON_CAUSE = REASON_CAUSE;
   SF.CARE_TAGS = CARE_TAGS;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
