@@ -47,15 +47,20 @@ test('5 秒が切れた直後のクリックは、入れ替わった「表示す
 });
 
 test('Enter を押しつづけても、自動の繰り返しではボタンを押さない', async () => {
-  const h = await open({ posts: [wordPost] });
+  const h = await open({ posts: [wordPost, photoPost] });
   await sleep(300);
-  const key = (repeat) => {
+  const key = (el, repeat) => {
     const ev = new h.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat });
-    find(article(h), '5 秒だけ見る').dispatchEvent(ev);
+    el.dispatchEvent(ev);
     return ev.defaultPrevented;
   };
-  assert.equal(key(false), false, '1 回目はそのまま押せる');
-  assert.equal(key(true), true, '繰り返しは止める');
+  const umbrella = article(h, 1).querySelector('.sf-menu-btn');
+  click(h, umbrella);
+  // カバーのボタン・傘のボタン（続けて押すと、開いたメニューの 1 つ目まで押してしまう）・メニューの項目
+  for (const b of [find(article(h), '5 秒だけ見る'), umbrella, h.w.document.querySelector('.sf-menu button')]) {
+    assert.equal(key(b, false), false, `${b.textContent}: 1 回目はそのまま押せる`);
+    assert.equal(key(b, true), true, `${b.textContent}: 繰り返しは止める`);
+  }
 });
 
 test('X が画像の要素を作り直しても・自分のカバーだけが外れても、画像の中のボタンが戻る', async () => {

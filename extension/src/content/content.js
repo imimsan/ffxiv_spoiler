@@ -105,6 +105,9 @@
       return Promise.resolve(null); // 拡張機能が更新・再読み込みされた（下の orphanTimer が案内する）
     }
   }
+  // つながっていない画面では、押しても何も残らない。できたとは言わずに、読み込み直してもらう
+  const lost = (text) => toast(text, { ms: 8000, actions: [[T.stale.reload, () => location.reload()]] });
+  const online = (fn) => () => (alive() ? fn() : lost(T.stale.notSaved));
 
   const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords', 'endedSeen', 'trustedAuthors'];
 
@@ -561,7 +564,7 @@
   // Enter を押しつづけたときの自動の繰り返しは、1 回目だけ受け取る（作り直したボタンに焦点が移るので、次々に押してしまう）
   listen(document, 'keydown',
     (ev) => {
-      if (!ev.repeat || ev.key !== 'Enter' || !(ev.target instanceof Element) || !ev.target.closest('.sf-btn')) return;
+      if (!ev.repeat || ev.key !== 'Enter' || !(ev.target instanceof Element) || !ev.target.closest('.sf-btn, .sf-menu-btn, .sf-menu, .sf-stray')) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
     },
@@ -748,6 +751,7 @@
     const keep = article.dataset.sfKey === key && article.dataset.sfGen !== '' && whole && was;
     // 同じ投稿の中身が変わったときの、前の判定（設定が変わったときは gen が変わり、控えも消えている）
     const before = info.id ? resultCache.get(info.id) : null;
+    if (before) info.by = before.by;
     if (before && before.sig !== sig) resultCache.delete(info.id);
 
     if (grew(key, info)) {
@@ -830,6 +834,8 @@
   const memo = (r, info, sig) => ({
     action: r.action, reason: r.reason, matched: r.matched, again: r.again, sig,
     h: info.handle, qh: info.quotedHandle, rb: info.repostedBy, qid: info.quotedId,
+    // 理由になった人。リポストで見た投稿を開くと、リポストした人は画面にいなくなる
+    by: r.reason === SF.REASON.AUTHOR ? blamedAuthor(info) : null,
   });
 
   // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
@@ -842,7 +848,7 @@
     setOrDelete(d, 'sfH', info.handle);
     setOrDelete(d, 'sfQh', info.quotedHandle);
     setOrDelete(d, 'sfQid', info.quotedId);
-    setOrDelete(d, 'sfRb', info.repostedBy);
+    setOrDelete(d, 'sfRb', info.repostedBy || info.by);
   }
   function setOrDelete(d, k, v) {
     if (v) {
@@ -1042,7 +1048,7 @@
   function knownButton(key, why) {
     if (!why || !why.matched || !why.matched.length || feedbackDone.has(key)) return [];
     return [
-      button(T.known.label(why.matched.length), async () => {
+      button(T.known.label(why.matched.length), online(async () => {
         const open = revealed.has(key);
         peeking.delete(key);
         revealed.add(key);
@@ -1055,7 +1061,7 @@
           await send({ type: 'unmarkKnown', value: why.matched });
           rejudgeKey(key);
         });
-      }, 'small', { tag: T.tag.me, tip: T.known.tip }),
+      }), 'small', { tag: T.tag.me, tip: T.known.tip }),
     ];
   }
   // 見た投稿の理由（まだ見ていなければ空）
@@ -1074,6 +1080,8 @@
       button(T.opened.rehide, () => {
         revealed.delete(key);
         revealedWhy.delete(key);
+        // 語や人を外した・強さを下げたあとは、隠す理由がもうないことがある。押したとおり、この画面で隠す（だれにも送らない）
+        if (SF.judge(SF.extract(article, sel), ctx).action === SF.ACTION.SHOW) localHidden.add(key);
         rejudgeKey(key);
       }, 'small', { say: T.opened.rehideSay }),
     ]);
@@ -1081,28 +1089,45 @@
     fix.push(...knownButton(key, why));
     if (reason === SF.REASON.MANUAL && v && v.info && (v.info.id || localHidden.has(key))) {
       fix.push(
-        button(T.unhide.label, async () => {
-          revealed.delete(key);
-          viewed.delete(key);
+        button(T.unhide.label, online(() => {
+          const { id } = v.info;
           localHidden.delete(key);
-          if (v.info.id) await send({ type: 'unhidePost', id: v.info.id });
+          if (id) {
+            // 保存を待たずに、この画面へすぐ反映する
+            ctx.manualHidden = new Set([...ctx.manualHidden].filter((x) => x !== id));
+            resultCache.delete(id);
+            send({ type: 'unhidePost', id });
+          }
+          // ネタバレ語など、ほかの理由でも隠れる投稿は、開いたまま、その理由の帯に替える（押したとたんにたたむと、効かなかったように見える）
+          const other = SF.judge(v.info, ctx);
+          const free = other.action === SF.ACTION.SHOW;
+          if (free) {
+            revealed.delete(key);
+            viewed.delete(key);
+          } else {
+            viewed.set(key, { result: other, info: v.info });
+            keepWhy(key);
+          }
           rejudgeKey(key);
-          toastUndo(T.unhide.toast, T.unhide.undone, () => {
+          toastUndo(free ? T.unhide.toast : T.unhide.toastOther, T.unhide.undone, () => {
+            revealed.delete(key);
+            revealedWhy.delete(key);
+            viewed.set(key, v);
             localHidden.add(key);
             rejudgeKey(key);
-            if (v.info.id) send({ type: 'hidePost', id: v.info.id });
+            if (id) send({ type: 'hidePost', id });
           });
-        }, 'small', { tip: T.unhide.tip })
+        }), 'small', { tip: T.unhide.tip })
       );
     }
     fix.push(...fb);
     return withFix(bar, fix);
   }
 
-  // 「FF14 勢」が理由のとき、その理由になった人（本人・引用元・リポストした人）
+  // 「FF14 勢」が理由のとき、その理由になった人（本人・引用元・リポストした人。画面にいなければ、前に見たときの控え info.by）
   function blamedAuthor(info) {
     const hit = [[info.handle, info.displayName], [info.quotedHandle, info.quotedDisplayName], [info.repostedBy, '']].find(([h, name]) => SF.blame(h, name, info, ctx));
-    return hit ? hit[0] : null;
+    return hit ? hit[0] : info.by || null;
   }
 
   // 話題の語・FF14 勢が理由で隠れていたとき: その人を、自分の画面だけで隠さないようにする（ほかの人には何も送らない）
@@ -1110,9 +1135,7 @@
     // 話題の語: もう「隠さない人」なのに隠れているのは、引用元がほかの人だから。その人を出す
     const handle = reason === SF.REASON.AUTHOR ? blamedAuthor(info) : SF.trustOf(info.handle, ctx) ? info.quotedHandle : info.handle;
     if (!handle) return null;
-    return button(T.trust.label(handle, handle === info.handle), () => {
-      trustNow(handle, onDone());
-    }, variant, { tag: T.tag.me, tip: T.trust.tip(handle) });
+    return button(T.trust.label(handle, handle === info.handle), online(() => trustNow(handle, onDone())), variant, { tag: T.tag.me, tip: T.trust.tip(handle) });
   }
 
   // 続けて並んでも同じ絵に見えないよう、眺めの位置と寄りを 3 通りに変える（投稿の ID で決めるので、描き直しても変わらない）
@@ -1188,12 +1211,15 @@
     // 押したら、すぐに開いて効かせる。返すのは取り消したとき用で、押す前の見え方（開いていた・カバーのまま）に戻す
     const done = () => {
       const open = revealed.has(key);
+      const why = revealedWhy.get(key);
       feedbackDone.add(key);
       peeking.delete(key);
+      revealedWhy.delete(key);
       revealed.add(key);
       rejudgeKey(key);
       return () => {
         feedbackDone.delete(key);
+        if (why) revealedWhy.set(key, why);
         if (!open) revealed.delete(key);
       };
     };
@@ -1204,18 +1230,15 @@
       out.push(
         // 押したらすぐ効かせ、8 秒は取り消せるようにする（ブラウザーの確認の窓は、X を止めてしまううえ、
         // 続けて出すと「これ以上表示しない」で黙って押せなくなる）
-        button(T.wrong.label, () => {
-          const why = revealedWhy.get(key);
-          revealedWhy.delete(key);
+        button(T.wrong.label, online(() => {
           send({ type: 'reportWrong', words: result.matched });
           const back = done();
           toastUndo(T.wrong.toast, T.wrong.undone, async () => {
             back();
-            if (why) revealedWhy.set(key, why);
             await send({ type: 'undoWrong', words: result.matched });
             rejudgeKey(key);
           });
-        }, variant, { tag: T.tag.all, tip: T.wrong.tip })
+        }), variant, { tag: T.tag.all, tip: T.wrong.tip })
       );
     }
     if ([SF.REASON.AUTHOR, SF.REASON.RELATED].includes(result.reason) && info) {
@@ -1227,7 +1250,7 @@
     const votes = result.reason === SF.REASON.REPORTED && info && info.id && canReport();
     if (!votes && !SHOW_RECORD_ONLY) return out;
     out.push(
-      button(T.overhide.label, () => {
+      button(T.overhide.label, online(() => {
         send({ type: 'reportOverhide' });
         if (votes) send({ type: 'reportPostWrong', id: info.id });
         const back = done();
@@ -1237,7 +1260,7 @@
           send({ type: 'undoPostWrong', id: info.id });
           rejudgeKey(key);
         });
-      }, variant, votes ? { tag: T.tag.all, tip: T.overhide.tipVote } : { tag: T.tag.log, tip: T.overhide.tip })
+      }), variant, votes ? { tag: T.tag.all, tip: T.overhide.tipVote } : { tag: T.tag.log, tip: T.overhide.tip })
     );
     return out;
   }
@@ -1415,6 +1438,7 @@
         'ネタバレが見えた（この投稿を隠す）',
         () => {
           const wasOpen = revealed.delete(key);
+          peeking.delete(key); // 5 秒だけ見ているあいだに押したときも、すぐ隠す
           const why = revealedWhy.get(key);
           const seen = viewed.get(key);
           // まずこの画面で隠す（ID が読めない広告や、拡張機能とつながらない画面でも、押したら必ず隠れるように）
@@ -1451,22 +1475,22 @@
       const h = info.handle;
       const trust = SF.trustOf(h, ctx);
       if (ctx.manualAuthors[h] === true) {
-        item('undo', `@${h} の登録を取り消す`, () => {
+        item('undo', `@${h} の登録を取り消す`, online(() => {
           setAuthorNow(h, null);
           toast(`@${h} の登録を取り消しました`);
-        });
+        }));
       } else if (trust === 2) {
-        item('undo', T.trust.back(h), () => {
+        item('undo', T.trust.back(h), online(() => {
           setTrustedNow(h, false);
           toast(T.trust.backed(h));
-        });
+        }));
       } else if (trust || SF.authorStatus(h, info.displayName, ctx)) {
-        item('closed', T.trust.menu(h), () => trustNow(h));
+        item('closed', T.trust.menu(h), online(() => trustNow(h)));
       } else {
-        item('userPlus', `@${h} を FF14 勢に登録`, () => {
+        item('userPlus', `@${h} を FF14 勢に登録`, online(() => {
           setAuthorNow(h, true);
           toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します${canReport() ? '。ほかの人からも登録が届くと、みんなのリストに入ります' : ''}`, '取り消しました', () => setAuthorNow(h, null));
-        });
+        }));
       }
     }
     return m;
@@ -1501,10 +1525,10 @@
       if (before) await setAuthorNow(handle, true);
     };
     toastUndo(T.trust.toast(handle, ctx.level >= 5), T.trust.undone(handle), undo, listed && [
-      [T.notFF14.label, () => {
+      [T.notFF14.label, online(() => {
         setAuthorNow(handle, false);
         toastUndo(T.notFF14.toast(handle), T.notFF14.undone, () => setAuthorNow(handle, null));
-      }],
+      })],
     ]);
   }
 
@@ -1708,7 +1732,7 @@
   // 一部の投稿者・投稿だけ判定し直す（FF14 勢に入った・外れた、「ネタバレが見えた」を付けた・外した）
   function rejudgeSome(handles, ids) {
     for (const [id, e] of resultCache) {
-      if ((e.h && handles.has(e.h)) || (e.qh && handles.has(e.qh)) || (e.rb && handles.has(e.rb)) || ids.has(id) || (e.qid && ids.has(e.qid))) resultCache.delete(id);
+      if ([e.h, e.qh, e.rb, e.by].some((h) => h && handles.has(h)) || ids.has(id) || (e.qid && ids.has(e.qid))) resultCache.delete(id);
     }
     const q = [];
     const v = (x) => JSON.stringify(String(x)); // 属性の値を CSS の文字列として書く
@@ -1985,7 +2009,7 @@
 
   // 登録した結果を伝える。8 秒のあいだは取り消せる（みんなに送るのも 8 秒後。仕様 2.16）
   function toastAdded(r) {
-    if (!r) return toast(alive() ? T.added.failed() : T.stale.notAdded);
+    if (!r) return alive() ? toast(T.added.failed()) : lost(T.stale.notAdded);
     if (!r.ok) return toast(T.added.failed(r.error));
     const said = (text) => `${text}${notHiddenNote()}`;
     toast(said(T.added.say(r, SF.CONFIG.DAILY_LIMIT)), {
