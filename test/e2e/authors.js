@@ -48,7 +48,7 @@ const TWEETS = [
     await o.click('#trust-form button[type=submit]');
     await has('trusted', /@friend_ff/);
     assert.doesNotMatch(await o.textContent('#authors'), /friend_ff/, '反対の欄に入れたら、登録の欄から消える');
-    assert.match(await o.textContent('#trust-msg'), /@friend_ff を「隠さない人」に追加しました/);
+    await has('trust-msg', /@friend_ff を「隠さない人」に追加しました/); // 一覧が先に変わり、文はそのあとに出る
     assert.doesNotMatch(await o.textContent('#trusted'), /報告/, 'みんなのリストにいない人には、報告のボタンを出さない');
     await o.click('#trusted button:has-text("隠すように戻す")');
     await has('trust-count', /^0 人$/);
