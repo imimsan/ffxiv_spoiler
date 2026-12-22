@@ -147,11 +147,12 @@
     return hits;
   }
 
-  // ---------- 書き方のゆれ（この端末の中だけ。サーバーに送る形 SF.normalize は変えない） ----------
+  // ---------- 書き方のゆれ（このパソコンの中だけ。サーバーに送る形 SF.normalize は変えない） ----------
   //   見えない文字・記号・絵文字を取る:            ヴァ・ルド / ヴ/ァ/ル/ド / ヴァ🔥ルド / ゼロ幅の空白
   //   濁点が別の字になっているものをまとめる:      う゛ぁるど
   //   小さいかなを大きいかなに、ヴァ行をバ行に:    ミルシエ / バルド
   //   伸ばす字（ー 〜 ― -）と重ねた母音は 1 つに:  ゼ〜ン / ゼーーン / ヴァァァルド
+  //   ヴァ(ル)ド・ヴァ!ルド のような、ふつうは文の切れ目に使う記号は、4 文字以上の語だけで取る（別々の言葉がつながらないように）
   const SMALL = 'ァィゥェォッャュョヮヵヶ';
   const LARGE = 'アイウエオツヤユヨワカケ';
   const VA = { ヴア: 'バ', ヴイ: 'ビ', ヴエ: 'ベ', ヴオ: 'ボ', ヴ: 'ブ' };
@@ -159,23 +160,28 @@
     return s
       .normalize('NFC')
       .replace(/(?<=[ァ-ヶー])[〜~\u2010-\u2015\u2212-]+/gu, 'ー')
-      .replace(/(?<=\d)\.(?=\d)|[。、「」『』【】〈〉《》()[\]{}!?,;:]|([\p{Cf}\p{P}\p{S}\p{Extended_Pictographic}\uFE00-\uFE0F])/gu, (m, noise) => (noise ? '' : m))
+      .replace(/(?<=\d)\.(?=\d)|[。、「」『』【】〈〉《》()[\]{}!?,;:]|([\p{Cf}\p{P}\p{S}\p{Extended_Pictographic}\u034F\u20E3\uFE00-\uFE0F\u{E0100}-\u{E01EF}])/gu, (m, noise) => (noise ? '' : m))
       .replace(/[ァィゥェォッャュョヮヵヶ]/g, (c) => LARGE[SMALL.indexOf(c)])
       .replace(/ー+/g, 'ー')
       .replace(/([アイウエオ])\1+/g, '$1')
       .replace(/ヴ[アイエオ]?/g, (m) => VA[m]);
   }
-  const folded = new WeakMap(); // 語の一覧 → { list: そろえた語, back: そろえた語 → 元の語 }
+  // 見えない文字だけを取る（英字だけの語に使う）
+  const UNSEEN = /[\p{Cf}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+  const STOPS = /[。、「」『』【】〈〉《》()[\]{}!?,;:]/g;
+  const folded = new WeakMap(); // 語の一覧 → { list: そろえた語, long: そのうち 4 文字以上, back: そろえた語 → 元の語 }
   function foldedFor(words) {
     let f = folded.get(words);
     if (!f) {
-      f = { list: [], back: new Map() };
+      f = { list: [], long: [], back: new Map() };
       for (const w of words) {
-        const k = w && fold(w);
+        // 英字だけの語は、記号を取って探さない（URL の区切りをまたいだ文字がつながって、関係のない投稿に当たる）
+        const k = w && !/^[a-z]+$/.test(w) && fold(w);
         // そろえると短くなりすぎる語は使わない（隠しすぎを防ぐ）
         if (!k || [...k].length < 3 || f.back.has(k)) continue;
         f.back.set(k, w);
         f.list.push(k);
+        if ([...w].length >= 4) f.long.push(k); // ヴァ → バ と縮む前の長さで数える
       }
       folded.set(words, f);
     }
@@ -195,14 +201,25 @@
   function matchWords(text, words, ignored) {
     const exact = findWords(text, words, ignored);
     if (exact.length || !text || !words || !words.length) return exact;
+    const seen = text.replace(UNSEEN, '');
+    if (seen !== text) {
+      const plain = findWords(seen, words, ignored);
+      if (plain.length) return plain;
+    }
     const f = foldedFor(words);
     const t = foldText(text);
     let hits = findWords(t, f.list);
     if (!hits.length && t.includes('ー')) hits = findWords(t.replace(/ー/g, ''), f.list);
+    if (!hits.length) {
+      const joined = t.replace(STOPS, '');
+      if (joined !== t) hits = findWords(joined, f.long);
+    }
     if (!hits.length) return maskedWords(text, words).filter((w) => !(ignored && ignored.has(w)));
     return hits.map((k) => f.back.get(k)).filter((w) => !(ignored && ignored.has(w)));
   }
   // 1 文字だけの伏せ字（ヴァ○ド・ヴ*ルド）: 4 文字以上の語で、残りの字がぜんぶ同じ位置で合うときだけ当てる。
+  // 頭の 1 文字は、箇条書きの印（○ ● ■ *）と区別がつかないので、5 文字以上の語か、2 文字目が言葉の頭には来ない字の語だけ
+  const HEAD_OK = /^(?:.{5}|.[ァィゥェォッャュョヮンー])/u;
   // 語を総当たりしない: 伏せた字が 3 文字目より後なら頭の 2 文字、頭の 2 文字のどちらかなら 3・4 文字目で候補をしぼる
   const MASK = /[○●◯〇◎*×✕✖□■]/g;
   const MASK_MAX = 12; // 1 件の投稿で見る伏せ字の数の上限（○ を並べた投稿で重くならないように）
@@ -231,7 +248,7 @@
       const at = m.index;
       const fits = (w, from) => {
         const k = at - from;
-        if (k >= w.length || from + w.length > text.length) return false;
+        if (k >= w.length || from + w.length > text.length || (k === 0 && !HEAD_OK.test(w))) return false;
         for (let i = 0; i < w.length; i++) if (i !== k && text[from + i] !== w[i]) return false;
         return true;
       };

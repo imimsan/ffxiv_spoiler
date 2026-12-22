@@ -18,7 +18,7 @@
   const ERRORS = {
     too_short: '3 文字以上にしてください',
     too_long: '長すぎます',
-    rate_limited: '今日の送信上限に達したため、このパソコンだけに登録しました',
+    rate_limited: '今日の送信上限に達したので、みんなへの登録は明日、自動で送ります',
     offline: 'サーバーにはあとで送ります',
   };
 
@@ -167,7 +167,8 @@
         text =
           typeof r.reporters === 'number'
             ? `「${words[i]}」を登録しました（報告 ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`
-            : `「${words[i]}」を登録しました` + (r.error ? `（${ERRORS[r.error] || r.error}）` : '');
+            : `「${words[i]}」を登録しました` +
+              (r.common ? '（ふだんの投稿にもよく出る言葉なので、このパソコンだけで使います）' : r.error ? `（${ERRORS[r.error] || ERRORS.offline}）` : '');
       } else {
         text = `「${words[i]}」: ${ERRORS[r.error] || '登録できませんでした'}`;
         failed.push(words[i]);
@@ -204,7 +205,7 @@
         await EXT.call({ type: 'removeMyWord', value: w.value, kind: w.kind });
         loadMine();
       });
-      const state = el('span', 'state' + (w.published ? '' : ' wait'), w.published ? '全員に配布中' : '確認待ち');
+      const state = el('span', 'state' + (w.published ? '' : ' wait'), w.local ? 'このパソコンだけ' : w.published ? '全員に配布中' : '確認待ち');
       const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語');
       li.append(el('b', null, w.label || w.value), tag, state, btn);
       ul.appendChild(li);

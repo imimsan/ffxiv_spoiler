@@ -179,6 +179,10 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
 [data-sf-action="hide"][data-sf-head] [data-sf-conceal] {
   display: none !important;
 }
+/* 目印だけに頼らず、場所でも消す: 名前の行より後ろに、X があとから足したもの（コミュニティノートなど）や、作り直したもの（リンクのカードなど） */
+[data-sf-action="hide"][data-sf-head] [data-sf-headrow] ~ :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+  display: none !important;
+}
 /* 名前の行の下に、本文の位置（アイコンの右）から 1 行ぶんの幅で置く */
 [data-sf-action="hide"][data-sf-head] > .sf-ph {
   margin: 2px 16px 12px 72px;

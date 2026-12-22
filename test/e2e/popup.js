@@ -10,14 +10,15 @@ const { launch } = require('./harness.js');
 
 (async () => {
   const sent = [];
+  const enc = (v) => Buffer.from(JSON.stringify(v)).toString('base64'); // サーバーと同じ形（obfuscate）
   let online = false; // true の間だけ、版番号と配布リストに答える（「今すぐ更新」の確認用）
   const h = await launch({
     api: (r) => {
       const u = r.request().url();
       sent.push(u);
-      if (online && u.includes('/v1/version')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ list: 'v-test', config: null }) });
+      if (online && u.includes('/v1/version')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ list: 5, config: 0 }) });
       if (online && u.includes('/v1/list')) {
-        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 'v-test', spoiler: [], related: [], authors: [], counts: { spoiler: 0, related: 0, authors: 0 } }) });
+        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 5, spoiler: enc(['ヴァルド']), related: enc([]), authors: enc([]), posts: enc([]), counts: { spoiler: 1, related: 0, authors: 0, posts: 0 } }) });
       }
       return r.fulfill({ status: 503, body: '' });
     },

@@ -165,6 +165,9 @@
     return row;
   }
 
+  // 投稿の外に置き直した帯が、まだ画面にあるか
+  const hasOutsideBar = (article) => !!barsOutside.get(article) && barsOutside.get(article).isConnected;
+
   // 投稿の外に置き直した帯があれば外す（投稿を作り直すとき）
   function removeOutsideBar(article) {
     const out = barsOutside.get(article);
@@ -179,5 +182,5 @@
     article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
 
-  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, removeOutsideBar };
+  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, hasOutsideBar, removeOutsideBar };
 })(globalThis);

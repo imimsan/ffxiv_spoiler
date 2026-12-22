@@ -11,9 +11,10 @@
   const life = new AbortController();
   const listen = (target, type, fn, opt) =>
     target.addEventListener(type, fn, Object.assign({ signal: life.signal }, typeof opt === 'object' ? opt : { capture: !!opt }));
-  const dead = () => !(chrome.runtime && chrome.runtime.id);
-  // 前の版が残っていれば、片付けて終わってもらう（下の retire）。同じ版がもう動いているとき・片付け方を知らない古い版が
-  // 残っているときは、二重に隠さないよう、こちらは始めない
+  // 拡張機能とつながっているか。更新・停止・削除のあとも、開いたままのタブのスクリプトは動き続けるが、新しい登録も設定も届かない
+  const alive = () => !!(chrome.runtime && chrome.runtime.id);
+  // 前の版が残っていれば、片付けて終わってもらう（下の retire）。同じ版がもう動いているとき（開きかけのタブに、背景からの差し込みと
+  // manifest の両方が来ることがある）・片付け方を知らない古い版が残っているときは、二重に隠さないよう、こちらは始めない
   const hello = new CustomEvent('sf-takeover', { cancelable: true });
   document.dispatchEvent(hello);
   if (hello.defaultPrevented || html.classList.contains('sf-on')) return;
@@ -43,6 +44,7 @@
   // 「隠しすぎ」「この語は間違い」は、中身を見てから出す（見る前には判断できないため）
   const viewed = new Map();
   const feedbackDone = new Set();
+  const localHidden = new Set(); // 「ネタバレが見えた」を押した投稿（この画面の分。ID が読めない広告なども入る）
   const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
   const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
@@ -79,8 +81,7 @@
     try {
       return chrome.runtime.sendMessage(msg).catch(() => null);
     } catch (e) {
-      // 拡張機能が更新・再読み込みされた
-      return Promise.resolve(null);
+      return Promise.resolve(null); // 拡張機能が更新・再読み込みされた（下の orphanTimer が案内する）
     }
   }
 
@@ -92,6 +93,8 @@
   // 判定に効く値をまとめた文字列。変わったときだけ全部の投稿を判定し直す
   let fullSig = null;
   let lastSelectors = null;
+
+  const KEEP_VANISHED_MS = 24 * 60 * 60 * 1000; // みんなのリストから消えた語を隠し続ける長さ。shared-list.js と同じ（あちらは背景だけで読む）
 
   // 保存した設定が読めないと、判定が始まらず、投稿がずっと消えたままになる（判定前の投稿は描かないため）。
   // 読めない・返事がない・中身が壊れているときは、同梱の初期値（ふつうの強さと初期リスト）で動かして、あとで読み直す
@@ -127,7 +130,7 @@
       applyState({});
       loaded = true;
     }
-    if (!dead()) loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
+    if (alive()) loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
   }
 
   // 時間がきたら切り替わるもの（閉じた傘がひらく・予約で強くなる・提供が終わる）。
@@ -172,6 +175,8 @@
     // 同梱の初期リストは、配布リストをまだ取得していないときだけ使う
     // （サーバーは同じ初期リストを開発者登録として持つので、開発者の取り消しが効くようにする）
     const init = shared.version ? { spoiler: '', related: '', authors: '' } : SF.INITIAL_LISTS;
+    // みんなのリストから消えて間もない語（shared-list.js の keepVanished）。期限はここでも見る
+    const kept = Object.entries(SF.decode(shared.kept, {}) || {}).filter(([, t]) => Date.now() - t < KEEP_VANISHED_MS).map(([w]) => w);
     const words = (kind, ...lists) =>
       [...new Set([].concat(...lists, my.filter((w) => w.kind === kind).map((w) => w.v)))].filter(Boolean);
     const prevStats = authorStats;
@@ -189,7 +194,7 @@
     const next = {
       // 緊急停止中は何もしない（仕様 2.15）
       level: stop ? 0 : SF.effectiveLevel(s.settings, config, now),
-      spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
+      spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, []), kept),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
       // 「この語は間違い」と「この語を外す」にした語は、このパソコンでは使わない
       ignoredWords: new Set([].concat(SF.decode(s.ignoredWords, []), SF.decode(s.knownWords, []).map((w) => w.v))),
@@ -220,9 +225,9 @@
       sel,
     ]);
     ctx = next;
-    html.classList.toggle('sf-on', ctx.level > 0);
-    html.classList.toggle('sf-hide-trends', ctx.level >= 1);
-    html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
+    // 保存まで届いた分は、この画面だけの控えから外す（別のタブや設定で「もう隠さない」にしたとき、この画面にも効くように）
+    for (const k of localHidden) if (next.manualHidden.has(k)) localHidden.delete(k);
+    rootMarks();
     // 語の配布が終わっても隠し続ける（終わったことだけ、1 回伝える）
     showStopBanner(stop || (SF.ended(config) && ctx.level > 0 ? { reason: 'ended', message: '' } : null));
     scheduleChecks();
@@ -254,6 +259,25 @@
     if (handles.size || ids.size) rejudgeSome(handles, ids);
   }
 
+  // ページ全体の目印。X がテーマを変えるときなどに html の class を書き直すと一緒に消えるので、付け直す（scheduleTheme）。
+  // 監視の中ですぐに書き戻すと、同じことをするページや拡張機能と書き合いになって画面が固まる。次のフレームで、10 秒に 5 回まで
+  let rootTries = 0;
+  let rootSince = 0;
+  function keepRootMarks() {
+    if (!ctx || html.classList.contains('sf-on') === ctx.level > 0) return;
+    const now = performance.now();
+    if (now - rootSince > 10000) {
+      rootSince = now;
+      rootTries = 0;
+    }
+    if (++rootTries <= 5) rootMarks();
+  }
+  function rootMarks() {
+    html.classList.toggle('sf-on', ctx.level > 0);
+    html.classList.toggle('sf-hide-trends', ctx.level >= 1);
+    html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
+  }
+
   // 自動で FF14 勢になる回数に、今回届いた人
   function crossedAuthors(before, after) {
     const need = config.autoRelatedPosts;
@@ -272,7 +296,7 @@
       `html.sf-on :is(${sel.article}):not([data-sf-done]) { visibility: hidden !important; pointer-events: none !important; }`,
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
       // 隠した投稿で名前の行を残すときの念のため: 目印が付く前に X が描き直しても、本文と画像は出さない
-      `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}):not(:is(${sel.user}, [data-sf-headrow]) *):not([data-sf-headrow]) { display: none !important; }`,
+      `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}, ${sel.card}):not(:is(${sel.user}, [data-sf-headrow]) *):not([data-sf-headrow]) { display: none !important; }`,
       `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}), html.sf-hide-reco :is([data-testid="sidebarColumn"], aside) :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `:where([data-sf-action="blurMedia"] :is(${sel.media})) { position: relative; overflow: hidden; }`,
@@ -302,27 +326,31 @@
 
   // ---------- 停止中・終了後の表示 ----------
 
-  // 画面の上に出す知らせ（守れていないとき）。停止中の知らせと同じ見た目
-  let warned = null;
-  function warnBar(text, label, fn) {
-    if (warned) warned.remove();
-    warned = el('div', 'sf-stop');
-    warned.setAttribute('role', 'alert');
-    const close = button(T.warn.close, () => {
-      warned.remove();
-      warned = null;
-    }, 'small');
-    warned.append(icon('umbrella'), el('span', 'sf-msg', text));
-    if (label) warned.appendChild(button(label, fn, 'primary'));
-    warned.appendChild(close);
-    html.appendChild(warned);
+  // 画面の上に出す知らせ（停止中・守れていない・つながらない）。重ならないよう、1 度に 1 つだけ出す
+  let notice = null; // { why, node }
+  function closeNotice(why) {
+    if (!notice || (why && notice.why !== why)) return;
+    notice.node.remove();
+    notice = null;
+  }
+  function showNotice(why, text, buttons) {
+    closeNotice();
+    const node = el('div', 'sf-stop');
+    node.setAttribute('role', why === 'stop' ? 'status' : 'alert');
+    const press = (fn) => () => {
+      closeNotice();
+      if (fn) fn();
+    };
+    node.append(icon('umbrella'), el('span', 'sf-msg', text), ...buttons.map(([label, fn]) => button(label, press(fn), 'small')));
+    html.appendChild(node);
+    notice = { why, node };
   }
   // 投稿へのリンク（日時）はあるのに、投稿が 1 件も見つからない: X の画面が変わって、目印が当たらなくなった。
   // だまって素通りにしない。投稿が並ぶはずのページだけで見る（通知・メッセージ・記事などでは、投稿がなくてもふつう）
   const TIMELINE = /^\/(home|search|i\/bookmarks|i\/lists\/\d+|[A-Za-z0-9_]{1,15}\/status\/\d+)$/;
   let blindAt = 0;
   function blindCheck() {
-    if (!ctx || ctx.level <= 0 || document.hidden || warned || !TIMELINE.test(location.pathname) || Date.now() - blindAt < 600000) return;
+    if (!ctx || ctx.level <= 0 || document.hidden || notice || !TIMELINE.test(location.pathname) || Date.now() - blindAt < 600000) return;
     if (document.querySelector(sel.article)) return;
     const ids = new Set();
     for (const a of document.querySelectorAll('a[href*="/status/"]')) {
@@ -331,32 +359,20 @@
     }
     if (ids.size < 3) return;
     blindAt = Date.now();
-    warnBar(T.warn.blind);
+    showNotice('blind', T.warn.blind, [[T.warn.close]]);
   }
 
-  let stopBanner = null;
   function showStopBanner(stop) {
-    if (!stop) {
-      if (stopBanner) stopBanner.remove();
-      stopBanner = null;
-      return;
-    }
-    if (stopBanner || sessionStorage.getItem('sf-stop-dismissed') === stop.reason || (stop.reason === 'ended' && state.endedSeen)) return;
-    stopBanner = el('div', 'sf-stop');
-    stopBanner.setAttribute('role', 'status');
-    stopBanner.appendChild(icon('umbrella'));
-    const text = `${SF.CONFIG.APP_NAME}: ${SF.STOP_TEXT[stop.reason]}${stop.message ? ` ${stop.message}` : ''}`;
-    stopBanner.appendChild(el('span', 'sf-msg', text));
-    stopBanner.appendChild(
-      button('閉じる', () => {
-        sessionStorage.setItem('sf-stop-dismissed', stop.reason);
+    if (!stop) return closeNotice('stop');
+    const { reason, message } = stop;
+    if ((notice && notice.why === 'stop') || sessionStorage.getItem('sf-stop-dismissed') === reason || (reason === 'ended' && state.endedSeen)) return;
+    showNotice('stop', `${SF.CONFIG.APP_NAME}: ${SF.STOP_TEXT[reason]}${message ? ` ${message}` : ''}`, [
+      [T.warn.close, () => {
+        sessionStorage.setItem('sf-stop-dismissed', reason);
         // 終わったお知らせは、次に X を開いたときも出さない（緊急停止は、開き直すたびに伝える）
-        if (stop.reason === 'ended') chrome.storage.local.set({ endedSeen: true }).catch(() => {});
-        stopBanner.remove();
-        stopBanner = null;
-      }, 'small')
-    );
-    html.appendChild(stopBanner);
+        if (reason === 'ended') chrome.storage.local.set({ endedSeen: true }).catch(() => {});
+      }],
+    ]);
   }
 
   // ---------- 更新の確認（X を表示している間だけ。仕様 2.15） ----------
@@ -627,22 +643,78 @@
     article.dataset.sfDone = '1';
   }
 
+  // 画像の目印（sel.media）が当たらない画像（リンクのカードの絵など）にも、カバーの目印を付ける
+  const markPics = (article) => {
+    for (const p of SF.otherPics(article, sel)) p.parentElement.dataset.sfPic = '1';
+  };
+  const picsMarked = (article) => SF.otherPics(article, sel).every((p) => p.parentElement.dataset.sfPic);
+  // 付けたカバー・帯・目印が、X の描き直しで消えていないか
+  function intact(article) {
+    const d = article.dataset;
+    const has = (q) => [...article.querySelectorAll(q)].some(ownOf(article));
+    if (d.sfAction === SF.ACTION.HIDE) return has('.sf-ph') && (!d.sfHead || has('[data-sf-headrow]'));
+    if (d.sfAction === SF.ACTION.BLUR_MEDIA) {
+      const hosts = L.coverHosts(article, sel);
+      return (hosts.length ? hosts.every((n) => n.querySelector('.sf-mcover')) : has('.sf-mediabar') || L.hasOutsideBar(article)) && picsMarked(article);
+    }
+    return !d.sfBar || has('.sf-revealbar') || L.hasOutsideBar(article);
+  }
+  // 付け直しは 2 秒に 5 回まで。こちらが触るたびに X（やほかの拡張機能）が投稿を作り直すと、付け直しと作り直しが終わらず、画面が固まる
+  const REPAIR_MAX = 5;
+  const REPAIR_MS = 2000;
+  const repairs = new WeakMap(); // 投稿 → { n, t }
+  function mayRepair(article) {
+    const now = performance.now();
+    const r = repairs.get(article);
+    if (!r || now - r.t > REPAIR_MS) return !!repairs.set(article, { n: 1, t: now });
+    if (++r.n <= REPAIR_MAX) return true;
+    // あきらめるときは、隠す側に倒す（名前の行も含めて、投稿の中身をまるごと消したままにする）。あとで 1 度だけ付け直してみる
+    if (article.dataset.sfAction === SF.ACTION.HIDE) delete article.dataset.sfHead;
+    if (r.n === REPAIR_MAX + 1) {
+      setTimeout(() => {
+        pending.add(article);
+        scheduleFlush();
+      }, REPAIR_MS);
+    }
+    return false;
+  }
+  // いま当てている判定。同じ判定なら、カバーを作り直さない（押している途中のボタンや、キーボードで選んでいた場所が消えるため）
+  const applied = new WeakMap();
+  const sameResult = (a, b) =>
+    a.action === b.action &&
+    a.reason === b.reason &&
+    !!a.again === !!b.again &&
+    !!a.related === !!b.related &&
+    (a.stage === 'off') === (b.stage === 'off') && // 傘のボタンがあるかどうか
+    (a.matched || []).join('\n') === (b.matched || []).join('\n');
+
   function processOne(article, relaxLater) {
     if (!ctx) return;
     const info = SF.extract(article, sel);
-    const key = info.id || textKey(info.base);
+    // ID が読めない投稿（広告など）は、投稿者と本文で見分ける（本文だけだと、文のない広告がすべて同じ投稿になる）
+    const key = info.id || textKey(`${info.handle || ''}|${info.base}`);
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
     const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId, info.repostedBy].join('|'));
+    // （中身が同じでも、X が投稿の中を作り直すと、カバー・帯・目印が一緒に消える。そのときは付け直す）
+    const whole = article.dataset.sfKey !== key || intact(article);
+    if (!whole && !mayRepair(article)) return;
     if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) {
-      // 中身は同じでも、X が画像の要素を作り直すと、その中に置いたカバーのボタンが一緒に消える
-      if (article.dataset.sfAction === SF.ACTION.BLUR_MEDIA) mendCovers(article);
-      return;
+      if (whole) return;
+      // 画像の要素だけが作り直されたときは、カバーのボタンだけ付け直す（帯や傘のボタンには触らない）
+      if (article.dataset.sfAction === SF.ACTION.BLUR_MEDIA && !article.querySelector('.sf-mediabar') && mendCovers(article)) return;
     }
+    const was = applied.get(article);
+    // rejudge は sfGen を空にして、必ず作り直させる（ボタンの並びが変わるときなど）
+    const keep = article.dataset.sfKey === key && article.dataset.sfGen !== '' && whole && was;
     // 同じ投稿の中身が変わったときの、前の判定（設定が変わったときは gen が変わり、控えも消えている）
     const before = info.id ? resultCache.get(info.id) : null;
     if (before && before.sig !== sig) resultCache.delete(info.id);
 
     if (peeking.has(key) || revealed.has(key)) {
+      if (keep && was.stage === 'revealed' && article.dataset.sfSig === sig) {
+        article.dataset.sfGen = String(gen);
+        return;
+      }
       mark(article, key, sig, info);
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
       const marked = highlightWords(article, wordsFor(key));
@@ -652,7 +724,10 @@
       return;
     }
     const t0 = performance.now();
-    let result = SF.judge(info, ctx);
+    let result =
+      localHidden.has(key) && ctx.level > 0
+        ? { action: SF.ACTION.HIDE, reason: SF.REASON.MANUAL, stage: 'cache' }
+        : SF.judge(info, ctx);
     const ms = performance.now() - t0;
     // 同じ投稿の判定は、中身が増えて強くなることはあっても、中身が消えて弱くなることはない。
     // X は隠した部分（リンクのカードなど）の中身を外すことがあり、そのたびに「出す」に戻すと、
@@ -662,8 +737,9 @@
       result = { action: before.action, reason: before.reason, matched: before.matched, again: before.again, stage: 'kept', related: result.related };
     }
     // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）
-    if (article.dataset.sfKey === key && article.dataset.sfGen === String(gen) && article.dataset.sfAction === result.action) {
+    if (whole && article.dataset.sfKey === key && article.dataset.sfAction === result.action && (article.dataset.sfGen === String(gen) || (keep && sameResult(was, result)))) {
       article.dataset.sfSig = sig;
+      article.dataset.sfGen = String(gen);
       // X が中身を描き直したときは、新しい要素にも目印を付け直す（付けられなければまるごと隠す）
       if (article.dataset.sfHead && !concealBody(article, info.handle)) {
         // 名前の行が見つからなくなったら、まるごと隠し、案内は投稿の直下に移す（列の中にあると一緒に消えるため）
@@ -758,6 +834,7 @@
   }
 
   function apply(article, result, info, key) {
+    applied.set(article, result);
     article.dataset.sfAction = result.action;
     countHidden(key, result.action);
     if (result.action === SF.ACTION.HIDE) {
@@ -783,7 +860,7 @@
       // 動画は外側と内側の 2 つが当たるので、いちばん外側だけ数える
       const media = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
       if (media.length > 1 || media.some((m) => SF.inQuote(m, article))) article.dataset.sfMedia = 'many';
-      for (const p of SF.otherPics(article, sel)) p.parentElement.dataset.sfPic = '1';
+      markPics(article);
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
     if (ctx.level > 0 && result.stage !== 'off') {
@@ -913,11 +990,11 @@
     const fix = [];
     if (why) {
       fix.push(
-        button(T.known.label, async () => {
+        button(T.known.label(why.matched.length), async () => {
           revealedWhy.delete(key);
           rejudgeKey(key);
           await send({ type: 'markKnown', words: why.matched });
-          toastUndo(T.known.toast, T.known.undone, async () => {
+          toastUndo(T.known.toast(why.matched.length), T.known.undone, async () => {
             revealedWhy.set(key, why);
             await send({ type: 'unmarkKnown', value: why.matched });
             rejudgeKey(key);
@@ -925,12 +1002,14 @@
         }, 'small', { tag: T.tag.me, tip: T.known.tip })
       );
     }
-    if (reason === SF.REASON.MANUAL && v && v.info && v.info.id) {
+    if (reason === SF.REASON.MANUAL && v && v.info && (v.info.id || localHidden.has(key))) {
       fix.push(
         button(T.unhide.label, async () => {
           revealed.delete(key);
           viewed.delete(key);
-          await send({ type: 'unhidePost', id: v.info.id });
+          localHidden.delete(key);
+          if (v.info.id) await send({ type: 'unhidePost', id: v.info.id });
+          rejudgeKey(key);
           toast(T.unhide.toast);
         }, 'small', { tip: T.unhide.tip })
       );
@@ -973,7 +1052,11 @@
   // 小さな枠では、CSS（@container）が文字を消して傘の丸いボタンだけにする。画像の描き直しで消えたら付け直す。
   // 下の色（content.css の ::before / ::after）は残すので、カバーが外れても画像は見えない
   const coverOf = new WeakMap(); // 画像を隠した投稿 → 付け直すときに使う判定
-  const mendCovers = (article) => coverOf.has(article) && attachCovers(article, ...coverOf.get(article));
+  function mendCovers(article) {
+    if (!coverOf.has(article)) return false;
+    markPics(article);
+    return attachCovers(article, ...coverOf.get(article));
+  }
   function dropCover(n) {
     const host = n.parentElement;
     delete host.dataset.sfHost;
@@ -1000,6 +1083,8 @@
 
   // 見たあとに出すボタン: 「この語は間違い」「この人は隠さない」「隠しすぎ」。
   // 語や人に何かをするボタンを先に、感想の「隠しすぎ」を最後に並べる。名前のうしろの札で、だれに届くかを言う
+  // 語の配布が終わったあとは、みんなへの報告は送らない（background.js の report）。押しても届かないボタンは出さない
+  const canReport = () => !SF.ended(config);
   function feedbackButtons(article, key, variant) {
     const v = viewed.get(key);
     if (!v || feedbackDone.has(key)) return [];
@@ -1011,7 +1096,9 @@
       rejudgeKey(key);
     };
     const out = [];
-    if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
+    // 「間違い」の票は、もとになった語が 1 つのときだけ。2 つ以上あると、どの語のことかわからないまま、
+    // 本物のネタバレ語にも票が入ってしまう（票がそろうと、みんなのリストから外れる）
+    if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length === 1 && canReport()) {
       out.push(
         // 押したらすぐ効かせ、8 秒は取り消せるようにする（ブラウザーの確認の窓は、X を止めてしまううえ、
         // 続けて出すと「これ以上表示しない」で黙って押せなくなる）
@@ -1035,7 +1122,7 @@
     }
     // みんなの「見えた」で隠れていた投稿なら、その投稿に「間違い」を 1 票送る（そろうと配布から外れる）。
     // それ以外は、このパソコンに回数を残すだけ
-    const votes = result.reason === SF.REASON.REPORTED && info && info.id;
+    const votes = result.reason === SF.REASON.REPORTED && info && info.id && canReport();
     if (!votes && !SHOW_RECORD_ONLY) return out;
     out.push(
       button(T.overhide.label, () => {
@@ -1210,10 +1297,24 @@
         'ネタバレが見えた（この投稿を隠す）',
         () => {
           const wasOpen = revealed.delete(key);
-          send({ type: 'hidePost', id: info.id });
-          toastUndo('隠しました。ほかの人からも報告が届くと、みんなの画面でも隠れます', 'この投稿を元に戻しました。報告は送っていません', () => {
+          // まずこの画面で隠す（ID が読めない広告や、拡張機能とつながらない画面でも、押したら必ず隠れるように）
+          localHidden.add(key);
+          rejudgeKey(key);
+          const undo = () => {
+            localHidden.delete(key);
             if (wasOpen) revealed.add(key);
-            return send({ type: 'unhidePost', id: info.id });
+            rejudgeKey(key);
+          };
+          if (!info.id) return toastUndo('この画面で隠しました（この投稿は、みんなには報告できません）', 'この投稿を元に戻しました', undo);
+          send({ type: 'hidePost', id: info.id }).then((r) => {
+            if (!r) return toastUndo('この画面で隠しました。みんなへの報告は送れませんでした', 'この投稿を元に戻しました', undo);
+            const [text, undone] = canReport()
+              ? ['隠しました。ほかの人からも報告が届くと、みんなの画面でも隠れます', 'この投稿を元に戻しました。報告は送っていません']
+              : ['この投稿を隠しました', 'この投稿を元に戻しました'];
+            toastUndo(text, undone, () => {
+              undo();
+              return send({ type: 'unhidePost', id: info.id });
+            });
           });
         },
         'sf-danger'
@@ -1270,7 +1371,7 @@
   // 「この人は隠さない」。みんなのリストに入っている人のときだけ、まちがいの報告（みんなに届く）を、別の一手として出す
   function trustNow(handle, onUndo) {
     const before = ctx.manualAuthors[handle] === true; // 自分で登録していた人なら、取り消したときに登録へ戻す
-    const listed = !before && ctx.sharedAuthors.has(handle) && ctx.manualAuthors[handle] !== false;
+    const listed = !before && ctx.sharedAuthors.has(handle) && ctx.manualAuthors[handle] !== false && canReport();
     setTrustedNow(handle, true);
     const undo = async () => {
       if (onUndo) onUndo();
@@ -1320,6 +1421,7 @@
     themeFrame = requestAnimationFrame(() =>
       setTimeout(() => {
         themeFrame = 0;
+        keepRootMarks();
         detectTheme();
       }, 0)
     );
@@ -1407,6 +1509,10 @@
         process(a);
         postCost = postCost * 0.9 + (performance.now() - t) * 0.1;
       }
+    }
+    // 間に合わなかった分のうち、名前の行の目印を失った投稿は、付け直すまでまるごと隠しておく（目印がないと、引用の枠などが見えるため）
+    for (const a of pending) {
+      if (a.dataset.sfAction === SF.ACTION.HIDE && a.dataset.sfHead && !a.querySelector('[data-sf-headrow]')) delete a.dataset.sfHead;
     }
     if (pending.size || suggestPending.size || more) scheduleFlush();
   }
@@ -1708,44 +1814,28 @@
 
   // ---------- 通知 ----------
 
-  function countText(r) {
-    if (!r || typeof r.reporters !== 'number') return '';
-    return `（みんなからの報告: ${r.reporters} 件${r.published ? '・全員に配布中' : ''}）`;
-  }
-
-  // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
-  const KIND_LABEL = { spoiler: 'ネタバレ語', related: 'FF14の話題の語' };
-
+  // 登録した結果を伝える。8 秒のあいだは取り消せる（みんなに送るのも 8 秒後。仕様 2.16）
   function toastAdded(r) {
-    if (!r) return toast('登録できませんでした（拡張機能を再読み込みしてください）');
-    if (!r.ok) {
-      const msg = { too_short: '3 文字以上を選んでください', too_long: '長すぎます' }[r.error] || '登録できませんでした';
-      return toast(msg);
-    }
-    if (r.error === 'rate_limited') return toast('今日の送信上限に達したため、このパソコンだけに登録しました');
-    if (r.held) return toastHeld(r.word, r.kind, r.holdMs);
-    if (r.queued) return toast('ネタバレ語に追加しました（サーバーにはあとで送ります）' + notHiddenNote('spoiler'));
-    toast('ネタバレ語に追加しました' + countText(r) + notHiddenNote('spoiler'));
-  }
-
-  // 追加の直後 8 秒は、手元で取り消しができる（送信は 8 秒後。仕様 2.16）
-  // 登録しても、いまの強さではこの画面で隠れないときは、そう書き添える（「登録したのに隠れない」と迷わないように）
-  function notHiddenNote(kind) {
-    if (stopped) return '（いまは停止中なので隠しません）';
-    if (!ctx || ctx.level <= 0) return '（いまは傘を閉じているので、この画面では隠しません）';
-    if (kind === 'related' && ctx.level < 2) return `（FF14の話題の語は「${SF.levelName(2)}」から隠します）`;
-    return '';
-  }
-  function toastHeld(word, kind, ms) {
-    toast(`「${word}」を${KIND_LABEL[kind]}に追加しました${notHiddenNote(kind)}`, {
-      ms: ms || 8000,
+    if (!r) return toast(alive() ? T.added.failed() : T.stale.notAdded);
+    if (!r.ok) return toast(T.added.failed(r.error));
+    const said = (text) => `${text}${notHiddenNote()}`;
+    toast(said(T.added.say(r, SF.CONFIG.DAILY_LIMIT)), {
+      ms: r.holdMs || 8000,
       actions: [
-        ['取り消す', async () => {
-          await send({ type: 'changeHeld', value: word, kind: null });
-          toast(`「${word}」の追加を取り消しました`);
+        // 人の名前が、たまたまふだんの言葉と同じこともある
+        ...(r.common ? [[T.added.share, async () => toastAdded(await send({ type: 'addWordHeld', value: r.word, share: true }))]] : []),
+        [T.added.undo, async () => {
+          await send(r.local ? { type: 'removeMyWord', value: r.word } : { type: 'changeHeld', value: r.word, kind: null });
+          toast(T.added.undone(r.word));
         }],
       ],
     });
+  }
+
+  // 登録しても、いまの強さではこの画面で隠れないときは、そう書き添える（「登録したのに隠れない」と迷わないように）
+  function notHiddenNote() {
+    if (stopped) return '（いまは停止中なので隠しません）';
+    return !ctx || ctx.level <= 0 ? '（いまは傘を閉じているので、この画面では隠しません）' : '';
   }
 
   // 押し間違えても戻せるように、8 秒のあいだ「取り消す」を付けて伝える
@@ -1986,7 +2076,7 @@
   // 拡張機能が更新されると、開いたままのタブでは設定も新しい語も届かなくなる（chrome.* が使えない）。
   // ふつうは背景がすぐに新しい版を差し込み（background.js の onInstalled）、この版はここで足したものを片付けて終わる
   function retire(ev) {
-    if (!dead()) return ev.preventDefault();
+    if (alive()) return ev.preventDefault();
     life.abort();
     observer.disconnect();
     themeObserver.disconnect();
@@ -2004,15 +2094,19 @@
     html.classList.remove(...[...html.classList].filter((c) => c.startsWith('sf-')));
   }
   listen(document, 'sf-takeover', retire);
-  // 新しい版が来ないとき（拡張機能を無効にした・消した、差し込めなかった）は、読み込み直しを案内する
+  // 新しい版が来ないまま 8 秒たったとき（拡張機能を無効にした・消した、差し込めなかった）は、黙って守っているふりをせず、
+  // 読み込み直しを案内する。「あとで」は 10 分だけ下げる
   let deadSince = 0;
+  let quietUntil = 0;
   const orphanTimer = setInterval(() => {
-    if (!dead()) return;
-    if (!deadSince) deadSince = Date.now();
-    else if (Date.now() - deadSince > 8000) {
-      clearInterval(orphanTimer);
-      warnBar(T.warn.stale, T.warn.reload, () => location.reload());
-    }
+    if (alive()) return;
+    const now = Date.now();
+    deadSince = deadSince || now;
+    if (now - deadSince < 8000 || now < quietUntil || (notice && notice.why === 'stale')) return;
+    showNotice('stale', T.stale.msg(SF.CONFIG.APP_NAME), [
+      [T.stale.reload, () => location.reload()],
+      [T.stale.later, () => (quietUntil = Date.now() + 10 * 60 * 1000)],
+    ]);
   }, 5000);
 
   loadState().then(() => setTimeout(() => introOnce().then(askStart), 1500));

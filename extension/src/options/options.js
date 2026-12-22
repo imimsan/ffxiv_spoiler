@@ -27,8 +27,9 @@
     b.addEventListener('click', onClick);
     return b;
   }
-  function msg(id, text, ok) {
-    $(id).textContent = text;
+  // more: 文のうしろに出すボタン
+  function msg(id, text, ok, ...more) {
+    $(id).replaceChildren(text, ...more);
     $(id).className = 'msg ' + (ok ? 'ok' : 'ng');
   }
   // 戻せない操作は、同じ場所でもう一度だけ聞く。1 回目で言葉が変わり、「やめる」が出る（8 秒で元に戻る）
@@ -211,7 +212,7 @@
           word,
           // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
           ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
-          span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
+          span(...(w.local ? ['このパソコンだけ', 'badge no'] : w.published ? ['配布中', 'badge ok'] : [w.later ? '明日から送ります' : '確認待ち', 'badge wait'])),
           eye,
           btn('取り消す', () => send({ type: 'removeMyWord', value: w.value, kind: w.kind }))
         )
@@ -242,17 +243,20 @@
     e.preventDefault();
     const value = $('word-input').value.trim();
     if (!value) return;
-    const r = await send({ type: 'addWord', value, kind: 'spoiler' });
-    if (!r || !r.ok) {
-      const text = { too_short: '3 文字以上にしてください', too_long: '長すぎます' }[r && r.error] || '登録できませんでした';
-      return msg('word-msg', text, false);
-    }
-    $('word-input').value = '';
-    msg('word-msg', '登録しました', true);
+    if (await addWord({ value })) $('word-input').value = '';
   });
+  // 言葉は X の上・ポップアップと同じ（texts.js）。取り消しは、下の一覧でいつでもできる
+  async function addWord(m) {
+    const T = SF.TEXT.added;
+    const r = await send(Object.assign({ type: 'addWord', kind: 'spoiler' }, m));
+    const ok = !!r && r.ok;
+    const share = ok && r.common ? [btn(T.share, () => addWord({ value: r.word, share: true }))] : [];
+    msg('word-msg', ok ? T.say(r, SF.CONFIG.DAILY_LIMIT) : T.failed(r && r.error), ok, ...share);
+    return ok;
+  }
   lists.push(drawWords());
 
-  // ---- 端末のデータ ----
+  // ---- このパソコンのデータ ----
   function row(table, label, value) {
     const tr = document.createElement('tr');
     const th = document.createElement('th');

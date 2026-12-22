@@ -305,6 +305,7 @@
     text('c-authors', fmt(c.authors));
     text('c-mine', fmt(st.mine.spoiler + st.mine.related + st.mine.ff14));
     text('stats-sum', `ネタバレ語 ${fmt(c.spoiler)}`);
+    show('sync', !cur.ended); // 語の配布が終わったら、受け取るものがない
     text('sync-info', ago(st.shared && st.shared.fetchedAt) + (st.pending ? `・未送信 ${st.pending} 件` : ''));
   }
 
@@ -390,16 +391,21 @@
     $('toast').classList.remove('hidden');
     toastTimer = setTimeout(() => $('toast').classList.add('hidden'), ms);
   }
-  // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）
-  function toastHeld(word, ms) {
+  // 利用者が登録するのは「ネタバレ語」だけ。種類の切り替えはしない（2026-12-20 決定。関連語は運営のリストだけ）。
+  // 登録した結果を伝える。8 秒のあいだは取り消せる（みんなに送るのも 8 秒後）。言葉は X の上と同じ（texts.js）
+  const T = SF.TEXT.added;
+  function toastAdded(r) {
+    if (!r || !r.ok) return toast(T.failed(r && r.error));
     // 閉じている間は、自分の画面では隠れないことを書き添える（「登録したのに隠れない」と迷わないように）
     const note = cur && cur.level <= 0 ? '（いまは傘を閉じているので、自分の画面では隠しません）' : '';
-    toast(`「${word}」をネタバレ語に登録しました${note}`, {
-      ms: ms || 8000,
+    toast(T.say(r, SF.CONFIG.DAILY_LIMIT) + note, {
+      ms: r.holdMs || 8000,
       actions: [
-        ['取り消す', async () => {
-          await send({ type: 'changeHeld', value: word, kind: null });
-          toast(`「${word}」の登録を取り消しました`);
+        // 人の名前が、たまたまふだんの言葉と同じこともある
+        ...(r.common ? [[T.share, async () => toastAdded(await send({ type: 'addWordHeld', value: r.word, share: true }))]] : []),
+        [T.undo, async () => {
+          await send(r.local ? { type: 'removeMyWord', value: r.word } : { type: 'changeHeld', value: r.word, kind: null });
+          toast(T.undone(r.word));
           refresh();
         }],
       ],
@@ -418,15 +424,9 @@
     $('add-go').disabled = true;
     try {
       const r = await send({ type: 'addWordHeld', value, kind: 'spoiler' });
-      if (!r || !r.ok) {
-        const msg = r && { too_short: '3 文字以上で入れてください', too_long: '長すぎます' }[r.error];
-        toast(msg || '登録できませんでした');
-        return;
-      }
+      toastAdded(r);
+      if (!r || !r.ok) return;
       input.value = '';
-      if (r.error === 'rate_limited') toast('今日の送信上限に達したため、このパソコンだけに登録しました');
-      else if (r.held) toastHeld(r.word, r.holdMs);
-      else toast('登録しました');
       refresh();
     } finally {
       adding = false;

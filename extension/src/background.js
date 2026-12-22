@@ -5,12 +5,12 @@
 // - 外部登録サイトからのメッセージを受ける（externally_connectable。仕様 2.4）
 // - 計測データをまとめる（仕様 2.12 / 5.5）
 // storage.local への書き込みはここに集め、コンテンツスクリプトはメッセージで依頼する。
-importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/brand.js', 'shared/config.js', 'shared/remote-config.js', 'data/initial-lists.js');
+importScripts('shared/normalize.js', 'shared/obfuscate.js', 'shared/brand.js', 'shared/config.js', 'shared/remote-config.js', 'shared/shared-list.js', 'shared/common-words.js', 'data/everyday.js', 'data/initial-lists.js');
 
 const SF = globalThis.SF;
 const C = SF.CONFIG;
 const MAX_MANUAL_HIDDEN = 3000;
-const MAX_PENDING = 200;
+const MAX_PENDING = 2000; // 登録ページで一度にたくさん書ける。上限（1 日 50 語）を超えた分は、日をまたいで少しずつ送る
 
 // ---------- storage ヘルパー ----------
 
@@ -85,7 +85,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 });
 
 // manifest の content_scripts と同じものを、いま開いている X のタブに差し込む。
-// 入れた直後（install）と、X を見る許可が戻ったとき。更新のときは古いスクリプトと二重に動かないよう、何もしない
+// 入れた直後（install）・更新のとき（update）・X を見る許可が戻ったとき
 async function injectIntoOpenTabs() {
   if (!chrome.scripting || !chrome.tabs) return;
   const cs = chrome.runtime.getManifest().content_scripts[0];
@@ -123,12 +123,23 @@ async function currentConfig() {
   return SF.sanitizeConfig(remoteConfig && remoteConfig.body);
 }
 
+// 語の配布が終わったら（SF.ended）、登録も計測も送らない。終わったかどうかは遠隔設定の日付で決まるので、書き間違いや延長に
+// 気づけるよう、更新の確認だけは 1 日に 1 回続ける。30 日たったら、それもやめる
+const LISTEN_AFTER_END_MS = 30 * 24 * 60 * 60 * 1000;
+const isOver = (config) => SF.ended(config, Date.now() - LISTEN_AFTER_END_MS);
+const hasEnded = async () => SF.ended(await currentConfig());
+
 // X を開いていないときの同期間隔（遠隔設定）。X を表示している間はコンテンツスクリプトが確認を頼む
 async function setupAlarms() {
   const config = await currentConfig();
+  if (isOver(config)) {
+    await Promise.all(['sync', 'metrics'].map((name) => chrome.alarms.clear(name)));
+    return;
+  }
   const a = await chrome.alarms.get('sync');
-  if (!a || a.periodInMinutes !== config.idleSyncMinutes) {
-    chrome.alarms.create('sync', { periodInMinutes: config.idleSyncMinutes });
+  const every = SF.ended(config) ? 24 * 60 : config.idleSyncMinutes;
+  if (!a || a.periodInMinutes !== every) {
+    chrome.alarms.create('sync', { periodInMinutes: every });
   }
   if (!(await chrome.alarms.get('metrics'))) chrome.alarms.create('metrics', { periodInMinutes: 24 * 60 });
 }
@@ -136,7 +147,10 @@ async function setupAlarms() {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'sync') sync();
   if (alarm.name === 'metrics') sendMetrics();
-  if (alarm.name === 'turn') showState();
+  if (alarm.name === 'turn') {
+    showState();
+    setupAlarms(); // 語の配布が終わる時刻にも来る
+  }
 });
 
 // ---------- ツールバーの傘（ひらいた傘＝守っている、閉じた傘＝何も隠していない） ----------
@@ -195,8 +209,8 @@ async function api(path, body) {
   return data;
 }
 
-async function getJson(path) {
-  const res = await fetch(C.API_BASE + path, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+async function getJson(path, options) {
+  const res = await fetch(C.API_BASE + path, Object.assign({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, options));
   if (!res.ok) throw new Error('http_' + res.status);
   return res.json();
 }
@@ -211,41 +225,104 @@ function sync() {
 // 結果を返す: { ok: つながったか, changed: 新しい配布リストを受け取ったか }（ポップアップの「今すぐ更新」に出す）
 async function doSync() {
   const result = { ok: false, changed: false };
-  try {
-    const v = await getJson('/v1/version');
-    const { shared, remoteConfig } = await store.get(['shared', 'remoteConfig']);
-    if (!shared || shared.version !== v.list) {
-      result.changed = true;
-      // 版番号つきの URL にして、古いキャッシュを使わない
-      const data = await getJson(`/v1/list?v=${encodeURIComponent(v.list)}`);
-      await store.set({
-        shared: {
-          version: data.version,
-          spoiler: data.spoiler,
-          related: data.related,
-          authors: data.authors,
-          posts: data.posts, // 「ネタバレが見えた」が 2 人以上そろった投稿の ID（2026-12-20 追加）
-          counts: data.counts,
-        },
-      });
-    }
-    if (v.config && (!remoteConfig || remoteConfig.version !== v.config)) {
-      const data = await getJson(`/v1/config?v=${encodeURIComponent(v.config)}`);
-      await store.set({ remoteConfig: { version: data.version, body: data.config } });
-      await setupAlarms();
-    } else if (!v.config && remoteConfig) {
-      // サーバーの設定が消えたら同梱の初期値に戻す
-      await store.remove('remoteConfig');
-      await setupAlarms();
-    }
-    // 最終確認の時刻は別のキーに置く（判定に使うキーを毎回書き換えないため）
-    await store.set({ syncInfo: { checkedAt: Date.now() } });
-    result.ok = true;
-  } catch (e) {
-    console.warn('[spoiler-umbrella] sync failed', e);
+  if (isOver(await currentConfig())) {
+    await setupAlarms();
+    return result;
   }
-  await flushPending();
+  const failed = (e) => {
+    console.warn('[spoiler-umbrella] sync failed', e);
+    return 'failed';
+  };
+  const v = await getJson('/v1/version').catch(failed);
+  if (v !== 'failed') {
+    if (v && Number.isFinite(v.list) && v.list > 0) {
+      // 遠隔設定が先。緊急停止と提供の終わりは、一覧がこわれているときも必ず届くようにする
+      const config = await pullConfig(v).catch(failed);
+      const list = await pullList(v).catch(failed);
+      result.changed = list === true;
+      result.ok = config !== 'failed' && list !== 'failed';
+      // 最終確認の時刻は別のキーに置く（判定に使うキーを毎回書き換えないため）
+      if (result.ok) await store.set({ syncInfo: { checkedAt: Date.now() } });
+    } else failed(new Error('bad_version'));
+  }
+  // たまった報告は、一覧を受け取ったあとで送る（1 件でも届かなければやめるので、待つのは長くても 10 秒）
+  await flushPending().catch(failed);
   return result;
+}
+
+async function pullConfig(v) {
+  const { remoteConfig } = await store.get('remoteConfig');
+  if (v.config && (!remoteConfig || remoteConfig.version !== v.config)) {
+    const data = await getJson(`/v1/config?v=${encodeURIComponent(v.config)}`);
+    await store.set({ remoteConfig: { version: data.version, body: data.config } });
+    await setupAlarms();
+  } else if (!v.config && remoteConfig) {
+    // サーバーの設定が消えたら同梱の初期値に戻す
+    await store.remove('remoteConfig');
+    await setupAlarms();
+  }
+}
+
+// 配布リスト。新しい一覧を受け取ったら true。
+// こわれた一覧が届いた版は控えておき、10 分は取り直さない（確認のたびに同じ一覧を受け取り続けないように）
+const BAD_LIST_MS = 10 * 60 * 1000;
+async function pullList(v) {
+  const { shared } = await store.get('shared');
+  if (shared && shared.version === v.list) {
+    // 版が同じでも、期限の過ぎた取り置きは片付ける
+    const kept = SF.decode(shared.kept, {});
+    const left = SF.keepVanished([], [], kept, Date.now());
+    if (Object.keys(left).length !== Object.keys(kept).length) await store.set({ shared: Object.assign({}, shared, { kept: SF.encode(left) }) });
+    return false;
+  }
+  const { badList } = await chrome.storage.session.get('badList');
+  if (badList && badList.v === v.list && Date.now() - badList.t < BAD_LIST_MS) throw new Error('bad_list');
+  // 版番号つきの URL にして、古いキャッシュを使わない。こわれていた版は、ブラウザーの控え（1 日もつ）も使わずに取り直す
+  const data = await getJson(`/v1/list?v=${encodeURIComponent(v.list)}`, badList ? { cache: 'reload' } : {});
+  const next = intake(shared, data);
+  if (!next) {
+    await chrome.storage.session.set({ badList: { v: v.list, t: Date.now() } });
+    throw new Error('bad_list');
+  }
+  if (badList) await chrome.storage.session.remove('badList');
+  await store.set({ shared: next });
+  return true;
+}
+
+// 届いた一覧を確かめて、保存する形にする。こわれていれば null（いまの一覧を使い続ける。shared-list.js）
+function intake(shared, data) {
+  // 初めて受け取るときは、同梱の一覧とくらべる（空の一覧が届いて、同梱の語まで使わなくなるのを防ぐ）
+  const base = shared || SF.INITIAL_LISTS;
+  const prev = {};
+  for (const k of ['spoiler', 'related', 'authors', 'posts']) {
+    const list = SF.decode(base[k], []);
+    prev[k] = Array.isArray(list) ? list : [];
+  }
+  const next = SF.readSharedList(data, prev);
+  if (!next) return null;
+  const now = Date.now();
+  // 運営の語が必ず入っているので、ネタバレ語が 1 つもない一覧は、サーバーの不調とみなして前の語のまま使う
+  if (!next.spoiler.length) next.spoiler = prev.spoiler;
+  // FF14の話題の語・FF14 勢・投稿の一覧が急に半分より減ったときは、1 日だけ前の一覧も足して使う
+  const shrunkAt = shared && shared.shrunkAt;
+  const odd = ['related', 'authors', 'posts'].some((k) => SF.listShrunk(prev[k], next[k]));
+  const hold = odd && !(shrunkAt && now - shrunkAt > SF.KEEP_VANISHED_MS);
+  const both = (k) => (hold ? [...new Set([...next[k], ...prev[k]])] : next[k]);
+  // 運営が消した語（サーバーが dropped で知らせる）は、取り置かずにすぐ外す
+  const dropped = SF.decode(data.dropped, []);
+  return Object.assign(
+    {
+      version: next.version,
+      spoiler: SF.encode(next.spoiler),
+      related: SF.encode(both('related')),
+      authors: SF.encode(both('authors')),
+      posts: SF.encode(both('posts')), // 「ネタバレが見えた」が 2 人以上そろった投稿の ID（2026-12-20 追加）
+      // 初めて受け取るときは取り置かない（同梱の語のうち、運営がもう消した語まで隠し続けないように）
+      kept: SF.encode(SF.keepVanished(shared ? prev.spoiler : [], next.spoiler, SF.decode(shared && shared.kept, {}), now, Array.isArray(dropped) ? dropped : [])),
+      counts: next.counts,
+    },
+    hold ? { shrunkAt: shrunkAt || now } : {}
+  );
 }
 
 // X を表示している間の確認。短い間隔で何度も頼まれても、サーバーへは 25 秒に 1 回まで
@@ -254,7 +331,9 @@ async function check() {
   const config = await currentConfig();
   if (SF.ended(config)) return { ok: true, skipped: 'ended' };
   const { lastCheck } = await chrome.storage.session.get('lastCheck');
-  if (lastCheck && Date.now() - lastCheck < MIN_CHECK_MS) return { ok: true, skipped: 'throttled' };
+  // X の窓を選び直すたびにも頼まれるので、遠隔設定の間隔（checkSeconds）より短い間隔では行かない。5 秒はタイマーのずれの分
+  const gap = Math.max(MIN_CHECK_MS, config.checkSeconds * 1000 - 5000);
+  if (lastCheck && Date.now() - lastCheck < gap) return { ok: true, skipped: 'throttled' };
   await chrome.storage.session.set({ lastCheck: Date.now() });
   await sync();
   return { ok: true };
@@ -269,6 +348,7 @@ function nextDay() {
 
 // 送れなかった報告は取っておき、次の同期で送り直す
 async function report(kind, value, action) {
+  if (await hasEnded()) return { ok: false, error: 'ended' };
   const uid = await getUid();
   // 同じ語の未送信の報告は、新しい報告で置き換える（古い「登録」が後から届いて取り消しを上書きしないように）
   await serial(async () => {
@@ -280,22 +360,71 @@ async function report(kind, value, action) {
   try {
     return await api('/v1/report', { uid, kind, value, action });
   } catch (e) {
-    // 上限に当たった「取り消し」「間違い」は、日付が変わってから送り直す（以前は捨てていたので、
-    // 語をまとめて取り消すと 50 件より先が、みんなのリストに残ったままになっていた）。
-    // 「登録」は、このパソコンだけに登録したと画面で伝えるので、送り直さない
-    const later = e.status === 429 && action !== 'add';
+    // つながらない・サーバーの不調（5xx）は次の確認で、上限（429）は日付が変わってから送り直す。ほかの 4xx は、送り直しても通らない
+    const later = e.status === 429;
     if (e.status && e.status < 500 && !later) return { ok: false, error: e.message };
-    await serial(async () => {
-      const { pending } = await store.get('pending');
-      const list = SF.decode(pending, []);
-      list.push(later ? { kind, value, action, dueAt: nextDay() } : { kind, value, action });
-      await store.set({ pending: SF.encode(list.slice(-MAX_PENDING)) });
-    });
-    return { ok: false, error: later ? 'rate_limited' : 'offline', queued: true };
+    await enqueue(later ? { kind, value, action, dueAt: nextDay() } : { kind, value, action });
+    return { ok: false, error: later ? 'rate_limited' : 'offline', queued: true, later };
   }
 }
 
-async function flushPending() {
+// 自分から出す 1 票（登録・「間違い」）。1 日の上限（50 件）に数え、使い切っていたら、日付が変わってから自動で送る
+// hold: 8 秒待ってから送る（その間は取り消せる） / defer: サーバーに届いていないので、送らずに控えるだけにする
+async function vote(kind, value, action, { hold = false, defer = false } = {}) {
+  if (await hasEnded()) return { ok: false, error: 'ended' };
+  if (!(await takeDailyQuota())) {
+    await enqueue({ kind, value, action, dueAt: nextDay(), quota: 1 });
+    return { ok: false, error: 'rate_limited', queued: true, later: true };
+  }
+  if (hold) {
+    await holdReport(kind, value);
+    return { ok: true, held: true };
+  }
+  if (defer) {
+    await enqueue({ kind, value, action });
+    return { ok: false, error: 'offline', queued: true };
+  }
+  return report(kind, value, action);
+}
+
+async function enqueue(item) {
+  await serial(async () => {
+    const list = SF.decode((await store.get('pending')).pending, []).filter((p) => !(p.kind === item.kind && p.value === item.value));
+    list.push(item);
+    await store.set({ pending: SF.encode(capPending(list)) });
+  });
+}
+// 多すぎるときは、投稿と FF14 勢の報告から先に捨てる（語の登録は、送れるまで取っておく）
+function capPending(list) {
+  let over = list.length - MAX_PENDING;
+  if (over <= 0) return list;
+  const isWord = (p) => p.kind === 'spoiler' || p.kind === 'related';
+  const kept = list.filter((p) => isWord(p) || --over < 0);
+  return kept.slice(-MAX_PENDING);
+}
+
+// 続けて呼ばれても同じ報告を 2 度送らないよう、送る処理は 1 つにまとめ、送っている間に頼まれたら終わってからもう 1 回だけ回す
+const FLUSH_MAX = 20;
+let flushing = null;
+let flushAgain = false;
+function flushPending() {
+  if (flushing) {
+    flushAgain = true;
+    return flushing;
+  }
+  flushing = (async () => {
+    do {
+      flushAgain = false;
+      await flushOnce();
+    } while (flushAgain);
+  })().finally(() => (flushing = null));
+  return flushing;
+}
+
+// 1 回に送るのは 20 件まで。1 件でも届かなければそこでやめる（サーバーが苦しいときに、たまった分をぶつけない。
+// 答えないサーバーを 1 件ごとに 10 秒ずつ待たない）
+async function flushOnce() {
+  if (await hasEnded()) return;
   const { pending } = await store.get('pending');
   const list = SF.decode(pending, []);
   if (!list.length) return;
@@ -303,28 +432,36 @@ async function flushPending() {
   const key = (p) => `${p.kind}\u0000${p.value}\u0000${p.action}\u0000${p.dueAt || ''}`;
   const rest = new Map(); // まだ残すもの（鍵 → 残す形）。送れたものは入れない
   const now = Date.now();
-  let limited = false;
+  let sent = 0;
+  let down = false; // つながらない: 残りは次の確認で
+  let limited = false; // 上限: 残りは日付が変わってから
   for (const item of list) {
     // 登録直後の 8 秒は送らずに待つ（その間は手元で取り消せる。仕様 2.16）
-    if (item.dueAt && item.dueAt > now) {
+    if ((item.dueAt && item.dueAt > now) || down || sent >= FLUSH_MAX) {
       rest.set(key(item), item);
       continue;
     }
-    const { kind, value, action } = item;
+    const { kind, value, action, quota } = item;
+    // きのうの上限で送れなかった語は、送れた日の 1 件に数える（届かなかった分は数えない）
+    if (!limited && quota && (await dailyLeft()) <= 0) limited = true;
     if (!limited) {
       try {
         await api('/v1/report', { uid, kind, value, action });
+        sent++;
+        if (quota) await takeDailyQuota();
         continue;
       } catch (e) {
-        // 上限に当たったら、残りも今日は通らない。まとめて翌日に回す
         if (e.status === 429) limited = true;
         else {
-          if (!e.status || e.status >= 500) rest.set(key(item), item);
+          if (!e.status || e.status >= 500) {
+            down = true;
+            rest.set(key(item), item);
+          }
           continue;
         }
       }
     }
-    rest.set(key(item), { kind, value, action, dueAt: nextDay() });
+    rest.set(key(item), Object.assign({}, item, { dueAt: nextDay() }));
   }
   // 送っている間に増えた・取り消された分を反映してから書き戻す
   await serial(async () => {
@@ -352,7 +489,7 @@ async function holdReport(kind, value) {
   await serial(async () => {
     const list = SF.decode((await store.get('pending')).pending, []).filter((p) => !(p.kind === kind && p.value === value));
     list.push({ kind, value, action: 'add', dueAt: Date.now() + HOLD_MS });
-    await store.set({ pending: SF.encode(list.slice(-MAX_PENDING)) });
+    await store.set({ pending: SF.encode(capPending(list)) });
   });
   scheduleHeldFlush(HOLD_MS);
 }
@@ -397,7 +534,12 @@ async function changeHeld(raw, kind) {
   return { ok: true, kind: kind || null };
 }
 
-// 1 日の送信上限（手元の分）。上限を超えたら手元にだけ登録する
+// 1 日の送信上限（手元の分）の残り
+async function dailyLeft() {
+  const { daily } = await store.get('daily');
+  return C.DAILY_LIMIT - (daily && daily.day === today() ? daily.count : 0);
+}
+// 1 日の送信上限（手元の分）に数える。使い切っていたら false
 async function takeDailyQuota() {
   return serial(async () => {
     const { daily } = await store.get('daily');
@@ -419,25 +561,51 @@ function validWord(raw) {
   return { value: v };
 }
 
-async function addWord(raw, kind = 'spoiler', { hold = false } = {}) {
+// みんなに配ると、関係のない投稿まで一斉に隠れてしまう語か: ふだんの投稿にもよく出る言葉と、FF14の話題の語
+// （話題の語は開発者の一覧にもう入っていて、画像だけを隠している。ネタバレ語にすると、話題の投稿がまるごと隠れる）
+async function isCommon(value) {
+  if (SF.isEveryday(value)) return true;
+  const { shared } = await store.get('shared');
+  return listOf(shared, 'related').includes(value);
+}
+// みんなのリスト。まだ一度も受け取っていないときは、同梱の一覧
+const listOf = (shared, kind) => SF.decode((shared && shared.version ? shared : SF.INITIAL_LISTS)[kind], []);
+
+// share: ありふれた言葉でも、本人が「みんなにも登録する」を選んだ
+async function addWord(raw, kind = 'spoiler', { hold = false, share = false, defer = false } = {}) {
   if (kind !== 'spoiler' && kind !== 'related') return { ok: false, error: 'bad_kind' };
   const { value, error } = validWord(raw);
   if (error) return { ok: false, error };
+  const word = String(raw).trim().slice(0, 100);
+  // ありふれた言葉と、語の配布が終わったあとの登録は、このパソコンでだけ使う
+  const common = !share && kind === 'spoiler' && (await isCommon(value));
+  const local = common || (await hasEnded());
   // 本人の環境ではすぐに隠れ始める（仕様 2.9 の 1）
   await serial(async () => {
     const { myWords } = await store.get('myWords');
     const list = SF.decode(myWords, []).filter((w) => !(w.v === value && w.kind === kind));
     // v は判定用（表記をそろえた形）、raw は一覧に出すための入力どおりの形
-    list.push({ v: value, raw: String(raw).trim().slice(0, 100), kind, t: Date.now() });
+    // local は、みんなには送っていない語
+    list.push(Object.assign({ v: value, raw: word, kind, t: Date.now() }, local ? { local: 1 } : {}));
     await store.set(Object.assign({ myWords: SF.encode(list) }, await unignore(value)));
   });
-  if (!(await takeDailyQuota())) return { ok: true, local: true, error: 'rate_limited' };
-  if (hold) {
-    await holdReport(kind, value);
-    return { ok: true, held: true, holdMs: HOLD_MS, word: String(raw).trim().slice(0, 100), kind };
+  if (local) return { ok: true, local: true, word, kind, ...(common ? { common: true } : { error: 'ended' }) };
+  // このパソコンではもう隠しているので、送れなくても ok
+  const res = await vote(kind, value, 'add', { hold, defer });
+  return Object.assign({}, res, { ok: true, word, kind }, res.held ? { holdMs: HOLD_MS } : {});
+}
+
+// 登録サイトから、まとめて登録する。1 件でもサーバーに届かなければ、残りは控えるだけにする
+// （答えないサーバーを 1 語ごとに 10 秒ずつ待つと、100 語で 16 分かかる）
+async function addWords(words, kind) {
+  const results = [];
+  let defer = false;
+  for (const w of words) {
+    const r = await addWord(w, kind, { defer });
+    if (r.queued && r.error === 'offline') defer = true;
+    results.push(r);
   }
-  const res = await report(kind, value, 'add');
-  return { ok: true, reporters: res.reporters, published: res.published, queued: res.queued, error: res.error };
+  return results;
 }
 
 async function removeMyWord(raw, kind) {
@@ -449,7 +617,7 @@ async function removeMyWord(raw, kind) {
     removed = list.filter((w) => w.v === value && (!kind || w.kind === kind));
     await store.set({ myWords: SF.encode(list.filter((w) => !removed.includes(w))) });
   });
-  for (const w of removed) await report(w.kind, w.v, 'retract');
+  for (const w of removed) if (!w.local) await report(w.kind, w.v, 'retract');
   return { ok: true, removed: removed.length };
 }
 
@@ -457,7 +625,7 @@ async function clearMyWords() {
   const { myWords } = await store.get('myWords');
   const list = SF.decode(myWords, []);
   await store.set({ myWords: SF.encode([]) });
-  for (const w of list) await report(w.kind, w.v, 'retract');
+  for (const w of list) if (!w.local) await report(w.kind, w.v, 'retract');
   return { ok: true, removed: list.length };
 }
 
@@ -479,7 +647,7 @@ async function reportWrong(words) {
   });
   await addMetrics({ reports: { wrongWord: 1 } });
   // 票を入れるのはネタバレ語だけ。FF14の話題の語は運営のリストだけなので、票を送っても何も変わらない
-  for (const v of values) if (await takeDailyQuota()) await report('spoiler', v, 'wrong');
+  for (const v of values) await vote('spoiler', v, 'wrong');
   return { ok: true };
 }
 
@@ -500,7 +668,7 @@ async function undoWrong() {
   if (!undo) return { ok: false };
   await addMetrics({ reports: { wrongWord: -1 } });
   for (const v of undo.values) {
-    const mine = undo.mine.some((m) => m.v === v && m.kind === 'spoiler');
+    const mine = undo.mine.some((m) => m.v === v && m.kind === 'spoiler' && !m.local);
     await report('spoiler', v, mine ? 'add' : 'retract');
   }
   return { ok: true };
@@ -554,11 +722,10 @@ async function setAuthor(handle, isFF14) {
     await store.set(patch);
   });
   if (isFF14 === true || isFF14 === false) {
-    if (await takeDailyQuota()) {
-      const res = await report('author', h, isFF14 ? 'add' : 'wrong');
-      return { ok: true, reporters: res.reporters };
-    }
-  } else if (had) {
+    const res = await vote('author', h, isFF14 ? 'add' : 'wrong');
+    return { ok: true, reporters: res.reporters };
+  }
+  if (had) {
     // 取り消したら、前に送った票も取り下げる（以前は手元だけ戻り、みんなのリストには票が残っていた）
     await report('author', h, 'retract');
   }
@@ -656,7 +823,7 @@ async function hidePost(id) {
       list.push(id);
       await store.set({ manualHidden: list.slice(-MAX_MANUAL_HIDDEN) });
     });
-    if (/^[0-9]{1,25}$/.test(String(id)) && (await takeDailyQuota())) await holdReport('post', String(id));
+    if (/^[0-9]{1,25}$/.test(String(id))) await vote('post', String(id), 'add', { hold: true });
   }
   await addMetrics({ reports: { leak: 1 } });
   return { ok: true };
@@ -716,7 +883,7 @@ async function addMetrics(delta) {
 
 // X のタブから届いた分。ids は、はじいた（隠した・画像を覆った）投稿の ID。
 // ポップアップの「これまでにはじいた投稿」は、X を読み込み直しても同じ投稿を二重に数えないように数える。
-// 見た ID はブラウザーを閉じるまでメモリーに持つだけで、端末にもサーバーにも残さない
+// 見た ID はブラウザーを閉じるまでメモリーに持つだけで、パソコンにもサーバーにも残さない
 const MAX_HIT_IDS = 3000;
 async function addTabMetrics({ ids, ...delta }) {
   return serial(async () => {
@@ -737,9 +904,10 @@ async function addTabMetrics({ ids, ...delta }) {
 // ユーザーが「匿名で送る」を選んだ場合だけ、1 日 1 回送る（仕様 5.5）
 async function sendMetrics() {
   const { settings, metrics } = await store.get(['settings', 'metrics']);
-  if (!settings || !settings.sendMetrics || !metrics) return;
+  const config = await currentConfig();
+  if (!settings || !settings.sendMetrics || !metrics || SF.ended(config)) return;
   try {
-    const level = SF.effectiveLevel(settings, await currentConfig());
+    const level = SF.effectiveLevel(settings, config);
     await api('/v1/metrics', { uid: await getUid(), metrics: Object.assign({ level }, metrics) });
   } catch (e) {
     console.warn('[spoiler-umbrella] metrics failed', e);
@@ -829,7 +997,7 @@ const handlers = {
     chrome.runtime.openOptionsPage();
     return { ok: true };
   },
-  addWord: (m) => addWord(m.value, m.kind || 'spoiler'),
+  addWord: (m) => addWord(m.value, m.kind || 'spoiler', { share: !!m.share }),
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
   clearMyWords: () => clearMyWords(),
   reportWrong: (m) => reportWrong(m.words),
@@ -840,8 +1008,8 @@ const handlers = {
   unhidePost: (m) => unhidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
   reportPostWrong: async (m) => {
-    if (!/^[0-9]{1,25}$/.test(String(m.id || '')) || !(await takeDailyQuota())) return { ok: false };
-    return report('post', String(m.id), 'wrong');
+    if (!/^[0-9]{1,25}$/.test(String(m.id || ''))) return { ok: false };
+    return vote('post', String(m.id), 'wrong');
   },
   relatedPost: (m) => relatedPost(m.handle, m.id).then(() => ({ ok: true })),
   // content.js が 2 秒ぶんまとめて送る形
@@ -859,7 +1027,8 @@ const handlers = {
   // 設定ページ用。自分が入力した語だけを返す（共有リストは返さない）。
   // 状態は配布リストに入っているかを手元で調べる（件数は出さない。仕様 2.16）
   listMyWords: async () => {
-    const { myWords, shared } = await store.get(['myWords', 'shared']);
+    const { myWords, shared, pending } = await store.get(['myWords', 'shared', 'pending']);
+    const later = new Set(SF.decode(pending, []).filter((p) => p.action === 'add' && p.dueAt > Date.now() + HOLD_MS).map((p) => `${p.kind}\u0000${p.value}`));
     const published = {
       spoiler: new Set(SF.decode(shared && shared.spoiler, [])),
       related: new Set(SF.decode(shared && shared.related, [])),
@@ -872,10 +1041,12 @@ const handlers = {
         kind: w.kind,
         t: w.t,
         published: !!(published[w.kind] && published[w.kind].has(w.v)),
+        local: !!w.local, // みんなには送っていない（ありふれた言葉・配布が終わったあとの登録）
+        later: later.has(`${w.kind}\u0000${w.v}`), // 1 日の上限を超えたので、明日から送る
       })),
     };
   },
-  addWordHeld: (m) => addWord(m.value, m.kind || 'spoiler', { hold: true }),
+  addWordHeld: (m) => addWord(m.value, m.kind || 'spoiler', { hold: true, share: !!m.share }),
   changeHeld: (m) => changeHeld(m.value, m.kind || null),
   markKnown: (m) => markKnown(m.words),
   unmarkKnown: (m) => unmarkKnown(m.value === undefined ? null : m.value),
@@ -886,7 +1057,8 @@ const handlers = {
   // 設定ページ用。listed は、隠さない人のうち、みんなのリストに FF14 勢として入っている人
   listManualAuthors: async () => {
     const { manualAuthors, trustedAuthors, shared } = await store.get(['manualAuthors', 'trustedAuthors', 'shared']);
-    const all = new Set(SF.decode(shared && shared.version ? shared.authors : SF.INITIAL_LISTS.authors, []));
+    // 語の配布が終わったら、まちがいの報告は受け付けていないので、だれも listed にしない
+    const all = new Set((await hasEnded()) ? [] : listOf(shared, 'authors'));
     const trusted = trustedAuthors || {};
     return { ok: true, authors: manualAuthors || {}, trusted, listed: Object.keys(trusted).filter((h) => all.has(h)) };
   },
@@ -896,11 +1068,19 @@ const handlers = {
   resetAll: async () => {
     // 途中の書き込みが、消したあとに古い内容を書き戻さないよう、順番待ちに入れて消す
     relatedBuffer.clear();
+    // みんなのリストと遠隔設定は、この人のデータではないので残す（消すと、次につながるまで同梱の語しか隠せない）。
+    // 版を古くしておき、つながったら取り直す
     await serial(async () => {
-      const { settings } = await store.get('settings');
+      const { settings, shared, remoteConfig } = await store.get(['settings', 'shared', 'remoteConfig']);
       await chrome.storage.local.clear();
-      await chrome.storage.session.remove(['hitIds', 'wrongUndo']);
-      await store.set({ settings: Object.assign({ sendMetrics: false }, settings) });
+      await chrome.storage.session.remove(['hitIds', 'wrongUndo', 'badList', 'lastCheck']);
+      await store.set(
+        Object.assign(
+          { settings: Object.assign({ sendMetrics: false }, settings) },
+          shared ? { shared: Object.assign({}, shared, { version: -1 }) } : {},
+          remoteConfig ? { remoteConfig } : {}
+        )
+      );
     });
     await getUid();
     sync();
@@ -938,9 +1118,7 @@ const externalHandlers = {
   },
   addWords: async (m) => {
     const words = Array.isArray(m.words) ? m.words.slice(0, 100) : [];
-    const results = [];
-    for (const w of words) results.push(await addWord(w, m.kind === 'related' ? 'related' : 'spoiler'));
-    return { ok: true, results };
+    return { ok: true, results: await addWords(words, m.kind === 'related' ? 'related' : 'spoiler') };
   },
   // 自分が登録した語の一覧（本人が入力したものだけ。共有リストは返さない）。状態は配布中か確認待ちだけ
   listMyWords: () => handlers.listMyWords(),
