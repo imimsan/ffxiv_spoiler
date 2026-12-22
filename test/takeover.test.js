@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { open, sleep, closeAll, run } = require('./content-harness.js');
+const { page } = require('./e2e/fixture.js');
 
 test.after(closeAll);
 
@@ -41,3 +42,24 @@ test('更新で前の版が切れたタブでは、前の版が片付けて、�
   assert.equal(covers(h), 1, 'カバーは 1 枚');
   assert.equal(h.w.document.querySelectorAll('.sf-menu-btn').length, 2, '傘のボタンも 1 つずつ');
 });
+
+// 0.2.x は交代の合図を知らず、外から止められない。傘を閉じていたタブには sf-on が無いので、足した style の有無で見分ける。
+// 見落とすと 2 つが混ざって動き、タブを切り替えたときに、古い版がこちらのカバーをはがしていた
+for (const level of [0, 3]) {
+  test(`0.2.x が残っているタブでは始めない。傘がひらいているときだけ、読み込み直しを案内する（強さ ${level}）`, async () => {
+    const html = page({ tweets: posts })
+      .replace('<html lang="ja">', `<html lang="ja"${level ? ' class="sf-on"' : ''}>`)
+      .replace('</head>', '<style data-sf="dynamic"></style></head>')
+      .replaceAll('<article data-testid="tweet"', '<article data-sf-done="1" data-sf-action="show" data-testid="tweet"');
+    const h = await open({ html, settings: { level, levelChosen: true } });
+    const bars = () => h.w.document.querySelectorAll('.sf-stop').length;
+    await sleep(500);
+    assert.equal(covers(h), 0);
+    assert.equal(bars(), level ? 1 : 0);
+    if (level) return;
+    await h.set({ settings: { level: 3, levelChosen: true } });
+    await until(bars, 3000);
+    assert.equal(bars(), 1, 'ひらいたら案内する');
+    assert.equal(covers(h), 0);
+  });
+}

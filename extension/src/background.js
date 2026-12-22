@@ -96,17 +96,18 @@ async function injectIntoOpenTabs() {
   } catch (e) {
     return;
   }
-  for (const tab of tabs) {
-    if (tab.discarded || !tab.id) continue;
+  // 1 つずつ待たない: 省エネで凍結されたタブは、起きるまで返事をしない（順に待つと、うしろのタブに新しい版が届かない）
+  await Promise.all(tabs.map(async (tab) => {
+    if (tab.discarded || !tab.id) return;
     // もう動いているタブには、重ねて差し込まない
-    if (await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }).catch(() => null)) continue;
+    if (await chrome.tabs.sendMessage(tab.id, { type: 'tabCount' }).catch(() => null)) return;
     try {
       await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: cs.css });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: cs.js });
     } catch (e) {
       // 読み込み中やエラーページのタブは、次に開いたときに manifest の方で動く
     }
-  }
+  }));
 }
 
 // X を見る許可が戻ったら（ポップアップの「X を見ることを許可する」）、開いている X のタブにすぐ効かせる

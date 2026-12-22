@@ -129,6 +129,7 @@ function open({ data = {}, session = {}, server = () => ({ status: 503, body: {}
   vm.runInContext(fs.readFileSync(path.join(SRC, 'background.js'), 'utf8'), sandbox, { filename: 'background.js' });
 
   const h = {
+    chrome,
     data,
     session,
     calls,

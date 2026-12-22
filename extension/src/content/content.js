@@ -14,10 +14,27 @@
   // 拡張機能とつながっているか。更新・停止・削除のあとも、開いたままのタブのスクリプトは動き続けるが、新しい登録も設定も届かない
   const alive = () => !!(chrome.runtime && chrome.runtime.id);
   // 前の版が残っていれば、片付けて終わってもらう（下の retire）。同じ版がもう動いているとき（開きかけのタブに、背景からの差し込みと
-  // manifest の両方が来ることがある）・片付け方を知らない古い版が残っているときは、二重に隠さないよう、こちらは始めない
+  // manifest の両方が来ることがある）は、二重に隠さないよう、こちらは始めない
   const hello = new CustomEvent('sf-takeover', { cancelable: true });
   document.dispatchEvent(hello);
-  if (hello.defaultPrevented || html.classList.contains('sf-on')) return;
+  if (hello.defaultPrevented) return;
+  // 0.2.x は合図を知らず、外からも止められない。混ざって動くと、こちらのカバーをあとからはがされるので、始めない。
+  // （傘を閉じていたタブには sf-on が付いていないので、足した style の有無でも見分ける）
+  // 傘がひらいているあいだは、読み込み直してもらうよう、画面の上で知らせる
+  if (html.classList.contains('sf-on') || document.querySelector('style[data-sf="dynamic"]')) {
+    const { stale } = SF.TEXT;
+    const tell = async () => {
+      const s = await chrome.storage.local.get(['settings', 'remoteConfig']).catch(() => null);
+      if (!s || document.querySelector('.sf-stop') || SF.umbrellaState(s.settings || {}, SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body)) !== 'on') return;
+      const bar = el('div', 'sf-stop');
+      bar.setAttribute('role', 'alert');
+      bar.append(icon('umbrella'), el('span', 'sf-msg', stale.msg(SF.CONFIG.APP_NAME)), button(stale.reload, () => location.reload(), 'small'), button(stale.later, () => bar.remove(), 'small'));
+      html.appendChild(bar);
+    };
+    chrome.storage.onChanged.addListener((c, area) => area === 'local' && c.settings && tell());
+    tell();
+    return;
+  }
 
   // 読み込み直後から安全側: 設定を読むまで、投稿は見えないようにしておく
   html.classList.add('sf-on', 'sf-hide-trends');
