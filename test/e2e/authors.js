@@ -80,6 +80,9 @@ const TWEETS = [
     // FF14 勢ではない人: 「FF14 勢に登録」だけ
     assert.deepEqual(await menuFor(2), ['@other_one を FF14 勢に登録']);
     // 自動判定（表示名の @ワールド名）で FF14 勢の人: 「FF14 勢から外す」だけ
+    // 強さ 4 からは、自動で見つけた人の投稿もまるごと隠れる。「表示する」で見てから、メニューを見る
+    assert.equal((await actions())[3], 'hide');
+    await p.locator('article').nth(3).locator('.sf-ph button:has-text("表示する")').click();
     assert.deepEqual(await menuFor(3), ['@hikaru_t を FF14 勢から外す']);
     await p.click('.sf-menu >> text=@hikaru_t を FF14 勢から外す');
     await p.waitForSelector('.sf-toast >> text=FF14 勢から外しました');

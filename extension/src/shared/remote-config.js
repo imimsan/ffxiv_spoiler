@@ -128,7 +128,9 @@
     let level = chosen ? s.level : (config || DEFAULT_CONFIG).defaultLevel;
     if (chosen && level === 0) {
       const at = reopenTime(s, config);
-      if (at === null || now < at) return 0;
+      // 閉じた時刻が「これから」になっている = 時計が戻った。長く閉じたままにせず、ひらく（迷ったら隠すほうへ）
+      const clockBack = Number.isFinite(s.offUntil) && s.offAt > now + 60000;
+      if (!clockBack && (at === null || now < at)) return 0;
       level = reopenLevel(s, config);
     }
     return now >= startTime(config) ? Math.max(level, validLevel(s.startLevel)) : level;
@@ -140,17 +142,19 @@
     const s = settings || {};
     const times = [Date.parse((config || DEFAULT_CONFIG).endDate)];
     if (s.levelChosen && s.level === 0) times.push(reopenTime(s, config));
-    if (validLevel(s.startLevel)) times.push(startTime(config));
+    times.push(startTime(config)); // 予約した人は強くなり、していない人には強さを聞く（content.js の askStart）
     const next = times.filter((t) => Number.isFinite(t) && t > now);
     return next.length ? Math.min(...next) : null;
   }
 
   /** 傘の状態: 'on'（守っている）| 'off'（閉じている）| 'cleared'（クリアした）| 'stopped'（緊急停止・提供の終わり） */
   function umbrellaState(settings, config, now = Date.now()) {
-    if (stopState(config, now)) return 'stopped';
-    if (effectiveLevel(settings, config, now) > 0) return 'on';
+    const on = effectiveLevel(settings, config, now) > 0;
+    // クリアした人は、停止中でも「クリアした」のまま（控えた投稿を読めるように）。
     // 始まる前にクリアした人はいない（以前の版は、閉じるたびに clearedAt を付けていた）
-    return settings && settings.clearedAt >= startTime(config) ? 'cleared' : 'off';
+    if (!on && settings && settings.clearedAt >= startTime(config)) return 'cleared';
+    if (stopState(config, now)) return 'stopped';
+    return on ? 'on' : 'off';
   }
 
   /**
@@ -173,15 +177,20 @@
     return next;
   }
 
-  /** 止まっているか。戻り値: null（動いている）| { reason: 'ended' | 'disabled', message } */
-  function stopState(config, now = Date.now()) {
+  /** 緊急停止中か。戻り値: null（動いている）| { reason: 'disabled', message } */
+  function stopState(config) {
     const c = config || DEFAULT_CONFIG;
-    if (c.disabled) return { reason: 'disabled', message: c.disabledMessage || '' };
-    // 遠隔の終了日が読めなくても、同梱の終了日で止まる
-    const end = Date.parse(c.endDate);
-    const fallbackEnd = Date.parse(DEFAULT_CONFIG.endDate);
-    if (now >= (Number.isNaN(end) ? fallbackEnd : end)) return { reason: 'ended', message: '' };
-    return null;
+    return c.disabled ? { reason: 'disabled', message: c.disabledMessage || '' } : null;
+  }
+
+  /**
+   * 語の配布が終わったか。終わっても傘は勝手に閉じない: まだ遊んでいる人の画面を、予告なく全部見せないため、
+   * 最後に受け取った語で隠し続ける。止めるのは、受け取りと送信だけ
+   */
+  function ended(config, now = Date.now()) {
+    const end = Date.parse((config || DEFAULT_CONFIG).endDate);
+    // 遠隔の終了日が読めなくても、同梱の終了日で終わる
+    return now >= (Number.isNaN(end) ? Date.parse(DEFAULT_CONFIG.endDate) : end);
   }
 
   /** 発売から何日目か（発売日を 1 日目）、終了まであと何日か、アーリーアクセスまであと何日か。発売前は day が 0 以下 */
@@ -219,8 +228,9 @@
   function startOffer(settings, config, now = Date.now()) {
     const s = settings || {};
     const { early } = dayInfo(config, now);
-    if (!early || umbrellaState(s, config, now) !== 'on' || validLevel(s.startLevel)) return null;
     const level = effectiveLevel(s, config, now);
+    // いまの強さ以下の予約は、もう意味がない（ゆるめの人が「ふつう」を予約したあと、自分で「ふつう」にした）
+    if (!early || umbrellaState(s, config, now) !== 'on' || validLevel(s.startLevel) > level) return null;
     const offer = level < 3 ? 3 : level < 5 && early <= OFFER_DAYS ? 5 : null;
     return offer === s.startAsked ? null : offer;
   }
@@ -238,8 +248,9 @@
   SF.startTime = startTime;
   SF.startOffer = startOffer;
   SF.stopState = stopState;
+  SF.ended = ended;
   SF.STOP_TEXT = {
-    ended: '提供期間が終わったため、停止しました。ご利用ありがとうございました。',
+    ended: '語の配布は終わりました。最後に受け取った語で、このまま守り続けます。',
     disabled: '開発者が一時的に停止しています。この間はネタバレを隠しません。',
   };
 })(globalThis);

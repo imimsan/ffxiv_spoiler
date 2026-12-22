@@ -109,16 +109,20 @@
     $('closed-text').textContent = {
       off: `いまは傘を閉じています。${at ? `${SF.timeText(at)} に、自動でひらきます。` : ''}`,
       cleared: 'クリアおめでとうございます。いまは何も隠していません。',
-      stopped: s.stop ? SF.STOP_TEXT[s.stop.reason] : '',
+      stopped: s.stop ? SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '') : '',
     }[s.state] || '';
 
     // 予約。ポップアップで「ふつう」を予約した人には「ふつう」、ほかの人には「がっちり」を出す
-    const target = s.startLevel || 5;
+    // いまの強さ以下の予約（ゆるめの人が「ふつう」を予約したあと、自分で「ふつう」にした）は、もう意味がないので「がっちり」を出す
+    const level = s.level || SF.reopenLevel(s, s.config);
+    const target = s.startLevel > level ? s.startLevel : 5;
     const start = SF.startTime(s.config);
-    $('book').classList.toggle('hidden', Date.now() >= start || (s.level || SF.reopenLevel(s, s.config)) >= target);
+    $('book').classList.toggle('hidden', Date.now() >= start || level >= target);
     $('book-text').textContent = `${SF.dateText(start)} のアーリーアクセスから「${SF.levelName(target)}」に上げる`;
-    $('book-on').checked = !!s.startLevel;
-    $('book-on').onchange = (e) => save({ startLevel: e.target.checked ? target : null });
+    $('book-on').checked = s.startLevel === target;
+    // 「ずっと」閉じたまま予約を入れた人は、その日にひらいてほしい人。ひらかないと、入れた予約が何も起こさない
+    $('book-on').onchange = (e) =>
+      save(Object.assign({ startLevel: e.target.checked ? target : null }, e.target.checked && s.state === 'off' && !s.offUntil ? { offUntil: 'start' } : {}));
   }
   drawLevels();
   // 閉じた傘は時間がくるとひらくので、この画面に戻ってきたら描き直す
@@ -349,7 +353,13 @@
 
   // 左のメニュー: いま見ている項目に印を付ける（仕様 2.23）
   const links = [...document.querySelectorAll('.toc a')];
-  const mark = (id) => links.forEach((a) => (a.getAttribute('href') === `#${id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const mark = (id) => links.forEach((a) => {
+    const on = a.getAttribute('href') === `#${id}`;
+    if (on === a.hasAttribute('aria-current')) return;
+    if (!on) return a.removeAttribute('aria-current');
+    a.setAttribute('aria-current', 'true');
+    a.closest('.toc').scrollTo({ left: a.offsetLeft - 24 }); // 狭い画面では横に並ぶので、いまの項目が見えるところまで送る
+  });
   const seen = new Map();
   const io = new IntersectionObserver(
     (entries) => {

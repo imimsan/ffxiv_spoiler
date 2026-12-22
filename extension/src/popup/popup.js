@@ -21,7 +21,7 @@
   // このタブで効いていないとき
   const TROUBLE = {
     // 拡張機能が新しくなる前から開いていて、返事がない
-    stale: { text: 'このタブの X は、拡張機能が新しくなる前に開いたものです。', go: 'X を読み込み直して守る' },
+    stale: { text: 'この X は、更新の前に開いたままです。', go: 'X を読み込み直して守る' },
     // ブラウザーの設定で、X を見る許可が外れている
     denied: { text: 'ブラウザの設定で、X を見る許可が外れています。', go: 'X を見ることを許可する' },
   };
@@ -126,7 +126,9 @@
       ...(Date.now() < start ? [{ v: 'start', name: `${dayText(start)}まで`, label: `アーリーアクセスの日（${SF.dateText(start)}）まで` }] : []),
       { v: 'none', name: 'ずっと' },
     ];
-    SF.renderChoices($('until'), items, untilOf(cur), (v) => save({ offUntil: untilTime(v) }));
+    SF.renderChoices($('until'), items, untilOf(cur), (v) =>
+      // 「ずっと」を選んだら、その日から強くする予約も終わり（残すと、設定ページだけが「上げます」と言い続ける）
+      save(Object.assign({ offUntil: untilTime(v) }, v === 'none' ? { startLevel: null } : {})));
   }
 
   // ---------- 描く ----------
@@ -134,8 +136,10 @@
 
   function daysText(d) {
     if (d.early > 0) return `アーリーアクセスまであと ${d.early} 日`;
-    if (d.day < 1) return `アーリーアクセス中・発売まであと ${1 - d.day} 日`;
-    return `発売から ${d.day} 日目・終了まであと ${d.left} 日`;
+    // 始まるのは夕方（18 時ごろ）。0 時から「中」と言い切らない
+    if (d.day < 1) return Date.now() - SF.startTime(cur.config) < 24 * HOUR ? 'アーリーアクセスは今日から' : `アーリーアクセス中・発売まであと ${1 - d.day} 日`;
+    if (cur.ended) return `発売から ${d.day} 日目・語の配布は終わりました`;
+    return `発売から ${d.day} 日目${d.left <= 14 ? `・語の配布は、あと ${d.left} 日` : ''}`;
   }
 
   /** 時間の長さを、数字 1 つと単位にする */
@@ -143,7 +147,7 @@
     const min = Math.max(1, Math.round(ms / 60000));
     if (min < 60) return [String(min), '分'];
     if (min < 48 * 60) return [String(Math.round(min / 60)), '時間'];
-    return [String(Math.round(min / 1440)), '日'];
+    return [String(Math.ceil(min / 1440)), '日']; // 見出しの「あと N 日」と同じ数え方（切り上げ）
   }
 
   /** 大きな数字 1 つ。いちばん知りたいものに、状態で入れ替える */
@@ -158,7 +162,7 @@
     if (trouble) return ['', '', trouble.text];
     if (!st) return null; // まだ読み込み中
     const hits = Math.max(st.hits, (tab && tab.count) || 0);
-    if (cur.state === 'cleared') return [fmt(hits), '件', 'ここまでにはじいた投稿'];
+    if (cur.state === 'cleared') return hits ? [fmt(hits), '件', 'ここまでにはじいた投稿'] : ['', '', 'もう何も隠していません'];
     if (hits) return [fmt(hits), '件', 'これまでにはじいた投稿'];
     return [fmt(counts().spoiler), '語', 'ネタバレ語を見張っています'];
   }
@@ -166,6 +170,7 @@
   const counts = () => (st.shared && st.shared.counts) || st.initial;
 
   let drawn = null; // 前に描いた状態
+  let drawnLevel = null; // 前に描いた強さ
   function render() {
     if (!cur) return;
     const { state } = cur;
@@ -194,7 +199,8 @@
     show('count-note', !!countdown);
     text('status-sub', countdown
       ? '5 秒後に傘を閉じます。もう一度押すと取り消せます'
-      : { on: `強さは「${SF.levelName(cur.level)}」。傘を押すと、5 秒後に閉じます`, stopped: '今は何も隠しません' }[state] || `何も隠していません。傘を押すと、すぐ「${back}」で守ります`);
+      : trouble ? trouble.text
+        : { on: `強さは「${SF.levelName(cur.level)}」。傘を押すと、5 秒後に閉じます`, stopped: '今は何も隠しません' }[state] || `何も隠していません。傘を押すと、すぐ「${back}」で守ります`);
     const big = bigNumber(trouble);
     if (big) {
       text('big-num', big[0]);
@@ -202,6 +208,7 @@
       text('big-label', big[2]);
       show('big', !!big[0]);
       $('big').classList.toggle('long', big[0].length > 5);
+      $('big').classList.toggle('longer', big[0].length > 7);
     }
     show('tabcount-box', on && !!tab && tab.count >= 0);
     if (tab && tab.count >= 0) text('tabcount', fmt(tab.count));
@@ -213,17 +220,20 @@
     if (state === 'off') renderUntil();
     text('reopen-level', `「${back}」で守ります`);
     show('clear-go', Date.now() >= SF.startTime(cur.config)); // 始まる前にクリアはできない
-    show('stop', state === 'stopped');
+    show('stop', state === 'stopped' || (cur.ended && state === 'on' && !countdown));
     if (cur.stop) text('stop', SF.STOP_TEXT[cur.stop.reason] + (cur.stop.message ? ` ${cur.stop.message}` : ''));
+    else if (cur.ended) text('stop', SF.STOP_TEXT.ended);
 
     // 強さ
     show('strength', on);
     SF.renderLevelPresets($('presets'), cur.level, chooseLevel);
     SF.renderLevelSegment($('levels'), cur.level, chooseLevel);
-    if (cur.level === 2 || cur.level === 4) $('fine').open = true; // 3 つの中にないので「細かく」を開いて見せる
+    // 2・4 は 3 つの中にないので「細かく」を開いて見せる。たたみ直した人には、強さが変わるまで開き直さない
+    if (cur.level !== drawnLevel && (cur.level === 2 || cur.level === 4)) $('fine').open = true;
+    drawnLevel = cur.level;
     $('cover').replaceChildren(...SF.COVERAGE.map(coverItem));
 
-    renderNotices(on && !trouble);
+    renderNotices(on && !trouble && !cur.ended); // 終わったあとは「クリアしたら傘を閉じて」の案内だけにする
 
     // 日数・クリアしたら読む・登録
     const d = st && st.days;
@@ -345,6 +355,7 @@
   setInterval(async () => {
     if (!cur || cur.state !== 'off') return;
     cur = await SF.getSettings();
+    if (cur.state === 'on') tab = await askTab(); // 時間がきてひらいた。このタブで効いているかも確かめる
     render();
   }, 10000);
 

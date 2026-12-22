@@ -67,7 +67,7 @@
           <p class="tabcount hidden" id="tabcount-box">このタブでは <b id="tabcount">0</b> 件</p>
           <!-- 傘を押すとどうなるか。目に見える画面には出さず、読み上げだけに使う -->
           <p id="status-sub" class="sr-only" aria-live="polite"></p>
-          <p id="count-note" class="count-note hidden">いつまで閉じるかは、このあと選べます</p>
+          <p id="count-note" class="count-note hidden">この画面を閉じると、守ったままになります</p>
           <button id="power-cancel" type="button" class="btn small hidden">守ったままにする</button>
         </div>
       </section>
@@ -137,12 +137,12 @@
             <!-- 語そのものは表示しない（仕様 2.5） -->
             <!-- 各タイルはカーソルを乗せるか、キーボードで選ぶと説明が出る（説明は読み上げにも渡す） -->
             <div class="stats">
-              <div class="stat" tabindex="0" aria-describedby="tip-spoiler"><b id="c-spoiler">-</b><span>ネタバレ語</span>
+              <div class="stat" role="group" aria-label="ネタバレ語" tabindex="0" aria-describedby="tip-spoiler"><b id="c-spoiler">-</b><span>ネタバレ語</span>
                 <span class="tip" role="tooltip" id="tip-spoiler">みんなの登録から配られている、ネタバレそのものの語の数です。この語を含む投稿は、強さ 1 から隠します。</span></div>
               <!-- 「FF14の話題の語」の数は出さない。運営のリストで、利用者は登録しない（2026-12-20 決定） -->
-              <div class="stat" tabindex="0" aria-describedby="tip-authors"><b id="c-authors">-</b><span>FF14 勢</span>
+              <div class="stat" role="group" aria-label="FF14 勢" tabindex="0" aria-describedby="tip-authors"><b id="c-authors">-</b><span>FF14 勢</span>
                 <span class="tip" role="tooltip" id="tip-authors">みんなの登録から配られている、FF14 の話をよくする人の数です。強さ 3 では画像・動画を、強さ 4 からは投稿をまるごと隠します。</span></div>
-              <div class="stat" tabindex="0" aria-describedby="tip-mine"><b id="c-mine">-</b><span>自分の登録</span>
+              <div class="stat" role="group" aria-label="自分の登録" tabindex="0" aria-describedby="tip-mine"><b id="c-mine">-</b><span>自分の登録</span>
                 <span class="tip" role="tooltip" id="tip-mine">あなたがこのパソコンで登録した語と、FF14 勢として登録した人の合計です。</span></div>
             </div>
             <p class="note"><span>語そのものは表示しません。</span><span id="sync-info"></span><span id="sync-msg" class="sync-msg hidden" role="status"></span> <button id="sync" type="button" class="link">今すぐ更新</button></p>

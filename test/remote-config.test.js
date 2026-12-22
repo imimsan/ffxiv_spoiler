@@ -36,12 +36,15 @@ test('レベル: 自分で選ぶまでは遠隔設定の初期レベル、選ん
   assert.equal(SF.effectiveLevel(undefined, null), 3);
 });
 
-test('停止: 緊急停止と終了日（同梱の終了日でも止まる）', () => {
+test('緊急停止では隠さない。終了日を過ぎても、傘は勝手に閉じない（語の受け取りと送信だけ止める）', () => {
   const before = Date.parse('2027-03-01T00:00:00+09:00');
   const after = Date.parse('2027-03-24T00:00:00+09:00');
-  assert.equal(SF.stopState(SF.sanitizeConfig({}), before), null);
-  assert.equal(SF.stopState(SF.sanitizeConfig({}), after).reason, 'ended');
-  assert.equal(SF.stopState(SF.sanitizeConfig({ endDate: '2027-04-30T00:00:00+09:00' }), after), null);
+  assert.equal(SF.stopState(SF.sanitizeConfig({})), null);
+  assert.equal(SF.ended(SF.sanitizeConfig({}), before), false);
+  assert.equal(SF.ended(SF.sanitizeConfig({}), after), true);
+  assert.equal(SF.ended(SF.sanitizeConfig({ endDate: '2027-04-30T00:00:00+09:00' }), after), false);
+  assert.equal(SF.umbrellaState({ level: 3, levelChosen: true }, SF.sanitizeConfig({}), after), 'on', '終わっても隠し続ける');
+  assert.equal(SF.umbrellaState({ level: 0, levelChosen: true, clearedAt: before }, SF.sanitizeConfig({ disabled: true }), after), 'cleared', 'クリアした人は、停止中でも控えた投稿を読める');
   const d = SF.stopState(SF.sanitizeConfig({ disabled: true, disabledMessage: '調整中です' }), before);
   assert.deepEqual(d, { reason: 'disabled', message: '調整中です' });
 });
@@ -90,6 +93,7 @@ test('時間を決めて閉じた傘は、時間がきたら前の強さでひ�
   assert.equal(SF.effectiveLevel(closed, conf, t + 1000), 0);
   assert.equal(SF.effectiveLevel(closed, conf, t + 3600000), 5, '時間ちょうどでひらく');
   assert.equal(SF.nextTurn(closed, conf, t + 1000), t + 3600000);
+  assert.equal(SF.effectiveLevel(closed, conf, t - 9 * 3600000), 5, '時計が戻ったら、長く閉じたままにせずひらく');
   // 前の強さが残っていない・壊れているときは、標準の強さでひらく
   assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, offUntil: t }, conf, t), 3);
   assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, lastLevel: 'x', offUntil: t }, conf, t), 3);
@@ -210,6 +214,7 @@ test('アーリーアクセスの日から強くする予約を、すすめる�
   assert.equal(at(3, 5, { startAsked: 3 }), 5);
   // 予約した・傘を閉じている・当日になった
   assert.equal(at(1, 60, { startLevel: 3 }), null);
+  assert.equal(at(3, 5, { startLevel: 3 }), 5, 'いまの強さ以下の予約は、すすめる邪魔をしない');
   assert.equal(at(0, 60, { offUntil: 'start', lastLevel: 1 }), null);
   assert.equal(at(1, 0), null);
   assert.equal(at(1, -3), null);

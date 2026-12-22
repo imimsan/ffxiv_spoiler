@@ -15,8 +15,13 @@
    * @param key  ボタンに付ける data 属性の名前（試験や CSS の目印）
    */
   SF.renderChoices = function (box, items, value, onPick, { cls = 'preset', key = 'value' } = {}) {
-    const using = box.contains(document.activeElement);
+    box.sfPick = onPick;
     const at = items.findIndex((it) => it.v === value);
+    // 同じ内容なら描き直さない（操作の途中でボタンが入れ替わると、フォーカスと読み上げがやり直しになる）
+    const sig = JSON.stringify([items, at]);
+    if (box.sfSig === sig && box.childElementCount) return;
+    box.sfSig = sig;
+    const using = box.contains(document.activeElement);
     box.textContent = '';
     items.forEach((it, i) => {
       const b = document.createElement('button');
@@ -40,14 +45,14 @@
         desc.textContent = it.desc;
         b.appendChild(desc);
       }
-      b.addEventListener('click', () => onPick(it.v));
+      b.addEventListener('click', () => box.sfPick(it.v));
       b.addEventListener('keydown', (e) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (!step) return;
         e.preventDefault();
         const to = (i + step + items.length) % items.length;
         box.children[to].focus();
-        onPick(items[to].v);
+        box.sfPick(items[to].v);
       });
       box.appendChild(b);
     });
@@ -85,13 +90,18 @@
     const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
     const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
     const s = Object.assign({ sendMetrics: false }, settings);
-    return Object.assign(s, { level: SF.effectiveLevel(settings, config), state: SF.umbrellaState(settings, config), stop: SF.stopState(config), config });
+    return Object.assign(s, { level: SF.effectiveLevel(settings, config), state: SF.umbrellaState(settings, config), stop: SF.stopState(config), ended: SF.ended(config), config });
   };
 
-  SF.saveSettings = async function (patch) {
-    const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
-    const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
-    await chrome.storage.local.set({ settings: SF.changeSettings(settings, patch, config) });
-    return SF.getSettings();
+  // 読んで書くまでのあいだに次の変更が割り込むと、先の変更が消えるので、1 つずつ順に書く
+  let saving = Promise.resolve();
+  SF.saveSettings = function (patch) {
+    saving = saving.catch(() => {}).then(async () => {
+      const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
+      const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+      await chrome.storage.local.set({ settings: SF.changeSettings(settings, patch, config) });
+      return SF.getSettings();
+    });
+    return saving;
   };
 })(globalThis);

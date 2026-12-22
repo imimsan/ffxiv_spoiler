@@ -15,9 +15,75 @@
     QUOTE: 'quote', // 引用元・リポスト元が隠し対象
     CARE: 'care', // 書き手が付けた「#ネタバレ注意」などの配慮タグ（仕様 2.21）
   });
-  // 配慮タグ（正規化済みの形）。配布リストが育つ前の数日を、書き手の善意で補う。
-  // 「#ネタバレなし」は「#ネタバレ」までしか重ならないので当たらない
-  const CARE_TAGS = Object.freeze(['ネタバレ注意', '#ネタバレアリ', '#ネタバレ有', '#ネタバレ含']);
+
+  // 書き手の断り書き（※ネタバレ・以下ネタバレ・8.0ネタバレ・ネタバレを含みます・バレ注意・spoilers ahead …）。
+  // 配布リストがまだ育っていない最初の数日は、これがいちばんの頼り。どの強さでも隠す。
+  // 「踏みたくない」「禁止」「しないで」のような、ネタバレについての話には当てない。
+  // 改行と空白が手がかりになる（「ネタバレ」だけの行・「ネタバレ 〇〇は…」）ので、normalize とちがい空白を残した形で見る
+  const hasCare = (() => {
+    const N = 'ネタバレ';
+    const PERSON = 'ノ?(?:人|方|カタ|ヒト|勢|皆サン)';
+    const STORY = '(?:本誌|本編|最新話?|原作|単行本|ストーリー|シナリオ|メインクエ(?:スト)?|アニメ|映画|漫画|小説|エンディング|結末|最終[章話回])';
+    const LEAD = '(?:以下|ココカラ[先下]?ハ?|コノ先ハ?|下ニ|今カラ|微|超|大|激|完全|盛大[ニナ]|重大ナ|ガッツリ|チョイ|チョット|少シ|若干|多少|プチ|モロ)';
+    const ORN = '[\\p{P}\\p{S} \\uFE0F\\u200D]'; // 飾り（記号・絵文字）
+    // すぐ後ろにあれば、断り書きではない語
+    const NOT = '(?![ 、]*(?:[×✕✖❌🙅]|ナシ|無|ナイ|ゼロ|0|シナ|セズ|シタ|シテ(?!マス|イマス|ルノデ|ルカラ|オリ|ゴメン)|サレ|サセ|禁|厳禁|ng|ダメ|ヤメ|ヨケ|避|回避|防止|対策|配慮|自衛|拒否|断固|絶|許|怖|コワ|踏|フミ|食|喰|クラ|被|見|読|知|聞|欲|イラ|流|回|ハ|モ|ヲ|ッテ|ト|カ|気|嫌|イヤ|苦手|平気|大丈夫|大好|好|サイト|系|垢|アカ|民|厨|魔|テロ|オジ|警察|フィルタ|ブロッ|ミュート|コメ|議論|論争|問題|期間|投稿|ガイド|ジャン|ダヨ|ダッタ|ダラケ|ダケハ|ナノ|ナンダ|動画|サムネ|部屋|チャンネル|スペース))';
+    const AVOID = '(?:見ナイ|見チャ|読マナイ|開カナイ|押サナイ|閉ジ|飛バ|スルー|スキップ|戻ッ|戻ル|離レ|回レ右|逃ゲ|ミュート(?!ワード|単語|機能)|ブロックシテ|注意|自衛|ブラウザバック|ストップ|遠慮|避ケテ|ゴメン)';
+    const re = (parts, flags = 'u') => new RegExp(parts.join('|'), flags);
+    const RULES = [
+      // 1) すぐ後ろが「この投稿にある」という言い方
+      re([`(?<![ガモ])${N}(?:` + [
+        '注意(?!」(?:ッテ|ト|ノ|ガ|ハ|ヲ))|警報',
+        'アリ(?!ナシ|・|マスカ|」|ッテ|得)|有(?!無|・|リ?得|リマスカ)|要素(?:アリ|有|ガ|含)',
+        '[ヲモガニ]?(?:大イニ|多分ニ|少シ|多少|若干|ガッツリ|結構|カナリ)?(?:含(?!ムカ(?!ラ)|メテ|ム(?:投稿|ツイ|ポスト|人)|マナ|マズ|マレ(?:テイ?)?ナ)|触レ(?:マス|テ(?!ナ|マセ)|ルノデ)|入リマス(?!カ)|入ッテ(?:マス(?!カ)|イマス(?!カ)|ルノデ|ルカラ|ルケド))',
+        'ガ?(?:アリマス(?!カ)|有リマス(?!カ)|アル(?:ノデ|カラ))',
+        '感想(?![ガヲモ]?[読見聞])|考察(?![ガヲ勢])|トーク|話(?:シマス|スネ|$|[ !。])|語(?:リ|ラセ|ル)|祭|全開|満載|多メ|強メ|込(?!ミ?デモ)|前提デ|上等|シカ(?:ナイ|言ワ)|シマクリ|ニツキ',
+        '(?:絵|イラスト|漫画|マンガ|落書キ)(?![ガヲハ師流踏見])|(?:スクショ|画像|動画|写真)(?:アリ|有|注意|失礼|デス|貼|載|ニツキ)|(?:ツイート|ポスト|呟キ|配信)(?:シマス|スルノデ|スルカラ)',
+        '解禁(?=[!。]|$)|ナン(?:ダ|デス)(?:ケド|ガ)|ダケド|デスガ|デスケド|ナノデ(?!ハ|ス|ヤメ)|デスノデ|デス(?![カヨネト]|ッテ)|カモ(?:$|[!。.、\\s]|シレナイノデ|シレマセン|ゴメン|ナノデ|ダカラ|ダケド)',
+        'ニナ(?:リマス(?![カヨ])|ルケド|ルカモ|ッチャウ|ッテシマ|ル(?:ノデ|カラ|ガ)(?!.{0,10}(?:言エナ|書ケナ|控エ|黙|言ワナ|語レナ|載セ)))',
+        'シ(?:テマス|テイマス|テオリ|テルノデ|テルカラ|テゴメン|マス(?!カ|ヨネ|ッテ|ト|宣言)|チャウ(?![人奴ヤ子ノ])|チャイマス)|スル(?:ネ|ゾ|ケド|ノデ|ト(?![カ怒嫌ブ通言思決イハ]))',
+        'ゴメン|スマン|スミマセン|失礼|申シ訳|言(?:イマス|ウケド|ウネ|ウヨ|ッチャウ)|書(?:イテマス|イテイマス|キマス)|気ニセズニ?(?:書[キク]|語[リル]|言[ウイ]|呟|ツブヤ|話シマ|叫)',
+        '(?:ニ|ヘノ|ノ)?[配遠]慮(?:ナシ|ナク|無|ハ?シテイ?(?:マセ|ナ)|セズ)|[配遠]慮(?:ノタメ|シテ|デ).{0,12}(?:隠|伏|改行|ツリー|リプ|下ニ)|防止(?:ノタメ|ニ|デ)*、?(?:改行|スペース|行ヲ|下)',
+        `(?:ok|オッケー|大丈夫|平気|気ニシナイ)(?:ナ|ダヨ|デス)?(?:ッテ)?${PERSON}(?:ダケ|ノミ|向ケ|ハ?ドウゾ|限定)`,
+        '(?![ニハヲ]).{0,14}(?:ノデ|カラ|ニツキ).{0,4}注意',
+      ].join('|') + ')']),
+      // 2) 印・タグ・「以下」・その行が「ネタバレ」だけ・行の頭が「ネタバレ 」「ネタバレ:」
+      re([
+        `(?:${LEAD}|[0-9]|[※⚠【\\[(<〈《≪★☆🚨⛔◆■▼↓]\\uFE0F?(?:${STORY}|[0-9.]{1,4})?)${N}${NOT}`,
+        `(?:ツイート|ポスト|枚目|コノ下|ツリー|リプ(?:ライ)?|次)カラ${N}${NOT}`,
+        `#[\\p{L}\\p{N}_・ー]{0,20}?${N}(?![\\p{L}\\p{N}])`,
+        `[※⚠]\\uFE0F?[^\\s。、!?ガハモヲ]{0,16}${N}(?![\\p{L}\\p{N}])`,
+        `${N}\\uFE0F?[⚠🚨⛔❗‼↓⇓▼▽👇】\\]>〉》≫★☆]`,
+        `^${ORN}{0,12}[^\\s。、!?「」ガハモヲ]{0,14}${N}(?:(?!.{0,8}[×✕✖❌🙅])${ORN}{0,12}$|(?=[ (。.])${NOT})`,
+        `^${ORN}{0,12}(?:${LEAD}|${STORY})?${N}[:!]`,
+      ], 'mu'),
+      // 3) 読む人への呼びかけ
+      re([
+        `(?:${N}[ガヲニ]?(?:嫌イ?|イヤ|苦手|ng|無理|ダメ|踏ミタクナイ|見タクナイ|食ライタクナイ|回避シタイ|避ケタイ|気ニスル|気ニナル|怖イ)ナ?|未(?:クリア|プレイ|読|視聴)|(?:クリア|プレイ)シテイ?ナイ|終ワッテイ?ナイ|マダ(?:途中)?|途中|コレカラ(?:ヤル|遊ブ|プレイスル))${PERSON}(?:ハ|ニ|、|タチハ)?.{0,14}${AVOID}`,
+        `クリア(?:済ミ?|シタ|後|者)(?:${PERSON})?(?:ダケ|ノミ|向ケ|限定).{0,4}(?:見テ|読ンデ|開イテ|ドウゾ|ノ?話|感想)`,
+        '(?:核心|結末)ニ(?:触レ(?!ナイ|ズ|マセ)|言及)',
+      ]),
+      // 4) 「バレ」だけの書き方。身バレ・顔バレ・嘘がバレた・バレンタインには当てない
+      re([
+        `(?:^|[^\\p{L}\\p{N}]|以下)(?:${STORY}|微|軽)?バレ(?:注意|アリ|有(?!無|リ?得)|含|感想|全開)`,
+        '(?:^|[^\\p{L}\\p{N}])(?:以下|微|本誌|最新話?)バレ(?=[\\s\\p{P}]|$)|※バレ(?=[\\s\\p{P}]|$)|^バレ$',
+      ], 'mu'),
+      // 5) 英語・カタカナ
+      re([
+        '(?:contains?|major|minor|msq|full|huge)\\s*spoilers?\\s*(?=[!:)\\]⚠.,]|$|ahead|below|for |in )',
+        '#spoilers?(?![a-z])|[(\\[【<][^)\\]】>\\n]{0,20}spoilers?\\s*[)\\]】>]|[※⚠]\\uFE0F?\\s*spoilers?(?![a-z])',
+        '(?<!(?:no|not|post|hate|without|avoid|any|mute|the|hide|block)\\s*)(?<![a-z])spoilers?\\s*(?:alert|warning|ahead|below|for |注意|アリ|有|含|[!:⚠])',
+        '(?<!リア|フロント|トランク|ルーフ|エアロ)スポイラー(?:注意|アリ|有|含)',
+      ], 'mu'),
+    ];
+    // ほとんどの投稿はここで終わる（1 件 1 マイクロ秒ほど）
+    const QUICK = /バレ|spoiler|スポイラー|未(?:クリア|プレイ|読|視聴)|クリア(?:済|シタ|後|者|シテイ?ナイ)|プレイシテイ?ナイ|核心ニ|結末ニ|終ワッテイ?ナイ|(?:マダ|途中)(?:途中)?ノ?[人方勢皆カヒ]|コレカラ(?:ヤル|遊ブ|プレイスル)/;
+    return (raw, normalized) => {
+      if (!raw || !QUICK.test(normalized || SF.normalize(raw))) return false;
+      const s = SF.hiraToKata(String(raw).normalize('NFKC').toLowerCase()).replace(/ネ[ .・]*タ[ .・]*バ[ .・]*レ/g, N);
+      return RULES.some((r) => r.test(s));
+    };
+  })();
 
   // 「@ワールド名」の形のときだけ当てる（Titan などの一般語で誤爆しないため）。ワールド名は遠隔設定で変えられる
   let worldCache = { key: null, re: null };
@@ -229,8 +295,8 @@
       }
     }
 
-    // 2. キーワード・ハッシュタグ（部分一致）。書き手の配慮タグはレベル 1 から隠す
-    if (ctx.careTags !== false && findWords(info.text, CARE_TAGS, ctx.ignoredWords).length > 0) {
+    // 2. キーワード・ハッシュタグ（部分一致）。書き手の断り書きは、どの強さでも隠す
+    if (ctx.careTags !== false && (hasCare(info.rawText || info.text, info.text) || (info.displayName && hasCare(info.displayName)))) {
       return { action: ACTION.HIDE, reason: REASON.CARE, stage: 'keyword' };
     }
     const matched = matchWords(info.text, ctx.spoilerWords, ctx.ignoredWords);
@@ -239,6 +305,16 @@
     }
     const relatedMatched = matchWords(info.text, ctx.relatedWords, ctx.ignoredWords);
     const related = relatedMatched.length > 0;
+    // 「この人は隠さない」（自分だけ）。話題の語と「FF14 をしている人だから」の 2 つの理由だけを外す。
+    // ほかの人の投稿を引用しているとき・自分で FF14 勢に登録し直した人・がっちり（だれの画像も隠す約束）では効かない。
+    // アーリーアクセスより前に選んだ人の画像は、始まったらもう一度隠す（語のない画像が、いちばんのネタバレになるため）
+    const trustOf = (h) => (h && ctx.trustedAuthors && ctx.trustedAuthors[String(h).toLowerCase()]) || 0;
+    const t = trustOf(info.handle);
+    const quoteOk = !(info.quotedId || info.quotedHandle) || trustOf(info.quotedHandle) > 0;
+    const trusted = t > 0 && quoteOk && !(ctx.manualAuthors && ctx.manualAuthors[String(info.handle).toLowerCase()] === true);
+    if (trusted && !info.hasMedia) return { action: ACTION.SHOW, stage: 'trusted', related };
+    if (trusted && level < 5 && (!ctx.startTime || Date.now() < ctx.startTime || t >= ctx.startTime)) return { action: ACTION.SHOW, stage: 'trusted', related };
+    if (trusted) return { action: ACTION.BLUR_MEDIA, reason: level >= 5 ? REASON.MEDIA_ALL : REASON.AUTHOR, stage: 'trusted', related };
     if (related && level >= 2) {
       return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
     }
@@ -253,14 +329,13 @@
     if (st.includes('manual')) {
       return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
     }
-    // 共有・初期リストで確定した FF14 勢は、レベル 3 は画像・動画だけ、レベル 4 から丸ごと隠す。
-    // 自動判定の候補は画像・動画を隠すまでにとどめる（誤判定の影響を小さくするため）
+    // 共有・初期リストで確定した人も、名前などから自動で見つけた人も、強さ 3 は画像・動画だけ、4 から丸ごと隠す（画面の説明のとおり）
     if (level >= 3) {
       const confirmed = st.includes('confirmed');
-      if (confirmed && level >= 4) {
+      const autoBlur = ctx.autoAuthorAction !== 'none' && st.includes('auto');
+      if ((confirmed || autoBlur) && level >= 4) {
         return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
       }
-      const autoBlur = ctx.autoAuthorAction !== 'none' && st.includes('auto');
       if ((confirmed || autoBlur) && info.hasMedia) {
         return { action: ACTION.BLUR_MEDIA, reason: REASON.AUTHOR, stage: 'author', related };
       }
@@ -273,7 +348,7 @@
 
   SF.ACTION = ACTION;
   SF.REASON = REASON;
-  SF.CARE_TAGS = CARE_TAGS;
+  SF.hasCare = hasCare;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
   SF.matchWords = matchWords;

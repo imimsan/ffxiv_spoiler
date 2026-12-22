@@ -39,7 +39,7 @@
   ];
   const TRY_STATE = {
     spoilerWords: [SF.normalize('ヴァルド')], relatedWords: [SF.normalize('FF14')], ignoredWords: new Set(),
-    sharedAuthors: new Set(['kotori_example']), manualAuthors: {}, worlds: ['Tiamat'],
+    sharedAuthors: new Set(), manualAuthors: {}, worlds: ['Tiamat'], // ことりは、名前の「@Tiamat」から自動で見つかる人
   };
   function drawTry(level) {
     let hidden = 0;
@@ -147,6 +147,7 @@
       h.tabIndex = -1;
       h.focus({ preventScroll: true });
     }
+    scrollTo({ top: 0, behavior: 'instant' });
   }
   $('next').addEventListener('click', async () => {
     // 選ばれて見えている強さのまま進んだら、それを選んだことにする（あとで初期の強さが変わっても、つられて変わらないように）

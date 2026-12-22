@@ -20,7 +20,10 @@
 .choice.on, .choice.on:hover { background: var(--selbg); color: var(--selfg); }
 #fine summary { cursor: pointer; font-size: 13px; text-decoration: underline; color: var(--soft); border-radius: 4px; }
 .fine-levels { margin-top: 10px; }
-.wiz-nav { display: flex; align-items: center; gap: 10px; }
+/* 背の低い画面（1366x768 など）でも「次へ」が見えるように、下に貼り付ける */
+.wiz-nav { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 12px; z-index: 2; pointer-events: none; }
+.wiz-nav button { pointer-events: auto; } /* ボタンのあいだは、下の画面を押せるように */
+.wiz-nav .link { color: var(--fg); }
 .wiz-nav .grow { flex: 1; }
 .wiz-nav .btn { border-radius: 999px; padding: 0 22px; }
 /* 2 画面目: 押して試せる見本。X の 1 件の投稿と同じ並び。カバーと帯は X の上と同じ部品（content.css） */

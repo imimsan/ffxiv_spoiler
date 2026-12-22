@@ -84,7 +84,7 @@
     }
   }
 
-  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords'];
+  const STATE_KEYS = ['settings', 'shared', 'myWords', 'ignoredWords', 'manualAuthors', 'manualHidden', 'authorStats', 'remoteConfig', 'knownWords', 'endedSeen'];
 
   // FF14 の話題を投稿した回数（投稿者ごと）。背景が保存するたびに変わるので、読み込み直さずに差し替える
   let authorStats = {};
@@ -136,9 +136,10 @@
   let turnAt = null;
   let turnTimer = null;
   let turnNotice = null;
-  function waitTurn() {
+  // now: 強さを求めたのと同じ時刻を渡す。別々に求めると、そのあいだに時間がきたとき、ひらく予定がなくなってしまう
+  function waitTurn(now = Date.now()) {
     clearTimeout(turnTimer);
-    turnAt = SF.nextTurn(state.settings, config);
+    turnAt = SF.nextTurn(state.settings, config, now);
     // setTimeout は 24 日ほどより先を待てない（すぐ動いてしまう）ので、長いときは途中で待ち直す
     if (turnAt !== null) turnTimer = setTimeout(turn, Math.min(turnAt - Date.now(), 2 ** 31 - 1));
   }
@@ -147,6 +148,7 @@
     if (Date.now() < turnAt) return waitTurn();
     const before = ctx.level;
     applyState(state);
+    askStart();
     if (ctx.level > before) turnNotice = before === 0 ? T.turn.opened(SF.levelName(ctx.level)) : T.turn.raised(SF.levelName(ctx.level));
     sayTurn();
   }
@@ -158,6 +160,7 @@
   }
 
   function applyState(s) {
+    const now = Date.now();
     state = s;
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
     sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
@@ -182,8 +185,8 @@
     if (html.dataset.sfPalette !== pal) html.dataset.sfPalette = pal;
     const prev = ctx;
     const next = {
-      // 緊急停止中・終了後は何もしない（仕様 2.15）
-      level: stop ? 0 : SF.effectiveLevel(s.settings, config),
+      // 緊急停止中は何もしない（仕様 2.15）
+      level: stop ? 0 : SF.effectiveLevel(s.settings, config, now),
       spoilerWords: words('spoiler', SF.decode(init.spoiler, []), SF.decode(shared.spoiler, [])),
       relatedWords: words('related', SF.decode(init.related, []), SF.decode(shared.related, [])),
       // 「この語は間違い」と「この語を外す」にした語は、このパソコンでは使わない
@@ -214,9 +217,10 @@
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
     html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
-    showStopBanner(stop);
+    // 語の配布が終わっても隠し続ける（終わったことだけ、1 回伝える）
+    showStopBanner(stop || (SF.ended(config) && ctx.level > 0 ? { reason: 'ended', message: '' } : null));
     scheduleChecks();
-    waitTurn();
+    waitTurn(now);
     if (sig !== fullSig) {
       // 語の一覧・レベル・目印が変わった: 全部の投稿を判定し直す（見えている投稿から）
       fullSig = sig;
@@ -332,7 +336,7 @@
       stopBanner = null;
       return;
     }
-    if (stopBanner || sessionStorage.getItem('sf-stop-dismissed') === stop.reason) return;
+    if (stopBanner || sessionStorage.getItem('sf-stop-dismissed') === stop.reason || (stop.reason === 'ended' && state.endedSeen)) return;
     stopBanner = el('div', 'sf-stop');
     stopBanner.setAttribute('role', 'status');
     stopBanner.appendChild(icon('umbrella'));
@@ -341,6 +345,8 @@
     stopBanner.appendChild(
       button('閉じる', () => {
         sessionStorage.setItem('sf-stop-dismissed', stop.reason);
+        // 終わったお知らせは、次に X を開いたときも出さない（緊急停止は、開き直すたびに伝える）
+        if (stop.reason === 'ended') chrome.storage.local.set({ endedSeen: true }).catch(() => {});
         stopBanner.remove();
         stopBanner = null;
       }, 'small')
@@ -359,7 +365,7 @@
     clearInterval(checkTimer);
     checkTimer = null;
     if (document.hidden) return;
-    if (SF.stopState(config) && SF.stopState(config).reason === 'ended') return;
+    if (SF.ended(config)) return;
     checkTimer = setInterval(checkNow, config.checkSeconds * 1000);
   }
   listen(document, 'visibilitychange', () => {
@@ -368,6 +374,7 @@
     if (!document.hidden) {
       turn(); // 眠っていたあいだに時間が過ぎていたら、すぐ切り替える
       sayTurn();
+      askStart();
       scheduleTheme();
       scheduleFlush();
     } else flushMetrics();
@@ -1840,7 +1847,7 @@
     const text = SF.normalize(box.innerText || '');
     let hit = null;
     let words = [];
-    if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
+    if (ctx && !stopped && features.compose && text && !SF.hasCare(box.innerText || '', text)) {
       if ((words = SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords)).length) hit = 'ネタバレ語';
       else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords)).length) hit = 'FF14の話題の語';
     }
@@ -1894,6 +1901,33 @@
     }, 1000);
   }
 
+  // アーリーアクセスが始まったのに、ゆるめのまま・「ずっと」閉じたままの人へ、答えるまで 1 日 1 回だけ聞く。
+  // 勝手には変えない。時間で自分からひらく人・始まってから自分で閉じた人には聞かない
+  const DAY = 86400000;
+  async function askStart() {
+    const now = Date.now();
+    const start = SF.startTime(config);
+    if (!ctx || stopped || document.hidden || now < start || now >= start + 14 * DAY) return;
+    const s = state.settings || {};
+    const off = SF.umbrellaState(s, config, now) === 'off';
+    if (off ? s.offUntil || s.offAt >= start : ctx.level < 1 || ctx.level >= 3) return;
+    try {
+      const { startAskedAt } = await chrome.storage.local.get('startAskedAt');
+      if (startAskedAt === 'done' || now - (startAskedAt || 0) < DAY) return;
+      await chrome.storage.local.set({ startAskedAt: now });
+      const to = off ? SF.reopenLevel(s, config) : 3;
+      toast(off ? T.turn.askOpen : T.turn.askRaise(SF.levelName(ctx.level)), {
+        ms: 20000,
+        actions: [
+          [off ? '傘をひらく' : `「${SF.levelName(to)}」に上げる`, () => chrome.storage.local.set({ settings: SF.changeSettings(state.settings, { level: to }, config) })],
+          ['このまま', () => chrome.storage.local.set({ startAskedAt: 'done' })],
+        ],
+      });
+    } catch (e) {
+      // 拡張機能を更新した直後などは何もしない
+    }
+  }
+
   // 初めて X を開いたときに一度だけ「守っています」と伝える（何も隠れないと動いているか分からないため。仕様 2.20）
   async function introOnce() {
     try {
@@ -1944,6 +1978,6 @@
     }
   }, 5000);
 
-  loadState().then(() => setTimeout(introOnce, 1500));
+  loadState().then(() => setTimeout(() => introOnce().then(askStart), 1500));
   checkNow();
 })();

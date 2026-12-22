@@ -148,7 +148,8 @@ const ICONS = (name) => Object.fromEntries([16, 32, 48].map((n) => [n, `/icons/$
 async function showState() {
   const { settings, remoteConfig } = await store.get(['settings', 'remoteConfig']);
   const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
-  const state = SF.umbrellaState(settings, config);
+  const now = Date.now(); // 状態と次の時刻は、同じ時刻で求める
+  const state = SF.umbrellaState(settings, config, now);
   const say = {
     on: () => `守っています・${SF.levelName(SF.effectiveLevel(settings, config))}`,
     off: () => {
@@ -159,7 +160,7 @@ async function showState() {
     stopped: () => '停止中',
   }[state]();
   // 強さが自分から変わる時刻（閉じた傘がひらく・予約・提供の終わり）に、もう一度ここへ来る
-  const turn = SF.nextTurn(settings, config);
+  const turn = SF.nextTurn(settings, config, now);
   if (turn) chrome.alarms.create('turn', { when: turn });
   else chrome.alarms.clear('turn');
   await Promise.all([
@@ -251,8 +252,7 @@ async function doSync() {
 const MIN_CHECK_MS = 25 * 1000;
 async function check() {
   const config = await currentConfig();
-  const stop = SF.stopState(config);
-  if (stop && stop.reason === 'ended') return { ok: true, skipped: 'ended' };
+  if (SF.ended(config)) return { ok: true, skipped: 'ended' };
   const { lastCheck } = await chrome.storage.session.get('lastCheck');
   if (lastCheck && Date.now() - lastCheck < MIN_CHECK_MS) return { ok: true, skipped: 'throttled' };
   await chrome.storage.session.set({ lastCheck: Date.now() });
@@ -772,6 +772,9 @@ async function addReadLaterNow(items) {
     have.add(String(it.id));
     list.unshift({ id: String(it.id), h: String(it.h).toLowerCase(), r: String(it.r || ''), t: now });
   }
+  // あふれたら、話題・人だけで隠した投稿の古いものから消す（クリアして読みたいのは、ネタバレ語・断り書き・報告で隠したもの）
+  let over = list.length - READ_LATER_MAX;
+  for (let i = list.length - 1; i >= 0 && over > 0; i--) if (['related', 'author'].includes(list[i].r)) over -= list.splice(i, 1).length;
   await store.set({ readLater: list.slice(0, READ_LATER_MAX) });
   return { ok: true };
 }

@@ -2,8 +2,9 @@
 html { scroll-behavior: smooth; }
 body {
   min-height: 100vh;
-  background-image: var(--img); background-size: cover; background-position: center bottom; background-repeat: no-repeat;
 }
+/* 情景の絵は画面の大きさで敷く。body に敷くとページの長さまで引き伸ばされ、長い設定ページでただの色の帯になる */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--img) center bottom / cover no-repeat; }
 .page { max-width: 680px; margin: 0 auto; padding: clamp(16px, 4vw, 48px) 20px 60px; display: flex; flex-direction: column; gap: 20px; }
 .card {
   display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 24px;

@@ -19,6 +19,8 @@ html[data-palette="dark"] .is-cleared { --lamp: #FFD27A; }
 
 body { position: relative; overflow: hidden; font-size: 13px; line-height: 1.55; background-image: var(--img); background-size: cover; background-position: center; }
 .rain { position: absolute; inset: 0; stroke: var(--rain); pointer-events: none; }
+/* 見出しの字の後ろには降らせない（「2 日」が「2/日」に見えるため） */
+body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px); mask-image: linear-gradient(transparent 58px, #000 92px); }
 .rain line { stroke-dasharray: 10 26; animation: fall 0.9s linear infinite; }
 @keyframes fall { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -36; } }
 .sky { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; background: linear-gradient(180deg, var(--gloom) 0, var(--gloom) 14%, transparent 80%); }
@@ -124,6 +126,7 @@ body { position: relative; overflow: hidden; font-size: 13px; line-height: 1.55;
 .big { margin: 4px 0 0; display: flex; align-items: baseline; gap: 4px; line-height: 1; white-space: nowrap; }
 .big b { font-size: 60px; font-weight: 200; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .big.long b { font-size: 46px; }
+.big.longer b { font-size: 36px; }
 .big span { font-size: 15px; font-weight: 500; }
 .big-label { margin: 5px 0 0; font-size: 12px; color: var(--soft); word-break: auto-phrase; }
 .tabcount { margin: 0; font-size: 12px; color: var(--soft); }

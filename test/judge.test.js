@@ -80,7 +80,7 @@ test('手動登録は自動判定・共有リストより優先する', () => {
   assert.equal(SF.judge(post({ handle: 'ff_xiv_jp' }), c).action, 'show');
   assert.equal(SF.judge(post({ handle: 'friend' }), c).action, 'hide');
   const named = post({ handle: 'abc', displayName: 'ひかる@Tiamat', hasMedia: true });
-  assert.equal(SF.judge(named, c).action, 'blurMedia');
+  assert.equal(SF.judge(named, c).action, 'hide');
   c.manualAuthors.abc = false;
   assert.equal(SF.judge(named, c).action, 'show');
 });
@@ -126,21 +126,22 @@ test('関連語ありの印（自動判定の集計用）', () => {
   assert.equal(SF.judge(post({ text: '猫' }), ctx({ level: 1 })).related, false);
 });
 
-test('自動判定の候補は画像のぼかしまで。丸ごと隠すのは手動・共有で確定した人だけ', () => {
+test('自動で見つけた人も、強さ 3 は画像だけ、4 からは画面の説明のとおりまるごと隠す', () => {
   const c = ctx({ level: 4, relatedPostCount: (h) => (h === 'often' ? 3 : 0) });
   assert.equal(SF.authorStatus('often', 'さとう', c), 'auto');
   assert.equal(SF.authorStatus('ff_xiv_jp', '公式', c), 'confirmed');
-  // 候補: 本文だけなら表示、画像はぼかす（レベル 4 でも）
-  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'show');
-  assert.equal(SF.judge(post({ handle: 'often', hasMedia: true }), c).action, 'blurMedia');
-  assert.equal(SF.judge(post({ handle: 'rika', displayName: 'りか@Tiamat' }), c).action, 'show');
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'hide');
+  assert.equal(SF.judge(post({ handle: 'rika', displayName: 'りか@Tiamat' }), c).action, 'hide');
+  const usual = ctx({ level: 3, relatedPostCount: c.relatedPostCount });
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), usual).action, 'show');
+  assert.equal(SF.judge(post({ handle: 'often', hasMedia: true }), usual).action, 'blurMedia');
   // 確定: レベル 4 なら丸ごと隠す
   assert.equal(SF.judge(post({ handle: 'ff_xiv_jp', text: 'こんにちは' }), c).action, 'hide');
   c.manualAuthors.often = true;
   assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), c).action, 'hide');
 });
 
-test('FF14 勢の 3 種類: 自分で登録した人はオフ以外のどのレベルでも丸ごと隠す。共有はレベル 3 でぼかし・4 で隠す。自動の候補はぼかしまで', () => {
+test('FF14 勢の 3 種類: 自分で登録した人はオフ以外のどのレベルでも丸ごと隠す。共有と自動はレベル 3 で画像だけ・4 からまるごと', () => {
   const at = (level) => ctx({ level, manualAuthors: { mine: true, notff: false }, relatedPostCount: (h) => (h === 'often' ? 3 : 0) });
   for (const level of [1, 2, 3, 4, 5]) {
     const r = SF.judge(post({ handle: 'mine', text: 'こんにちは' }), at(level));
@@ -159,7 +160,9 @@ test('FF14 勢の 3 種類: 自分で登録した人はオフ以外のどのレ�
   assert.equal(SF.judge(post({ handle: 'ff_xiv_jp', hasMedia: true }), at(3)).action, 'blurMedia');
   assert.equal(SF.judge(post({ handle: 'ff_xiv_jp', text: 'こんにちは' }), at(4)).action, 'hide');
   // 自動の候補
-  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), at(5)).action, 'show');
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), at(3)).action, 'show');
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), at(4)).action, 'hide');
+  assert.equal(SF.judge(post({ handle: 'often', text: 'こんにちは' }), at(5)).action, 'hide');
   assert.equal(SF.judge(post({ handle: 'often', hasMedia: true }), at(3)).action, 'blurMedia');
 });
 
