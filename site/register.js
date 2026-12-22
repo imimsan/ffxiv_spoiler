@@ -14,7 +14,7 @@
   const CLEARED_KEY = 'sf-cleared';
   const ERRORS = {
     too_short: '3 文字以上にしてください',
-    too_long: '長すぎます',
+    too_long: '60 文字までにしてください',
     rate_limited: '今日の分がいっぱいなので、みんなへは明日、自動で送ります',
     offline: 'みんなへはあとで送ります',
     ended: '語の配布は終わったので、このパソコンだけで使います',
@@ -106,7 +106,7 @@
       const len = [...k].length; // 拡張機能と同じく、そろえたあとの長さで数える
       let ng = '';
       if (len < MIN) ng = '3 文字以上に';
-      else if (len > MAX) ng = '長すぎます';
+      else if (len > MAX) ng = '60 文字までに';
       else if (seen.has(k)) ng = '同じ語が上にあります';
       else if (have.has(k)) ng = '登録済み';
       else if (valid.length >= LIMIT) ng = '一度に 100 語まで';

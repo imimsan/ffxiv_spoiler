@@ -68,12 +68,13 @@ a.btn.accent, a.btn.primary { min-height: 48px; padding: 0 26px; border-radius: 
 .side-links { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 14px; font-size: 13px; }
 .side-links a { padding: 8px 0; }
 @media (max-width: 860px) {
+  html { scroll-padding-top: 68px; } /* 上に貼り付くメニューの下に、欄やキーボードで選んだものが隠れないように */
   .side { top: 8px; z-index: 3; gap: 10px; }
   .side .brand { display: none; }
   .toc { flex-direction: row; overflow-x: auto; scrollbar-width: none; border-radius: 18px; padding: 6px; }
   .toc a { white-space: nowrap; padding: 8px 12px; font-size: 13px; }
   .side-links { display: none; }
-  .card { scroll-margin-top: 80px; padding: 20px; }
+  .card { scroll-margin-top: 12px; padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { html.smooth { scroll-behavior: auto; } }
 

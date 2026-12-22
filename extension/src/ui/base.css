@@ -125,12 +125,12 @@ a { color: inherit; }
 .preset span { font-size: 12px; line-height: 1.5; }
 .preset[aria-checked="true"], .preset[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
 
-/* 色を選ぶ（設定ページ・ポップアップ） */
+/* 色を選ぶ（設定ページ・ポップアップ）。4 つ並ぶ幅がなければ 2 つずつ、それも無理なら 1 つずつ（3 つと 1 つに分かれないように） */
 .palette { display: flex; flex-wrap: wrap; gap: 10px; }
 .palette-opt {
-  flex: 1 1 150px; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px;
+  flex: 1 1 max(160px, (670px - 100%) * 999); max-width: max(50% - 5px, (330px - 100%) * 999); display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 10px;
   border-radius: 16px; border: 1px solid var(--edge); background: var(--track); color: var(--fg);
-  font: 600 14px/1.2 var(--font); cursor: pointer;
+  font: 600 14px/1.2 var(--font); white-space: nowrap; cursor: pointer;
 }
 .palette-opt:hover { background: var(--hover); }
 .palette-opt[aria-checked="true"], .palette-opt[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
@@ -145,6 +145,13 @@ a { color: inherit; }
 .palette.mini .palette-opt, .palette.mini .palette-opt:hover { flex: none; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: none; }
 .palette.mini .swatch { border-color: var(--edge); }
 .palette.mini [aria-checked="true"] > .swatch { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--fg); }
+/* キーボードで選んだときの輪は、選んでいる色の輪と重ならないよう、その外側に出す */
+.palette.mini .palette-opt:focus-visible { outline-offset: 6px; }
+/* Windows のハイコントラスト: 背景の色は消されるので、色の見本だけ残し、選んでいる色は線で示す */
+@media (forced-colors: active) {
+  .swatch { forced-color-adjust: none; }
+  .palette-opt[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 
 /* スイッチ（便利機能・計測）。中身はふつうのチェックボックス */
 input[type="checkbox"][role="switch"] {

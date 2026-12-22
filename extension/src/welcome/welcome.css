@@ -25,7 +25,9 @@
 /* 最後の画面は「戻る」だけなので、浮かせない（カードのふちや文に重なるため） */
 .wiz-nav:has(#next.hidden) { position: static; }
 .wiz-nav button { pointer-events: auto; } /* ボタンのあいだは、下の画面を押せるように */
-.wiz-nav .link { color: var(--fg); }
+.wiz-nav .link { padding: 11px 16px; border-radius: 999px; }
+/* 下の文に重なって浮くので、透けさせない */
+.wiz-nav .link, .wiz-nav .btn:not(.primary) { background: var(--base); }
 .wiz-nav .grow { flex: 1; }
 .wiz-nav .btn { border-radius: 999px; padding: 0 22px; }
 /* 2 画面目: 押して試せる見本。X の 1 件の投稿と同じ並び。カバーと帯は X の上と同じ部品（content.css） */
