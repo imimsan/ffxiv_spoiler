@@ -56,9 +56,9 @@ test('「5 秒だけ見る」のあいだと、隠し直したあとも、「こ
   assert.deepEqual(labels(ph), ['表示する', '5 秒だけ見る', WRONG]);
 });
 
-test('報告したら、報告のボタンは消える', async () => {
+test('「この語は間違い」は、確認の窓を出さずにすぐ効き、「取り消す」で元に戻る', async () => {
   const h = await open({ n: 6 });
-  h.w.confirm = () => true;
+  h.w.confirm = () => assert.fail('ブラウザーの確認の窓は使わない');
   await sleep(600);
   const art = hiddenPost(h.w.document);
   press(art, '表示する');
@@ -66,8 +66,39 @@ test('報告したら、報告のボタンは消える', async () => {
   press(art, WRONG);
   await sleep(50);
   assert.equal(h.counts.messages.reportWrong, 1);
-  const l = labels(art);
-  assert.ok(!l.includes(WRONG), l.join(','));
+  assert.ok(!labels(art).includes(WRONG), labels(art).join(','));
+  // 8 秒のあいだは取り消せる。取り消すと、帯のボタンも戻る
+  const t = h.w.document.querySelector('.sf-toast');
+  assert.deepEqual(labels(t), ['取り消す']);
+  press(t, '取り消す');
+  await sleep(50);
+  assert.equal(h.counts.messages.undoWrong, 1);
+  assert.deepEqual(labels(art.querySelector('.sf-revealbar')), [KNOWN, WRONG, '隠す']);
+  assert.match(h.w.document.querySelector('.sf-toast').textContent, /取り消しました/);
+});
+
+test('「この語を外す」も「ネタバレが見えた」も、取り消せる', async () => {
+  const h = await open({ n: 6 });
+  await sleep(600);
+  const art = hiddenPost(h.w.document);
+  press(art, '表示する');
+  await sleep(50);
+  press(art, KNOWN);
+  await sleep(50);
+  assert.ok(!labels(art).includes(KNOWN));
+  press(h.w.document.querySelector('.sf-toast'), '取り消す');
+  await sleep(50);
+  assert.equal(h.counts.messages.unmarkKnown, 1);
+  assert.ok(labels(art).includes(KNOWN), '帯のボタンも戻る');
+
+  h.w.document.querySelector('[data-sf-action="show"] > .sf-menu-btn').click();
+  const item = [...h.w.document.querySelectorAll('.sf-menu button')].find((b) => /ネタバレが見えた/.test(b.textContent));
+  item.click();
+  await sleep(50);
+  assert.equal(h.counts.messages.hidePost, 1);
+  press(h.w.document.querySelector('.sf-toast'), '取り消す');
+  await sleep(50);
+  assert.equal(h.counts.messages.unhidePost, 1);
 });
 
 test('記録だけの「隠しすぎ」は出さない。報告のボタンがない理由（ネタバレ注意のタグ）でも、開いたあとに「隠す」は出る', async () => {

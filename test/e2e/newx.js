@@ -29,15 +29,8 @@ const ready = (p) => p.waitForFunction(() => document.querySelectorAll('article[
     assert.equal(await p.$$eval('article', (as) => as.length), 4, '引用を含めて article は 4 つ');
     assert.deepEqual(await actions(p), ['show', 'show', 'show'], '登録する前は隠れていない');
 
-    // ポップアップが聞く数（本物の X では「見つけた投稿 0」だった）
-    const diag = await h.sw.evaluate(async () => {
-      const [tab] = await chrome.tabs.query({ url: 'https://x.com/*' });
-      return chrome.tabs.sendMessage(tab.id, { type: 'tabCount' });
-    });
-    assert.equal(diag.articles, 3);
-    assert.equal(diag.done, 3);
-    assert.equal(diag.withText, 3);
-    assert.match(diag.hooks, /^旧0\/0 新4\//);
+    // 判定は 3 件とも済んでいる（本物の X では、目印が当たらず 0 件だった）
+    assert.equal(await p.$$eval('article[data-sf-done]', (as) => as.length), 3);
 
     // 本文の語を選んで登録 → 語を含む投稿（引用の中にある投稿も）がすぐ隠れる
     await p.evaluate((w) => {

@@ -44,7 +44,8 @@ function tweets(n) {
 }
 
 // posts: 並べる投稿を自分で決めるとき（省くと n 件の見本）
-async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts } = {}) {
+// saved: 保存されているものを差し替える・足す。get: 保存の読み出しをまねる（読めないときの試験用。real は本来の読み出し）
+async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts, saved, get } = {}) {
   const SF = require('./load-shared.js');
   const dom = new JSDOM(page({ theme: 'dark', tweets: posts || tweets(n) }), { url: 'https://x.com/home', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
@@ -52,6 +53,7 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts 
     settings,
     myWords: SF.encode([{ v: 'ヴァルド', kind: 'spoiler' }]),
     authorStats: {},
+    ...saved,
   };
   const listeners = [];
   const counts = { messages: {}, storageWrites: 0 };
@@ -79,17 +81,15 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts 
       return { ok: true };
     },
   };
+  const real = async (keys) => {
+    const ks = keys == null ? Object.keys(data) : [].concat(keys);
+    const out = {};
+    for (const k of ks) if (k in data) out[k] = data[k];
+    return out;
+  };
   w.chrome = {
     storage: {
-      local: {
-        get: async (keys) => {
-          const ks = keys == null ? Object.keys(data) : [].concat(keys);
-          const out = {};
-          for (const k of ks) if (k in data) out[k] = data[k];
-          return out;
-        },
-        set,
-      },
+      local: { get: get ? (keys) => get(keys, real) : real, set },
       onChanged: { addListener: (f) => listeners.push(f) },
     },
     runtime: {

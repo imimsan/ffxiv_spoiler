@@ -61,8 +61,44 @@
   let fullSig = null;
   let lastSelectors = null;
 
+  // 保存した設定が読めないと、判定が始まらず、投稿がずっと消えたままになる（判定前の投稿は描かないため）。
+  // 読めない・返事がない・中身が壊れているときは、同梱の初期値（ふつうの強さと初期リスト）で動かして、あとで読み直す
+  const LOAD_TIMEOUT_MS = 4000;
+  const LOAD_RETRY_MS = 5000;
+  let loadRetry = null;
+  let loaded = false; // 1 度でも最後まで読み込めたか
   async function loadState() {
-    const s = await chrome.storage.local.get(STATE_KEYS);
+    clearTimeout(loadRetry);
+    let timer;
+    let saved = null;
+    try {
+      const late = new Promise((_, no) => {
+        timer = setTimeout(() => no(new Error('timeout')), LOAD_TIMEOUT_MS);
+      });
+      saved = await Promise.race([chrome.storage.local.get(STATE_KEYS), late]);
+    } catch (e) {
+      console.warn('[spoiler-umbrella] 設定を読めませんでした。同梱の初期値で動かします', e);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (saved) {
+      try {
+        applyState(saved);
+        loaded = true;
+        return;
+      } catch (e) {
+        console.warn('[spoiler-umbrella] 設定の中身が壊れています。同梱の初期値で動かします', e);
+      }
+    }
+    // もう動いているときは、いまの設定のまま続ける
+    if (!loaded) {
+      applyState({});
+      loaded = true;
+    }
+    loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
+  }
+
+  function applyState(s) {
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
     sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
     relevantSel = [sel.text, sel.user, sel.media, sel.card].join(', ');
@@ -265,34 +301,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.type === 'added') toastAdded(msg.result);
     // ポップアップが「このタブで隠した投稿」の数を聞く
-    if (msg && msg.type === 'tabCount') {
-      // 原因を探すための数（投稿の数・判定した数・本文を読めた数）。ポップアップに出す
-      const arts = document.querySelectorAll(sel.article);
-      let done = 0;
-      let withText = 0;
-      for (const a of arts) {
-        if (a.dataset.sfDone) done++;
-        if (a.querySelector(sel.text)) withText++;
-      }
-      // どの目印が画面にあるか（旧 X: data-testid、新 X: id の末尾や class）。文字や ID は送らない、数だけ
-      const n = (q) => document.querySelectorAll(q).length;
-      const hooks = `旧${n('[data-testid="tweet"]')}/${n('[data-testid="tweetText"]')} 新${n('[id$="-text"]')}/${n('.whitespace-pre-wrap')}/${n('[id$="-author"]')}/${n('[data-post-avatar]')}`;
-      // 最近メニューから登録した人の投稿が、いくつ画面にあって、いくつ隠しているか（ID 自体は出さない）
-      let reg = '';
-      if (lastAuthorSet) {
-        const mine = [...arts].filter((a) => a.dataset.sfH === lastAuthorSet || a.dataset.sfQh === lastAuthorSet);
-        const st = ctx ? SF.authorStatus(lastAuthorSet, '', ctx) : null;
-        reg = `登録${mine.length}/隠す${mine.filter((a) => a.dataset.sfAction === SF.ACTION.HIDE).length}/${st || '-'}`;
-      }
-      // 隠した投稿のうち、投稿を囲む枠が投稿（article）より大きく、中身が article の外にはみ出していそうな数
-      let outside = 0;
-      for (const a of arts) {
-        if (a.dataset.sfAction !== SF.ACTION.HIDE) continue;
-        const box = a.parentElement && a.parentElement.closest('[data-href], li, [data-testid="cellInnerDiv"]');
-        if (box && box.getBoundingClientRect().height > a.getBoundingClientRect().height + 60) outside++;
-      }
-      sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null, articles: arts.length, anyArticle: n('article'), done, withText, words: ctx ? ctx.spoilerWords.length : 0, hooks, reg, outside });
-    }
+    if (msg && msg.type === 'tabCount') sendResponse({ count: hiddenCount, level: ctx ? ctx.level : null });
   });
 
   // ---------- 判定と適用 ----------
@@ -684,8 +693,13 @@
       bar.appendChild(
         button(T.known.label, async () => {
           revealedWhy.delete(key);
+          rejudgeKey(key);
           await send({ type: 'markKnown', words: why.matched });
-          toast(T.known.toast);
+          toastUndo(T.known.toast, T.known.undone, async () => {
+            revealedWhy.set(key, why);
+            await send({ type: 'unmarkKnown', value: why.matched });
+            rejudgeKey(key);
+          });
         }, 'small', { tag: T.tag.me, tip: T.known.tip })
       );
     }
@@ -713,12 +727,16 @@
     if (!handle) return null;
     return button(
       T.notFF14.label(handle, handle === info.handle),
-      async () => {
+      () => {
+        const before = ctx.manualAuthors[handle]; // 自分で登録していた人なら、取り消したときに登録へ戻す
         send({ type: 'reportOverhide' });
         if (onDone) onDone();
         else revealed.add(key);
-        await send({ type: 'setAuthor', handle, isFF14: false });
-        toast(T.notFF14.toast(handle));
+        setAuthorNow(handle, false);
+        toastUndo(T.notFF14.toast(handle), T.notFF14.undone(handle), () => {
+          feedbackDone.delete(key);
+          setAuthorNow(handle, before === undefined ? null : before);
+        });
       },
       variant,
       { tag: T.tag.all, tip: T.notFF14.tip(handle) }
@@ -758,11 +776,19 @@
     const out = [];
     if (result.reason === SF.REASON.SPOILER && result.matched && result.matched.length) {
       out.push(
+        // 押したらすぐ効かせ、8 秒は取り消せるようにする（ブラウザーの確認の窓は、X を止めてしまううえ、
+        // 続けて出すと「これ以上表示しない」で黙って押せなくなる）
         button(T.wrong.label, () => {
-          if (!confirm(T.wrong.confirm)) return;
+          const why = revealedWhy.get(key);
+          revealedWhy.delete(key);
           send({ type: 'reportWrong', words: result.matched });
           done();
-          toast(T.wrong.toast);
+          toastUndo(T.wrong.toast, T.wrong.undone, async () => {
+            feedbackDone.delete(key);
+            if (why) revealedWhy.set(key, why);
+            await send({ type: 'undoWrong' });
+            rejudgeKey(key);
+          });
         }, variant, { tag: T.tag.all, tip: T.wrong.tip })
       );
     }
@@ -937,9 +963,12 @@
         'flag',
         'ネタバレが見えた（この投稿を隠す）',
         () => {
-          revealed.delete(key);
+          const wasOpen = revealed.delete(key);
           send({ type: 'hidePost', id: info.id });
-          toast('この投稿を隠しました。ネタバレ語を選択して登録すると、ほかの人も守れます');
+          toastUndo('この投稿を隠しました。みんなにも報告します', 'この投稿を元に戻しました', () => {
+            if (wasOpen) revealed.add(key);
+            return send({ type: 'unhidePost', id: info.id });
+          });
         },
         'sf-danger'
       );
@@ -966,38 +995,24 @@
       } else if (status) {
         item('userMinus', `@${h} を FF14 勢から外す`, () => {
           setAuthorNow(h, false);
-          toast(`@${h} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`, {
-            ms: 8000,
-            actions: [['取り消す', () => {
-              setAuthorNow(h, null);
-              toast('取り消しました');
-            }]],
-          });
+          toastUndo(`@${h} を FF14 勢から外しました。ネタバレ語を含む投稿は引き続き隠します`, '取り消しました', () => setAuthorNow(h, null));
         });
       } else {
         item('userPlus', `@${h} を FF14 勢に登録`, () => {
           setAuthorNow(h, true);
-          toast(`@${h} を FF14 勢に登録しました。この人の投稿を隠します`, {
-            ms: 8000,
-            actions: [['取り消す', () => {
-              setAuthorNow(h, null);
-              toast('取り消しました');
-            }]],
-          });
+          toastUndo(`@${h} を FF14 勢に登録しました。この人の投稿を隠します`, '取り消しました', () => setAuthorNow(h, null));
         });
       }
     }
     return m;
   }
 
-  let lastAuthorSet = null; // 診断用: いちばん最近メニューから登録・外した人
   // FF14 勢の登録・取り消しを、保存を待たずにこの画面へすぐ反映する（保存とサーバーへの報告はそのあと）
   function setAuthorNow(handle, isFF14) {
     const m = Object.assign({}, ctx.manualAuthors);
     if (isFF14 === null) delete m[handle];
     else m[handle] = isFF14;
     ctx.manualAuthors = m;
-    lastAuthorSet = handle;
     rejudgeSome(new Set([handle]), new Set());
     return send({ type: 'setAuthor', handle, isFF14 });
   }
@@ -1404,6 +1419,17 @@
           toast(`「${word}」の追加を取り消しました`);
         }],
       ],
+    });
+  }
+
+  // 押し間違えても戻せるように、8 秒のあいだ「取り消す」を付けて伝える
+  function toastUndo(text, undone, undo) {
+    toast(text, {
+      ms: 8000,
+      actions: [['取り消す', async () => {
+        await undo();
+        toast(undone);
+      }]],
     });
   }
 
