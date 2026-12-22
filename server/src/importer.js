@@ -5,12 +5,15 @@
 //   2 行目〜 語<TAB>件数<TAB>確定|関連
 //
 // 方針:
-// - 足すだけ。すでにある語（確定・関連のどちらかにある、確認待ち、開発者が取り消した語も含む）は変えない・消さない
-// - 件数がしきい値未満・形のおかしい行・長すぎる語・URL などは捨てる
+// - 足すだけ。配っている語・開発者が取り消した語は変えない・消さない。
+//   だれかが先に登録して確認待ちになっている語は、同じ種類なら開発者の登録に上げる
+//   （上げないと、だれかが 1 回登録しただけで、その語の取り込みがずっと止まる）
+// - 件数がしきい値未満・形のおかしい行・長すぎる語・URL・ありふれた言葉などは捨てる
 // - 1 回に足す数に上限を置く。ファイルが前回と同じなら何もしない
 // - 足した語は開発者の登録（dev = 1）と同じ扱いで即時配布し、imports 表に出どころを残す
 //   （取り消しは /v1/admin/entries に remove: true で送る）
 
+import { isEveryday } from './everyday.js';
 import { normalize, MIN_USER_WORD_LENGTH } from './normalize.js';
 
 export const IMPORT_SOURCE = 'drive';
@@ -121,13 +124,25 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
   const added = [];
   let existing = 0;
   let overCap = 0;
+  let everyday = 0;
   const stmts = [];
+  // 1 語ずつ問い合わせない（無料プランでは 1 回の実行で 50 回までなので、44 語を超えると毎回失敗していた）
+  const { results } = await db
+    .prepare(
+      `SELECT kind, value, adds, wrongs, dev, dev_removed FROM entries
+        WHERE kind IN ('spoiler', 'related') AND value IN (SELECT value FROM json_each(?1))`
+    )
+    .bind(JSON.stringify(entries.map((e) => e.value)))
+    .all();
+  const rows = new Map();
+  for (const r of results) rows.set(r.value, (rows.get(r.value) || []).concat(r));
   for (const e of entries) {
-    const row = await db
-      .prepare(`SELECT 1 AS x FROM entries WHERE value = ?1 AND kind IN ('spoiler', 'related') LIMIT 1`)
-      .bind(e.value)
-      .first();
-    if (row) {
+    const found = rows.get(e.value);
+    // 「間違い」の票が多い語は、開発者の登録には上げない
+    const waiting =
+      found && found.length === 1 && found[0].kind === e.kind && !found[0].dev && !found[0].dev_removed &&
+      (!found[0].wrongs || found[0].wrongs * 2 < found[0].adds);
+    if (found && !waiting) {
       existing += 1;
       continue;
     }
@@ -135,11 +150,19 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
       overCap += 1;
       continue;
     }
+    // ありふれた言葉は足さない（開発者の登録になると、「間違い」の票でも外れないため）
+    if (isEveryday(e.value)) {
+      everyday += 1;
+      continue;
+    }
     added.push(e);
-    // 足すだけ。同時に誰かが登録して行ができていたら何もしない
+    // 同時に開発者が取り消していたら何もしない
     stmts.push(
       db
-        .prepare(`INSERT INTO entries (kind, value, dev) VALUES (?1, ?2, 1) ON CONFLICT(kind, value) DO NOTHING`)
+        .prepare(
+          `INSERT INTO entries (kind, value, dev) VALUES (?1, ?2, 1)
+           ON CONFLICT(kind, value) DO UPDATE SET dev = 1 WHERE dev_removed = 0`
+        )
         .bind(e.kind, e.value),
       db
         .prepare(
@@ -150,7 +173,7 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
     );
   }
   if (stmts.length) await db.batch(stmts);
-  return { added, existing, overCap };
+  return { added, existing, overCap, everyday };
 }
 
 async function publishPending(db) {
@@ -237,6 +260,7 @@ export async function runImport(env, { fetchImpl = fetch, rebuild, force = false
       candidates: parsed.entries.length,
       existing: merged.existing,
       overCap: merged.overCap,
+      everyday: merged.everyday,
       skipped: parsed.skipped,
     },
   });

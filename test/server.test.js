@@ -239,6 +239,7 @@ test('語一覧: 語は返さず、種類・人数・状態だけ。間違いで
   await report(e, 1, 'ほげほげ'); // 確認待ち
   await report(e, 3, 'エオルゼア', 'add', 'related');
   await report(e, 1, 'とりけし');
+  await report(e, 2, 'とりけし');
   for (let i = 10; i < 15; i++) await report(e, i, 'とりけし', 'wrong');
   await report(e, 1, 'ff_xiv_jp', 'add', 'author'); // FF14 勢は出さない
   const r = await call(e, 'GET', '/v1/entries');
@@ -400,6 +401,88 @@ test('語の外し方は変えていない（「間違い」5 人で外れる）
 });
 
 // Workers は、入口のファイルが数や文字列を export していると起動しない（2026-12-20 に手元の wrangler dev で見つけた）
+test('語の外し方: 5 人以上、かつ登録した人の半分以上の「間違い」で外れる（多くの人が登録した語は、少人数では消せない）', async () => {
+  const e = env();
+  const has = async (v) => decode((await call(e, 'GET', '/v1/list')).data.spoiler).includes(v);
+  for (let i = 0; i < 20; i++) await report(e, i, 'ヴァルド');
+  for (let i = 100; i < 109; i++) await report(e, i, 'ヴァルド', 'wrong');
+  assert.equal(await has('ヴァルド'), true, '20 人が登録した語は、9 人では外れない');
+  await report(e, 109, 'ヴァルド', 'wrong');
+  assert.equal(await has('ヴァルド'), false, '10 人（半分）で外れる');
+  // 外れたあとの「間違い」も数える（1 人の登録で戻ってしまわないように）
+  await report(e, 110, 'ヴァルド', 'wrong');
+  assert.equal(e.DB.raw.prepare('SELECT wrongs FROM entries WHERE value = ?').get('ヴァルド').wrongs, 11);
+  await report(e, 20, 'ヴァルド');
+  await report(e, 21, 'ヴァルド');
+  assert.equal(await has('ヴァルド'), false);
+});
+
+test('まだそろっていない語への「間違い」は数えない。自分の登録への「間違い」は、取り消しになる', async () => {
+  const e = env();
+  const row = (v) => e.DB.raw.prepare('SELECT adds, wrongs FROM entries WHERE value = ?').get(v);
+  for (let i = 100; i < 105; i++) assert.deepEqual((await report(e, i, 'ミルシェ', 'wrong')).data, { ok: true, reporters: 0, published: false });
+  await report(e, 1, 'ミルシェ');
+  await report(e, 101, 'ミルシェ', 'wrong');
+  assert.equal((await report(e, 2, 'ミルシェ')).data.published, true, '先回りした票では封じられない');
+  await report(e, 1, 'ナカムラ');
+  await report(e, 1, 'ナカムラ', 'wrong');
+  assert.deepEqual({ ...row('ナカムラ') }, { adds: 0, wrongs: 0 });
+  assert.equal((await report(e, 2, 'ナカムラ')).data.published, false, '本人が間違いとした語は、次の 1 人では配られない');
+});
+
+test('外し方の決まりを変えたら、配布リストを作り直す', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  await report(e, 2, 'ヴァルド');
+  const before = (await call(e, 'GET', '/v1/list')).data.version;
+  const old = JSON.parse(e.DB.raw.prepare('SELECT thresholds FROM snapshot').get().thresholds);
+  delete old.rule;
+  e.DB.raw.prepare('UPDATE snapshot SET thresholds = ?, version = 5').run(JSON.stringify(old));
+  assert.notEqual((await call(e, 'GET', '/v1/list')).data.version, 5);
+  assert.ok(before > 5);
+});
+
+test('運営が消した語は、配布リストの dropped で知らせる', async () => {
+  const e = env();
+  await report(e, 1, 'オシラセ');
+  await report(e, 2, 'オシラセ');
+  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.dropped), []);
+  await call(e, 'POST', '/v1/admin/entries', { entries: [{ kind: 'spoiler', value: 'オシラセ', remove: true }] }, { Authorization: 'Bearer secret' });
+  const { data } = await call(e, 'GET', '/v1/list');
+  assert.deepEqual(decode(data.spoiler), []);
+  assert.deepEqual(decode(data.dropped), ['オシラセ']);
+});
+
+test('ありふれた言葉は、登録がそろっても配らない。運営が入れたら配る。拡張機能と同じ見分け方', async () => {
+  const e = env();
+  const { isEveryday } = await import('../server/src/everyday.js');
+  const SF = require('./load-shared.js');
+  require('../extension/src/data/everyday.js');
+  require('../extension/src/shared/common-words.js');
+  const common = ['ました', 'ている', 'ナイト', '123', 'rt', 'ラスボス', '裏切り者', ...SF.EVERYDAY_WORDS.split(/\s+/).filter(Boolean)];
+  for (const w of [...common, 'ヴァルド', '白銀の塔', 'ミルシェ']) {
+    assert.equal(isEveryday(w), common.includes(w), w);
+    assert.equal(SF.isEveryday(w), common.includes(w), w);
+  }
+  await report(e, 1, 'ました');
+  assert.equal((await report(e, 2, 'ました')).data.published, false);
+  await report(e, 1, 'ヴァルド');
+  assert.equal((await report(e, 2, 'ヴァルド')).data.published, true);
+  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.spoiler), ['ヴァルド']);
+  await call(e, 'POST', '/v1/admin/entries', { entries: [{ kind: 'spoiler', value: 'ました' }] }, { Authorization: 'Bearer secret' });
+  assert.equal(decode((await call(e, 'GET', '/v1/list')).data.spoiler).length, 2);
+});
+
+test('FF14 の話題の語は、ネタバレ語としての登録がそろっても配らない。運営が入れたら配る', async () => {
+  const e = env();
+  const admin = (entries) => call(e, 'POST', '/v1/admin/entries', { entries }, { Authorization: 'Bearer secret' });
+  await admin([{ kind: 'related', value: 'ノヴァリス大陸' }]);
+  for (let i = 1; i <= 4; i++) assert.equal((await report(e, i, 'ノヴァリス大陸')).data.published, false);
+  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.spoiler), []);
+  await admin([{ kind: 'spoiler', value: 'ノヴァリス大陸' }]);
+  assert.equal(decode((await call(e, 'GET', '/v1/list')).data.spoiler).length, 1);
+});
+
 test('入口のファイルは数・文字列を export しない（Workers が起動しなくなる）', async () => {
   const mod = await import('../server/src/index.js');
   for (const [k, v] of Object.entries(mod)) {

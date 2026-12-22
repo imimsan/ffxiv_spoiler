@@ -69,7 +69,7 @@ database_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 npm run migrate:remote
 ```
 
-`0001_init.sql`・`0002_config.sql`・`0003_import.sql` の 3 つが「✅」になれば完了です（確認を聞かれたら `y`）。
+`0001_init.sql`・`0002_config.sql`・`0003_import.sql`・`0004_held.sql` の 4 つが「✅」になれば完了です（確認を聞かれたら `y`）。
 
 続けて、同梱の初期リスト（発売前に分かっている語・公式アカウント）を開発者登録として入れます。
 

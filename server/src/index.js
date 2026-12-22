@@ -13,6 +13,7 @@
 // cron（wrangler.toml の [triggers]）で 15 分ごとに外部の語リストを取り込む（importer.js）
 
 import { normalize, MIN_USER_WORD_LENGTH, MAX_WORD_LENGTH } from './normalize.js';
+import { isEveryday } from './everyday.js';
 import { validateConfig } from './config.js';
 import { runImport } from './importer.js';
 
@@ -61,6 +62,8 @@ export function thresholds(env, conf = {}) {
       min: Number.isInteger(conf && conf.postRemoveMin) ? conf.postRemoveMin : int(env.POST_REMOVE_MIN, 5),
     },
     dailyLimit: int(env.DAILY_LIMIT, 50),
+    // 外し方の決まりの版。決まりを変えたら上げる（配布リストを作り直すきっかけになる。currentSnapshot）
+    rule: 3,
   };
 }
 
@@ -126,14 +129,26 @@ export function normalizeValue(kind, raw, { dev = false } = {}) {
   return v;
 }
 
+// 語・アカウントが「間違い」で外れたか。人数の下限に加えて、登録した人の半分以上が必要（多くの人が登録した語を、少人数では消せない）
+export function wordRemoved(row, t) {
+  return row.wrongs >= t.remove && row.wrongs * 2 >= row.adds;
+}
+
 function isPublished(row, t, kind) {
   if (!row) return false;
   if (row.dev_removed) return false;
   if (row.dev) return true;
+  // ありふれた言葉と話題の語は、登録がそろっても配らない（全員の画面が隠れるため）。運営が確かめて入れたら配る
+  if (row.held) return false;
   const k = kind || row.kind;
   const need = t.add[k] ?? t.add.spoiler;
   if (k === 'post') return row.adds >= need && !postRemoved(row, t);
-  return row.adds >= need && row.wrongs < t.remove;
+  return row.adds >= need && !wordRemoved(row, t);
+}
+
+// 登録がしきい値に届いているか（配られているか、「間違い」で外れたか）。運営が入れた語も届いているとみなす
+function reached(row, t, kind) {
+  return !!row && (!!row.dev || row.adds >= (t.add[kind] ?? t.add.spoiler));
 }
 
 async function readBody(request) {
@@ -156,7 +171,7 @@ export async function rebuildSnapshot(env, origin) {
   const t = await loadThresholds(env);
   const { results } = await env.DB.prepare(
     `SELECT kind, value FROM entries
-      WHERE kind IN ('spoiler', 'related', 'author') AND dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND (
+      WHERE kind IN ('spoiler', 'related', 'author') AND dev_removed = 0 AND (dev = 1 OR (held = 0 AND NOT (wrongs >= ?1 AND wrongs * 2 >= adds) AND (
         (kind = 'spoiler' AND adds >= ?2) OR (kind = 'related' AND adds >= ?3) OR (kind = 'author' AND adds >= ?4))))
       ORDER BY kind, value`
   )
@@ -173,6 +188,10 @@ export async function rebuildSnapshot(env, origin) {
     .bind(t.add.post, t.postRemove.min, t.postRemove.ratio, MAX_SHARED_POSTS)
     .all();
   for (const r of posts.results) lists.post.push(r.value);
+  // 運営が消したネタバレ語。拡張機能は、票で外れた語をしばらく隠し続けるが、ここにある語はすぐに外す
+  const dropped = await env.DB.prepare(
+    `SELECT value FROM entries WHERE kind = 'spoiler' AND dev_removed = 1 ORDER BY rowid DESC LIMIT 500`
+  ).all();
   const version = Date.now();
   const body = JSON.stringify({
     version,
@@ -180,6 +199,7 @@ export async function rebuildSnapshot(env, origin) {
     related: obfuscate(lists.related),
     authors: obfuscate(lists.author),
     posts: obfuscate(lists.post),
+    dropped: obfuscate(dropped.results.map((r) => r.value)),
     counts: { spoiler: lists.spoiler.length, related: lists.related.length, authors: lists.author.length, posts: lists.post.length },
     config: { dailyLimit: t.dailyLimit },
   });
@@ -310,7 +330,7 @@ async function getEntries(request, env, ctx) {
   return cached(request, ctx, cacheKey(request.url, '/v1/entries'), ENTRIES_CACHE_SECONDS, async () => {
     const t = await loadThresholds(env);
     const { results } = await env.DB.prepare(
-      `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed FROM entries
+      `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed, held FROM entries
        WHERE kind IN ('spoiler', 'related') AND dev_removed = 0 AND (adds > 0 OR dev = 1)
        ORDER BY rowid DESC LIMIT ?`
     )
@@ -321,7 +341,7 @@ async function getEntries(request, env, ctx) {
     for (const r of results) {
       const published = isPublished(r, t);
       // 「間違い」で外れた語は出さない
-      if (!published && r.wrongs >= t.remove) continue;
+      if (!published && wordRemoved(r, t)) continue;
       if (published) counts[r.kind] += 1;
       else counts.pending += 1;
       entries.push({ id: r.id, kind: r.kind, reporters: r.adds, status: published ? 'published' : 'pending', dev: !!r.dev });
@@ -361,7 +381,7 @@ async function postReport(request, env) {
   }
 
   const before = await db
-    .prepare('SELECT adds, wrongs, dev, dev_removed FROM entries WHERE kind = ?1 AND value = ?2')
+    .prepare('SELECT adds, wrongs, dev, dev_removed, held FROM entries WHERE kind = ?1 AND value = ?2')
     .bind(kind, value)
     .first();
   const prev = await db
@@ -369,7 +389,13 @@ async function postReport(request, env) {
     .bind(kind, value, reporter)
     .first();
   const oldVote = prev ? prev.vote : 0;
-  const newVote = ACTIONS[action];
+  let newVote = ACTIONS[action];
+  // まだ登録がそろっていない語への「間違い」は数えない（これから登録される語を、先回りして封じられないように）。
+  // 自分で登録した語なら、登録の取り消しとして扱う。いちど配られて外れた語への票は、そのまま数える
+  if (newVote === -1 && oldVote !== -1 && !reached(before, t, kind)) {
+    if (oldVote !== 1) return json({ ok: true, reporters: before ? before.adds : 0, published: false });
+    newVote = 0;
+  }
 
   if (oldVote !== newVote) {
     const stmts = [];
@@ -390,7 +416,14 @@ async function postReport(request, env) {
     // 人数は差分で足し引きせず、同じトランザクション内で reports から数え直す
     // （同じ人の同時送信で人数が水増しされないようにする）
     stmts.push(
-      db.prepare('INSERT INTO entries (kind, value) VALUES (?1, ?2) ON CONFLICT(kind, value) DO NOTHING').bind(kind, value),
+      // ありふれた言葉と、運営が「FF14 の話題の語」にしている語は、止めておく（held。isPublished）
+      db
+        .prepare(
+          `INSERT INTO entries (kind, value, held) VALUES (?1, ?2, CASE WHEN ?3 = 1 OR (?1 = 'spoiler' AND EXISTS (
+             SELECT 1 FROM entries WHERE kind = 'related' AND value = ?2 AND dev = 1 AND dev_removed = 0)) THEN 1 ELSE 0 END)
+           ON CONFLICT(kind, value) DO NOTHING`
+        )
+        .bind(kind, value, !before && (kind === 'spoiler' || kind === 'related') && isEveryday(value) ? 1 : 0),
       db
         .prepare(
           `UPDATE entries SET
@@ -404,7 +437,7 @@ async function postReport(request, env) {
   }
 
   const after = await db
-    .prepare('SELECT adds, wrongs, dev, dev_removed FROM entries WHERE kind = ?1 AND value = ?2')
+    .prepare('SELECT adds, wrongs, dev, dev_removed, held FROM entries WHERE kind = ?1 AND value = ?2')
     .bind(kind, value)
     .first();
   const published = isPublished(after, t, kind);
@@ -468,7 +501,7 @@ async function getAdminSummary(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
   const t = await loadThresholds(env);
   const { results: entries } = await env.DB.prepare(
-    'SELECT kind, value, adds, wrongs, dev, dev_removed FROM entries ORDER BY adds DESC LIMIT 1000'
+    'SELECT kind, value, adds, wrongs, dev, dev_removed, held FROM entries ORDER BY adds DESC LIMIT 1000'
   ).all();
   const { results: metrics } = await env.DB.prepare(
     'SELECT day, COUNT(*) AS users, GROUP_CONCAT(data, char(10)) AS data FROM metrics GROUP BY day ORDER BY day DESC LIMIT 31'
