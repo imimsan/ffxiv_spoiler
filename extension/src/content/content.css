@@ -765,12 +765,22 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   }
 }
 
+/* お知らせの文は、語の途中で折り返さない（文節で折る。対応していない Chrome では、これまでどおり） */
+.sf-toast,
+.sf-stop,
+.sf-compose,
+.sf-btn[data-sf-tip]::after {
+  word-break: auto-phrase;
+}
+
 /* ---------- 通知 ---------- */
 .sf-toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 32px;
-  transform: translateX(-50%);
+  width: fit-content; /* 「left: 50%」で真ん中に置くと、窓の半分の幅までしか使えない */
+  margin: 0 auto;
   z-index: 2147483647;
   font: 700 15px/1.45 var(--sf-font);
   background: var(--sf-chip-bg);
@@ -778,6 +788,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   padding: 12px 20px;
   border-radius: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
+  box-sizing: border-box;
   max-width: min(640px, 92vw);
   display: flex;
   align-items: center;
@@ -799,7 +810,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 @keyframes sf-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 
@@ -815,12 +826,15 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-stop {
   position: fixed;
   top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   z-index: 2147483647;
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
   max-width: min(640px, 92vw);
   padding: 10px 12px 10px 14px;
   border-radius: 20px;
