@@ -35,6 +35,7 @@ const BUDGET = {
   droppedFramesVsBaseline: 1.5, // 落ちたフレームの数（拡張機能なしの何倍まで）
   heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
   framesVsBaselineMin: 0.8, // 描けたフレームの数（拡張機能なしの何倍以上）。描画が重いと減る
+  blankPosts: 12, // 判定を待っていて、まだ描いていない投稿の数（1 秒ごとに数えた真ん中の値）。X が 1 度に足す 6 件の 2 回分まで
 };
 
 // 計測用の 2 ファイルを content_scripts に差し込んだ写しを作る
@@ -52,13 +53,15 @@ function prepare() {
   return dir;
 }
 
-// 配られたリストの見本（本物の語は使わない。投稿の本文には出てこない作りの語）
+// 配られたリストの見本（本物の語は使わない。投稿の本文には出てこない作りの語）。
+// 話題の語「FF14」だけは、見本の投稿にも出てくる。これがないと、画像のカバーも FF14 勢の自動判定もほとんど動かず、実際より軽く見える
+// （2026-12-22: 出てこない語だけのリストでは処理の割合が 2%、本番のリストでは 4〜6% だった）
 function sharedList() {
   const enc = (v) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64');
   const word = (i, k) => `${k}${i.toString(36)}ぱむ${(i * 7919).toString(36)}`;
   const n = +(process.env.PERF_SHARED_WORDS || 2000);
   const spoiler = Array.from({ length: n }, (_, i) => word(i, 'ねた'));
-  const related = Array.from({ length: n }, (_, i) => word(i, 'かん'));
+  const related = ['FF14', ...Array.from({ length: n - 1 }, (_, i) => word(i, 'かん'))];
   const authors = Array.from({ length: Math.floor(n / 2) }, (_, i) => `perf_author_${i}`);
   return { version: 'perf', spoiler: enc(spoiler), related: enc(related), authors: enc(authors), counts: { spoiler: n, related: n, authors: authors.length } };
 }
@@ -128,6 +131,7 @@ async function run(withExtension, full) {
       if (s === Math.floor(SCROLL_S / 3)) await p.evaluate(() => __mock.setTheme('dark'));
       if (s === Math.floor((2 * SCROLL_S) / 3)) await p.evaluate(() => __mock.setTheme('dim'));
       await sleep(1000);
+      if (ext) (r.blank = r.blank || []).push(await p.evaluate(() => document.querySelectorAll('article[data-testid="tweet"]:not([data-sf-done])').length));
     }
     const wall = Date.now() - ts;
     const M = await p.evaluate(() => ({ ...__mock }));
@@ -235,10 +239,12 @@ async function main() {
     droppedFrames: median(exts.map((x) => x.droppedFrames)),
     maxBatchMs: median(exts.map((x) => x.maxBatchMs)),
     extensionSharePct: median(exts.map((x) => x.extensionSharePct)),
+    blankPosts: median(exts.map((x) => median(x.blank))),
   };
   const checks = [
     ['新しい投稿 1 件あたりの判定', cur.judgePerNewPost, BUDGET.judgePerNewPost, '回'],
     ['投稿 1 件あたりの読み取り', cur.extractPerAddedPost, BUDGET.extractPerAddedPost, '回'],
+    ['判定が追いつかず、空白のまま待っている投稿', ext.blankPosts, BUDGET.blankPosts, '件'],
     ['1 回のまとまりの最大', ext.maxBatchMs, BUDGET.maxBatchMs, 'ms'],
     ['8ms を超えたまとまりの割合', cur.over8Share, BUDGET.over8Share, ''],
     ['スクロール中の拡張機能の処理の割合', ext.extensionSharePct, BUDGET.extensionSharePct, '%'],
@@ -259,7 +265,7 @@ async function main() {
     if (!pass) ok = false;
     console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${lim}${unit} ${kind === 'min' ? '以上' : 'まで'}）`);
   }
-  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, loaf: e.loaf, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct })) }));
+  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, loaf: e.loaf, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct, blank: e.blank })) }));
   if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');
   process.exit(ok ? 0 : 1);
 }

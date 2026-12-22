@@ -787,8 +787,8 @@
 
   // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
   function mark(article, key, sig, info) {
-    cleanup(article);
     const d = article.dataset;
+    if (d.sfKey || d.sfAction || d.sfDone) cleanup(article); // はじめて見る投稿には、片付けるものがない
     d.sfKey = key;
     d.sfSig = sig;
     d.sfGen = String(gen);
@@ -1505,6 +1505,7 @@
   const idleQueue = new Set(); // 判定し直す投稿のうち、見えていないもの（手が空いたときに回す）
   const relaxQueue = new Set(); // 判定し直しで、隠していたものを出すことになった投稿
   let flushFrame = 0;
+  let flushTimer = 0;
   let postCost = 1; // 1 件の処理にかかる時間（ms・移動平均）
   let idleHandle = 0;
 
@@ -1514,11 +1515,16 @@
     // フレームの始まりから数えると、X が重いフレーム（動画の再生中など）では始める前に 8ms を使い切っていて、
     // 1 件も判定せずに次のフレームへ回し続け、登録しても隠れないままになっていた（2026-12-20 の報告）
     flushFrame = requestAnimationFrame(() => flush());
+    // 描画を待つあいだにも、持ち時間ずつ進める。遅い PC では 1 コマに 100ms かかることもあり、コマごとに 1 回だけだと、
+    // 速くスクロールしたときに判定が追いつかず、投稿が空白のまま長く残っていた（2026-12-22）。
+    // そのあいだにタブが隠れたら何もしない（上の予約が残っているので、戻ったときに続く）
+    flushTimer = setTimeout(() => document.hidden || flush(), 0);
   }
   // start: この処理を始めた時刻（監視から呼ぶときは、変化を集めた時間も 8ms に含める）
   function flush(start) {
     if (flushFrame) {
       cancelAnimationFrame(flushFrame);
+      clearTimeout(flushTimer);
       flushFrame = 0;
     }
     if (!ctx) return;
@@ -1534,18 +1540,18 @@
     // どんなに重くても、1 回に少なくとも 1 件は判定する（先へ進まないまま回り続けないように）
     let done = 0;
     for (const a of pending) {
+      // もう流れて消えた投稿は、数えずに捨てる。1 件と数えると、遅い PC で速くスクロールしたときに、
+      // 消えた投稿を捨てるだけで持ち時間が終わり、画面にある投稿が空白のまま残っていた（2026-12-22）
+      if (!a.isConnected) {
+        pending.delete(a);
+        continue;
+      }
       const t = performance.now();
       if (done > 0 && t - start + Math.max(postCost * 2, 0.5) > BUDGET_MS) break;
       done++;
       pending.delete(a);
-      if (a.isConnected) {
-        process(a);
-        postCost = postCost * 0.9 + (performance.now() - t) * 0.1;
-      }
-    }
-    // 間に合わなかった分のうち、名前の行の目印を失った投稿は、付け直すまでまるごと隠しておく（目印がないと、引用の枠などが見えるため）
-    for (const a of pending) {
-      if (a.dataset.sfAction === SF.ACTION.HIDE && a.dataset.sfHead && !a.querySelector('[data-sf-headrow]')) delete a.dataset.sfHead;
+      process(a);
+      postCost = postCost * 0.9 + (performance.now() - t) * 0.1;
     }
     if (pending.size || suggestPending.size || more) scheduleFlush();
   }
@@ -1631,6 +1637,7 @@
   // 判定済みの投稿の中で、変わっても見なくてよいところ（経過時間・操作の行の数字・自分の部品）
   const QUIET = `time, a[id$="-time"], [role="group"], ${OWN}`;
   const isOwn = (n) => n.nodeType === 1 && n.matches(OWN);
+  const notOwn = (n) => (n.nodeType === 1 ? !n.matches(OWN) : n.nodeType === 3);
   // node から article までのあいだ（article は含めない）に selector に当たる要素があるか。上の方までは見にいかない
   function within(node, article, selector) {
     for (let n = node; n && n !== article; n = n.parentElement) if (n.matches(selector)) return true;
@@ -1668,6 +1675,11 @@
       touched.push(a);
     };
     const both = sel.suggest ? `${sel.article}, ${sel.suggest}` : sel.article;
+    // 同じ場所の変化が続くことが多い（X はタイムラインに何件も続けて足す）ので、どこの変化かは、場所が変わったときだけ調べる
+    let at = null;
+    let own = false;
+    let post = null;
+    let box = null;
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
       if (!t) continue;
@@ -1688,9 +1700,17 @@
         any = true;
         continue;
       }
-      if (t.closest(OWN)) continue;
-      if ([...r.addedNodes, ...r.removedNodes].every((n) => (n.nodeType !== 1 ? n.nodeType !== 3 : isOwn(n)))) continue;
-      const a = t.closest(sel.article);
+      if (t !== at) {
+        at = t;
+        own = !!t.closest(OWN);
+        post = own ? null : t.closest(sel.article);
+        box = own || post || !sel.suggest ? null : t.closest(sel.suggest);
+      }
+      if (own) continue;
+      const a = post;
+      // 投稿の外で消えただけのもの（流れていった投稿など）は、見なくてよい
+      if (!a && !box && !r.addedNodes.length) continue;
+      if (![...r.addedNodes, ...r.removedNodes].some(notOwn)) continue;
       if (a) {
         // 判定済みの投稿の中の変化は、本文・投稿者・画像・カードに関わるときだけ（経過時間やいいねの数は飛ばす）
         // （目印に当たらない部品＝アンケートや記事のカードがあとから描かれることもあるので、「見なくてよいところ」以外は見る）
@@ -1700,9 +1720,8 @@
         }
         continue;
       }
-      const sg = sel.suggest && t.closest(sel.suggest);
-      if (sg) {
-        suggestPending.add(sg);
+      if (box) {
+        suggestPending.add(box);
         any = true;
       }
       for (const n of r.addedNodes) {
@@ -1736,6 +1755,10 @@
     guard.touch(html);
     scheduleSuggestAll();
     flush(); // 次の描画を待たない（待つあいだに、外の文字が見えてしまう）
+    // 間に合わなかった分のうち、名前の行の目印を失った投稿は、付け直すまでまるごと隠しておく（目印がないと、引用の枠などが見えるため）
+    for (const a of pending) {
+      if (a.dataset.sfAction === SF.ACTION.HIDE && a.dataset.sfHead && !a.querySelector('[data-sf-headrow]')) delete a.dataset.sfHead;
+    }
   });
   // X は画面の中身を替えてから URL を変えることがある（拡大表示など）。URL だけが変わったときも合わせる
   if (globalThis.navigation) {
