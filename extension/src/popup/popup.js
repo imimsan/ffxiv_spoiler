@@ -50,7 +50,7 @@
     const sec = Math.ceil(leftMs / 1000);
     $('power').style.setProperty('--left', String(leftMs / (OFF_SECONDS * 1000)));
     text('power-label', String(sec));
-    text('status', `あと ${sec} 秒で閉じます`);
+    text('status', `傘を閉じるまで ${sec} 秒`);
     if (leftMs <= 0) finishClose();
   }
   function startClose() {
@@ -232,6 +232,7 @@
     show('strength', on);
     SF.renderLevelPresets($('presets'), cur.level, chooseLevel);
     SF.renderLevelSegment($('levels'), cur.level, chooseLevel);
+    text('level-name', SF.levelName(cur.level)); // 2・4 は数字だけになるので、名前を見出しに添える
     // 2・4 は 3 つの中にないので「細かく」を開いて見せる。たたみ直した人には、強さが変わるまで開き直さない
     if (cur.level !== drawnLevel && (cur.level === 2 || cur.level === 4)) $('fine').open = true;
     drawnLevel = cur.level;

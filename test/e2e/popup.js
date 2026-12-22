@@ -93,7 +93,7 @@ const { launch } = require('./harness.js');
     // 押す → 数え始める。すぐにはオフにしない。もう一度押すと取り消し
     await pop.click('#power');
     await pop.waitForSelector('#power.counting');
-    assert.match(await pop.textContent('#status'), /^あと [45] 秒で閉じます$/);
+    assert.match(await pop.textContent('#status'), /^傘を閉じるまで [45] 秒$/);
     assert.ok(await pop.isVisible('#power-cancel'));
     await pop.waitForTimeout(1500);
     await settled((s) => s.level === 3);

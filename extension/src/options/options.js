@@ -212,7 +212,7 @@
           word,
           // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
           ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
-          span(...(w.local ? ['このパソコンだけ', 'badge no'] : w.published ? ['配布中', 'badge ok'] : [w.later ? '明日から送ります' : '確認待ち', 'badge wait'])),
+          span(...(w.local ? ['このパソコンだけ', 'badge no'] : w.published ? ['みんなに配布中', 'badge ok'] : [w.later ? '明日から送ります' : '確認待ち', 'badge wait'])),
           eye,
           btn('取り消す', () => send({ type: 'removeMyWord', value: w.value, kind: w.kind }))
         )
@@ -395,7 +395,8 @@
   Promise.all([...lists, drawFeatures(), drawLater(), drawData()]).then(() => {
     // 「まとめて読む」など、欄を指定して開いたとき: 上の一覧が伸びたぶんだけずれるので、出そろってから合わせ直す（自分で動かしていたら触らない）
     const to = location.hash && document.getElementById(location.hash.slice(1));
-    if (to && !moved) to.scrollIntoView({ behavior: 'instant' });
+    if (to && !moved) to.scrollIntoView();
+    document.documentElement.classList.add('smooth');
     performance.mark('sf-ready'); // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
   });
 })();

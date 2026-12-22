@@ -147,6 +147,8 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
 .fine .when-open, .fine[open] .when-closed { display: none; }
 .fine[open] .when-open { display: inline; }
 #strength:has(.fine[open]) #presets { display: none; }
+.level-name { display: none; margin-left: 8px; font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: 0; color: var(--fg); }
+#strength:has(.fine[open]) .level-name { display: inline; }
 /* 3 つの強さ・いつまで閉じるか: 名前だけの切り替えボタン */
 .seg3 { flex-wrap: nowrap; gap: 2px; padding: 4px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
 .seg3 .preset {
@@ -170,8 +172,11 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
 .booked { margin: 0; padding: 0 2px; display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .booked .link { padding: 0; font-size: 12px; }
 /* 高さ 600px に収めるための詰め方: 予約が出ている間は間を詰め、閉じている間に語を登録するときは「クリアした」をしまう */
-.panel:has(.booked:not(.hidden)) { gap: 8px; }
-.panel:has(.booked:not(.hidden)) .cover { row-gap: 4px; }
+.panel:has(.booked:not(.hidden)) #strength { margin-bottom: -16px; }
+.panel:has(.booked:not(.hidden)) .cover { row-gap: 3px; margin-top: 0; }
+.booked { align-items: center; margin-top: -3px; line-height: 20px; }
+.booked .row { display: flex; align-items: center; gap: 8px; }
+.booked .close-btn { width: 20px; height: 20px; margin: 0 -4px 0 0; }
 .is-off .panel:has(.fold[open]) .clear-go { display: none; }
 .panel:has(.fold[open]) { gap: 10px; }
 .fold[open] > summary { height: 40px; }
@@ -232,7 +237,7 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
 
 /* お知らせ（停止中・節目の見直し・予約の案内） */
 .notice { margin: 0; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); font-size: 12px; }
-.notice p { flex: 1; margin: 0; word-break: auto-phrase; }
+.notice p { flex: 1; margin: 0; }
 .notice p > span { display: block; white-space: nowrap; }
 .notice .btn { flex: none; border-radius: 999px; }
 .close-btn { flex: none; width: 24px; height: 36px; margin: 0 -4px 0 -6px; padding: 0; display: grid; place-items: center; border: none; border-radius: 8px; background: none; color: var(--soft); cursor: pointer; }
@@ -251,7 +256,7 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
 /* その場のお知らせ（登録した・取り消した）。カードの下に重ねて出す */
 .toast {
   position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
-  background: var(--selbg); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
+  background: linear-gradient(var(--selbg), var(--selbg)), var(--base); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
 }
 .toast { display: flex; align-items: center; gap: 12px; }
 .toast p { flex: 1; margin: 0; }

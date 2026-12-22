@@ -95,7 +95,7 @@
       reason: Object.freeze({
         mediaAll: 'すべての画像を隠す設定です',
         author: 'FF14をプレイしている人の投稿です',
-        again: '発売直後なので、また隠しています', // 隠さない人の画像（judge.js の trustOf）
+        again: '始まったので、また隠しています', // 隠さない人の画像（judge.js の trustOf）
       }),
       bar: '画像・動画を隠しています',
     }),

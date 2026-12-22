@@ -71,6 +71,7 @@ html[data-palette="dark"] {
 body {
   margin: 0;
   font: 14px/1.65 var(--font);
+  word-break: auto-phrase; /* 語の途中で折り返さない */
   color: var(--fg);
   background-color: var(--base);
 }

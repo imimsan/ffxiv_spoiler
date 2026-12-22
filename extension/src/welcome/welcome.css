@@ -22,6 +22,8 @@
 .fine-levels { margin-top: 10px; }
 /* 背の低い画面（1366x768 など）でも「次へ」が見えるように、下に貼り付ける */
 .wiz-nav { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 12px; z-index: 2; pointer-events: none; }
+/* 最後の画面は「戻る」だけなので、浮かせない（カードのふちや文に重なるため） */
+.wiz-nav:has(#next.hidden) { position: static; }
 .wiz-nav button { pointer-events: auto; } /* ボタンのあいだは、下の画面を押せるように */
 .wiz-nav .link { color: var(--fg); }
 .wiz-nav .grow { flex: 1; }
@@ -90,6 +92,13 @@ img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--track), 0 0 0 4px var(-
 .try .pic .cov > * { position: relative; }
 @keyframes cov { from { opacity: 0; transform: translateY(-6px); } }
 @media (max-width: 820px) { .step-try { grid-template-columns: 1fr; } }
+/* 背の低い画面（1366x768 のノートなど）: 見本を詰めて、浮いている「次へ」がカードに重ならないようにする */
+@media (max-height: 700px) and (min-width: 821px) {
+  .wizard { padding-top: 14px; gap: 10px; }
+  .try li { padding: 6px 0; }
+  .try .pic { height: 52px; }
+  .try .cov.all { min-height: 86px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .wiz-bar span { transition: none; }
   .try .cov { animation: none; }

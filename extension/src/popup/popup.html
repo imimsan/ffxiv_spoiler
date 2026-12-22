@@ -93,21 +93,17 @@
         <p id="review-text"><span id="review-day"></span><span>強さを見直しますか？</span></p>
         <button id="review-ok" type="button" class="btn small">このままでいい</button>
       </section>
-      <section id="offer-box" class="notice hidden">
-        <p id="offer-text"><span id="offer-day"></span><span id="offer-ask"></span></p>
-        <button id="offer-ok" type="button" class="btn small">予約する</button>
-        <button id="offer-no" type="button" class="close-btn" aria-label="この案内を閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
-      </section>
 
       <!-- 強さ: 3 つから選ぶ。1〜5 は「細かく選ぶ」で切り替える -->
       <section id="strength">
-        <h2 id="strength-h">守りの強さ</h2>
+        <h2 id="strength-h">守りの強さ<span id="level-name" class="level-name"></span></h2>
         <div id="presets" class="presets seg3" role="radiogroup" aria-labelledby="strength-h"></div>
         <details id="fine" class="fine">
           <summary><span class="when-closed">細かく選ぶ（1〜5）</span><span class="when-open">3 つから選ぶ</span></summary>
           <div id="levels"></div>
         </details>
         <ul id="cover" class="cover" aria-label="いまの強さで隠すもの"></ul>
+        <p id="offer-box" class="booked hidden"><span><span id="offer-day"></span><span id="offer-ask"></span></span><span class="row"><button id="offer-ok" type="button" class="link">予約する</button><button id="offer-no" type="button" class="close-btn" aria-label="この案内を閉じる"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button></span></p>
         <p id="booked" class="booked hidden"><span id="booked-text"></span><button id="booked-no" type="button" class="link">予約を取り消す</button></p>
       </section>
 

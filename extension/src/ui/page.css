@@ -1,5 +1,6 @@
 /* ようこそ・設定ページ（ガラスのデザイン）。情景の絵をページいっぱいに敷き、すりガラスのカードを並べる */
-html { scroll-behavior: smooth; }
+/* なめらかに送るのは、開いたあとだけ（.smooth は options.js が付ける）。開いたときのブラウザーの送りと options.js の合わせ直しが重なると、行きすぎる */
+html.smooth { scroll-behavior: smooth; }
 body {
   min-height: 100vh;
 }
@@ -74,7 +75,7 @@ a.btn.accent, a.btn.primary { min-height: 48px; padding: 0 26px; border-radius: 
   .side-links { display: none; }
   .card { scroll-margin-top: 80px; padding: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html.smooth { scroll-behavior: auto; } }
 
 /* 守りの強さ: 傘を閉じている間の案内と、予約 */
 .closed { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
