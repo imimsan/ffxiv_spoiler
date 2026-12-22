@@ -48,7 +48,14 @@ const visibleState = (p) =>
   }
 
   // 3・4. 拡張機能あり
-  const u = await launch();
+  // サーバーのまね: 報告だけを受け取り、「ヴァルドの真実」は人数がそろって配られたことにする
+  const u = await launch({
+    api: (r) => {
+      if (!r.request().url().includes('/v1/report')) return r.fulfill({ status: 503, body: '' });
+      const out = (JSON.parse(r.request().postData() || '{}').value || '').startsWith('ヴァルド') && !/城/.test(r.request().postData());
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, reporters: out ? 2 : 1, published: out }) });
+    },
+  });
   try {
     // ストアの ID が決まる前と同じ状態にする（config.js の ID は仮のまま）
     await u.ctx.unroute(`${SITE}/**`);
@@ -78,6 +85,13 @@ const visibleState = (p) =>
     await snap(p, 'register-confirm.png');
     assert.ok(await p.isDisabled('#go'));
     await p.check('#cleared');
+    // ほかのページへ行って「戻る」で開き直すと、ブラウザがチェックだけを元に戻す。ボタンも押せること
+    await p.click('#st-confirm a:has-text("トップにもどる")');
+    await p.waitForSelector('#rows', { state: 'attached' });
+    await p.goBack();
+    await p.waitForSelector('#st-confirm:not(.hidden)');
+    assert.equal(await p.isChecked('#cleared'), await p.isEnabled('#go'), 'チェックとボタンが食いちがわない');
+    await p.check('#cleared');
     await p.click('#go');
     await p.waitForSelector('#st-form:not(.hidden)');
 
@@ -91,8 +105,10 @@ const visibleState = (p) =>
     await p.waitForSelector('#results li');
     const results = await p.$$eval('#results li', (lis) => lis.map((l) => l.textContent));
     assert.equal(results.length, 2);
-    assert.match(results[0], /ヴァルドの真実」を登録しました/);
+    assert.match(results[0], /ヴァルドの真実」を登録しました（報告 2 件・みんなに配布中）/);
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '2');
+    // 右の一覧も、同じ状態を言う（拡張機能の手元のリストは、次に取りに行くまで古い）
+    assert.deepEqual((await p.$$eval('#mine .state', (ss) => ss.map((s) => s.textContent))).sort(), ['みんなに配布中', '確認待ち'].sort());
     assert.equal(await p.inputValue('#words'), 'ああ', '短くて送らなかった行は残る（登録した語の重複行は消える）');
     // 登録済みの語は下見で「登録済み」
     await p.fill('#words', 'ヴァルドの真実');
@@ -104,6 +120,8 @@ const visibleState = (p) =>
     // 取り消し
     await p.click('#mine li:first-child button');
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
+    assert.equal(await p.locator('#results li').count(), 1, '取り消した語の「登録しました」は残さない');
+    assert.ok(await p.evaluate(() => document.activeElement.closest('#mine')), 'キーボードで続けて取り消せるように、次の語へ移る');
 
     // ふだんの投稿にもよく出る言葉は、このパソコンだけ。「みんなにも登録する」を押すと、みんなにも送る
     await p.fill('#words', 'おめでとう');
@@ -115,11 +133,19 @@ const visibleState = (p) =>
     await snap(p, 'register-common.png');
     await p.getByRole('button', { name: 'みんなにも登録する' }).click();
     await p.waitForFunction(() => !/このパソコンだけで使います/.test(document.getElementById('results').textContent));
-    assert.match(await p.textContent('#results li'), /「おめでとう」を登録しました/);
+    assert.match(await p.textContent('#results li'), /「おめでとう」を登録しました。開発者が確かめてから、みんなに配ります/);
     assert.equal(await p.locator('#results button').count(), 0, '送ったあとは、もう聞かない');
     await p.waitForFunction(() => ![...document.querySelectorAll('#mine .state')].some((s) => s.textContent === 'このパソコンだけ'));
     await p.click('#mine li:first-child button');
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
+    // 拡張機能に届かないときは、一覧を消さずに、取り消せなかったと伝える
+    await p.evaluate(() => {
+      const call = SF_EXT.call;
+      SF_EXT.call = async () => ((SF_EXT.call = call), null);
+    });
+    await p.click('#mine li:first-child button');
+    await p.waitForFunction(() => /取り消せませんでした/.test(document.getElementById('results').textContent));
+    assert.equal(await p.locator('#mine li button').count(), 1);
 
     // 次からは確認を省き、#ext なしでもつながる（覚えた ID を使う）
     await p.goto(`${SITE}/register.html`);

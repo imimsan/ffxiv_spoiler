@@ -26,13 +26,15 @@
   function dayText(now = Date.now()) {
     if (now >= end) return '';
     if (now < early) return `アーリーアクセスまで${phone ? '' : 'あと'} ${Math.ceil((early - now) / DAY)} 日`;
-    if (now < release) return `発売まであと ${Math.ceil((release - now) / DAY)} 日`;
+    if (now < early + DAY) return 'アーリーアクセスは今日から';
+    if (now < release) return `アーリーアクセス中${phone ? '' : `・発売まであと ${Math.ceil((release - now) / DAY)} 日`}`;
     return `発売から ${Math.floor((now - release) / DAY) + 1} 日目`;
   }
   function apply() {
     const p = phase();
     root.dataset.phase = p;
     root.dataset.cta = p === 'ended' ? 'ended' : connected ? 'connected' : phone ? 'phone' : storeReady ? 'install' : 'wait';
+    root.toggleAttribute('data-soon', !storeReady); // スマホにも「ストアで公開準備中」と出すため
     // 終わったあとは「雨上がり」の明るい景色にする
     if (p === 'ended') root.dataset.theme = 'light';
     else delete root.dataset.theme;

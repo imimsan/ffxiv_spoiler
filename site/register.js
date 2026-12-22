@@ -87,6 +87,7 @@
   let mine = [];
   let valid = [];
   let sending = false; // 登録を送っている間は、もう一度送らせない
+  const out = new Set(); // この画面で登録して、もう配られている語（拡張機能の手元のリストは、次に取りに行くまで古いまま）
   function lines() {
     return $('words')
       .value.split(/\r?\n/)
@@ -101,8 +102,8 @@
     const seen = new Set();
     valid = [];
     for (const w of lines()) {
-      const len = [...w].length;
       const k = key(w);
+      const len = [...k].length; // 拡張機能と同じく、そろえたあとの長さで数える
       let ng = '';
       if (len < MIN) ng = '3 文字以上に';
       else if (len > MAX) ng = '長すぎます';
@@ -132,12 +133,18 @@
   function resultRow(word, r, kind) {
     let text = `「${word}」: ${ERRORS[r.error] || '登録できませんでした'}`;
     if (r.ok) {
-      const more = typeof r.reporters === 'number' ? `（報告 ${r.reporters} 件${r.published ? '・みんなに配布中' : ''}）`
+      out[r.published ? 'add' : 'delete'](key(word));
+      // asked: 「みんなにも登録する」を選んだ、ありふれた言葉。人数がそろっても、開発者が確かめるまで配らない
+      const more = r.asked && !r.published && !r.error ? '。開発者が確かめてから、みんなに配ります'
+        : typeof r.reporters === 'number' ? `（報告 ${r.reporters} 件${r.published ? '・みんなに配布中' : ''}）`
         : r.common ? '。ふだんの投稿にもよく出る言葉なので、このパソコンだけで使います'
-          : r.error ? `（${ERRORS[r.error] || ERRORS.offline}）` : '';
+          // 以前の版（0.2.x）は、上限を超えた分を翌日に送り直さない
+          : r.error === 'rate_limited' && !r.later ? '（今日の分がいっぱいなので、このパソコンだけに登録しました）'
+            : r.error ? `（${ERRORS[r.error] || ERRORS.offline}）` : '';
       text = `「${word}」を登録しました${more}`;
     }
     const li = el('li', r.ok ? '' : 'ng');
+    li.dataset.word = key(word);
     if (r.ok) li.appendChild(umbrellaIcon());
     li.appendChild(el('span', null, text));
     if (r.ok && r.common) {
@@ -206,7 +213,8 @@
   // ---- 自分が登録した語 ----
   async function loadMine() {
     const res = await EXT.call({ type: 'listMyWords' });
-    mine = (res && res.words) || [];
+    if (!res) return preview(); // 拡張機能に届かないときは、前の一覧を残す（「まだありません」と出すと、消えたように見える）
+    mine = res.words || [];
     const ul = $('mine');
     ul.textContent = '';
     $('mine-count').textContent = String(mine.length);
@@ -218,10 +226,23 @@
       btn.setAttribute('aria-label', `「${w.label || w.value}」を取り消す`);
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        await EXT.call({ type: 'removeMyWord', value: w.value, kind: w.kind });
-        loadMine();
+        const done = await EXT.call({ type: 'removeMyWord', value: w.value, kind: w.kind });
+        if (!done || !done.ok) {
+          btn.disabled = false;
+          $('results').replaceChildren(el('li', 'ng', '取り消せませんでした。このページを読み込み直してください。'));
+          return;
+        }
+        const k = key(w.label || w.value);
+        out.delete(k);
+        for (const x of [...$('results').children]) if (x.dataset.word === k) x.remove(); // 「登録しました」を残さない
+        const at = [...ul.children].indexOf(li);
+        await loadMine();
+        // キーボードで続けて取り消せるように、次の語へ（なければ入力欄へ）
+        const next = [...ul.querySelectorAll('button')];
+        (next[Math.min(at, next.length - 1)] || $('words')).focus();
       });
-      const state = el('span', 'state' + (w.published ? '' : ' wait'), w.local ? 'このパソコンだけ' : w.published ? 'みんなに配布中' : w.later ? '明日から送ります' : '確認待ち');
+      const shared = w.published || out.has(key(w.label || w.value));
+      const state = el('span', 'state' + (shared ? '' : ' wait'), w.local ? 'このパソコンだけ' : shared ? 'みんなに配布中' : w.later ? '明日から送ります' : '確認待ち');
       const tag = el('span', 'tag' + (w.kind === 'related' ? ' related' : ''), w.kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語');
       li.append(el('b', null, w.label || w.value), tag, state, btn);
       ul.appendChild(li);
@@ -246,8 +267,9 @@
     EXT.detect().then((r) => {
       if (ended()) return view('ended');
       if (r.state !== 'connected') return view(r.state);
-      if (remembered()) openForm();
-      else view('confirm');
+      if (remembered()) return openForm();
+      $('go').disabled = !$('cleared').checked; // 「戻る」で開き直すと、ブラウザがチェックだけを元に戻す
+      view('confirm');
     });
   }
   begin();
