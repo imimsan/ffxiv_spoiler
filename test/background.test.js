@@ -359,6 +359,29 @@ test('8 秒のあいだに 2 回登録して取り消した語は、何も送ら
   assert.equal(h.reports().length, 0);
 });
 
+// 外してあった語を、登録して、やっぱり取り消すと、外した印までなくなり、その語でまた隠れるようになっていた
+test('外してあった語を登録して取り消したら、外したままに戻す', async () => {
+  const h = open({ server: () => OK });
+  const marks = () => [words(h, 'ignoredWords'), words(h, 'knownWords').map((w) => w.v)];
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  await h.send({ type: 'markKnown', words: ['ミルシェ', 'ラスボス'] });
+  const before = marks();
+  assert.deepEqual(before, [['ヴァルド'], ['ミルシェ', 'ラスボス']]);
+  for (const value of ['ヴァルド', 'ミルシェ', 'ラスボス']) {
+    const r = await h.send({ type: 'addWordHeld', value });
+    assert.equal(!!r.local, value === 'ラスボス', 'ありふれた言葉は、このパソコンだけ');
+    assert.ok(!marks().flat().includes(value), '登録したら、また使う');
+    await h.send({ type: 'addWordHeld', value }); // 続けて 2 回登録しても、はじめの印を覚えておく
+    await h.send(r.local ? { type: 'removeMyWord', value } : { type: 'changeHeld', value, kind: null });
+  }
+  assert.deepEqual([words(h, 'myWords'), ...marks()], [[], ...before]);
+  // あとで設定ページの一覧から消したときは、戻さない（みんなのリストにもある語が、知らないうちに隠れなくなる）
+  await h.send({ type: 'addWord', value: 'ミルシェ', kind: 'spoiler' });
+  await h.advance(70000);
+  await h.send({ type: 'removeMyWord', value: 'ミルシェ', kind: 'spoiler' });
+  assert.deepEqual(marks(), [['ヴァルド'], ['ラスボス']]);
+});
+
 // 省エネで凍結されたタブは、起きるまで返事をしない。1 つずつ待つと、うしろのタブ（いま見ているものも）に新しい版が届かなかった
 test('更新のとき、返事をしないタブがあっても、ほかのタブにはすぐ差し込む', async () => {
   const h = open({ server: () => OK });

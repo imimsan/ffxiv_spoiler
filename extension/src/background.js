@@ -510,12 +510,30 @@ async function holdReport(kind, value, sent) {
 }
 
 // 自分で登録し直した語は、前に「間違った語」「もう知っている」にしていても、このパソコンでまた使う。
-// （「もう知っている」の控えが残っていて、登録し直しても隠れなかった）。書き込む値を返す
+// （「もう知っている」の控えが残っていて、登録し直しても隠れなかった）。返すのは、書き込む値と、いま付いていた印（was）
 async function unignore(value) {
   const { ignoredWords, knownWords } = await store.get(['ignoredWords', 'knownWords']);
+  const ignored = SF.decode(ignoredWords, []);
+  const known = SF.decode(knownWords, []);
   return {
-    ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((w) => w !== value)),
-    knownWords: SF.encode(SF.decode(knownWords, []).filter((w) => w.v !== value)),
+    patch: {
+      ignoredWords: SF.encode(ignored.filter((w) => w !== value)),
+      knownWords: SF.encode(known.filter((w) => w.v !== value)),
+    },
+    was: Object.assign({}, ignored.includes(value) && { ignored: 1 }, known.some((w) => w.v === value) && { known: 1 }),
+  };
+}
+
+// 登録をすぐ取り消した語に、登録する前の印（was）を付け直す。外してあった語が、また隠れるようにならないように。書き込む値を返す。
+// あとで一覧から消したときは付け直さない（前に外したことは画面に出ていないので、知らないうちに隠れなくなる）
+const markedBefore = (w) => (w && Date.now() - w.t < 60000 && w.was) || {};
+async function reignore(words) {
+  const had = (mark) => words.filter((w) => markedBefore(w)[mark]).map((w) => w.v);
+  const known = had('known');
+  const now = await store.get(['ignoredWords', 'knownWords']);
+  return {
+    ignoredWords: SF.encode([...new Set(SF.decode(now.ignoredWords, []).concat(had('ignored')))]),
+    knownWords: SF.encode(SF.decode(now.knownWords, []).filter((w) => !known.includes(w.v)).concat(known.map((v) => ({ v, t: Date.now() })))),
   };
 }
 
@@ -532,12 +550,10 @@ async function changeHeld(raw, kind) {
     const mine = SF.decode(s.myWords, []);
     const entry = mine.find((w) => w.v === value);
     const others = mine.filter((w) => w.v !== value);
-    const extra = {};
-    if (kind === 'spoiler' || kind === 'related') {
-      others.push({ v: value, raw: entry ? entry.raw : String(raw).trim().slice(0, 100), kind, t: Date.now() });
-      Object.assign(extra, await unignore(value));
-    }
-    await store.set(Object.assign({ pending: SF.encode(rest), myWords: SF.encode(others) }, extra));
+    const again = kind === 'spoiler' || kind === 'related';
+    if (again) others.push({ v: value, raw: entry ? entry.raw : String(raw).trim().slice(0, 100), kind, t: Date.now() });
+    const marks = again ? (await unignore(value)).patch : await reignore(mine.filter((w) => w.v === value));
+    await store.set(Object.assign({ pending: SF.encode(rest), myWords: SF.encode(others) }, marks));
   });
   if (!wasHeld) {
     // 8 秒を過ぎて送ったあと（前に送ってある語の登録し直しも）。ふつうの取り消しを送る
@@ -602,12 +618,15 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
   const local = common || (await hasEnded());
   // 本人の環境ではすぐに隠れ始める（仕様 2.9 の 1）
   await serial(async () => {
-    const { myWords } = await store.get('myWords');
-    const list = SF.decode(myWords, []).filter((w) => !(w.v === value && w.kind === kind));
+    const mine = SF.decode((await store.get('myWords')).myWords, []);
+    const same = (w) => w.v === value && w.kind === kind;
+    const list = mine.filter((w) => !same(w));
+    const { patch, was } = await unignore(value);
+    Object.assign(was, markedBefore(mine.find(same))); // 続けて 2 回登録しても、はじめの印を覚えておく
     // v は判定用（表記をそろえた形）、raw は一覧に出すための入力どおりの形
-    // local は、みんなには送っていない語
-    list.push(Object.assign({ v: value, raw: word, kind, t: Date.now() }, local && !sent ? { local: 1 } : {}));
-    await store.set(Object.assign({ myWords: SF.encode(list) }, await unignore(value)));
+    // local は、みんなには送っていない語。was は、登録する前に付いていた印
+    list.push(Object.assign({ v: value, raw: word, kind, t: Date.now() }, local && !sent ? { local: 1 } : {}, Object.keys(was).length ? { was } : {}));
+    await store.set(Object.assign({ myWords: SF.encode(list) }, patch));
   });
   if (local) return { ok: true, local: true, word, kind, ...(common ? { common: true } : { error: 'ended' }) };
   // このパソコンではもう隠しているので、送れなくても ok
@@ -637,7 +656,7 @@ async function removeMyWord(raw, kind) {
     const { myWords } = await store.get('myWords');
     const list = SF.decode(myWords, []);
     removed = list.filter((w) => w.v === value && (!kind || w.kind === kind));
-    await store.set({ myWords: SF.encode(list.filter((w) => !removed.includes(w))) });
+    await store.set(Object.assign({ myWords: SF.encode(list.filter((w) => !removed.includes(w))) }, await reignore(removed)));
   });
   for (const w of removed) if (!w.local) await report(w.kind, w.v, 'retract');
   return { ok: true, removed: removed.length };
