@@ -30,7 +30,8 @@ function addCss(css) {
   });
 }
 
-// 帯の場所を測る。under: 帯のすぐ上にあるもの（名前の行 .name か、画像）
+// 帯の場所を測る。under: 帯のすぐ上にあるもの（名前の行 'head' か、画像の目印）。
+// 名前の行は、名前と X の「…」の両方が入った箱で測る（名前の文字で測ると、書体の高さで値が変わる）
 const barAt = (p, id, under) =>
   p.evaluate(
     ([id, under]) => {
@@ -45,7 +46,12 @@ const barAt = (p, id, under) =>
       const cell = a.closest('li, [data-testid="cellInnerDiv"]');
       const next = box(cell && cell.nextElementSibling);
       const text = box(a.querySelector('.text'));
-      const up = [...a.querySelectorAll(under)].map(box).filter(Boolean).pop();
+      const head = () => {
+        let n = a.querySelector('.name');
+        while (n !== a && !n.querySelector('.hb')) n = n.parentElement;
+        return n;
+      };
+      const up = under === 'head' ? box(head()) : [...a.querySelectorAll(under)].map(box).filter(Boolean).pop();
       const at = a.getBoundingClientRect();
       const hit = (x, y) => (y > innerHeight ? true : !!document.elementFromPoint(x, y)?.closest('.sf-revealbar'));
       let clipped = false;
@@ -107,11 +113,11 @@ async function checkBar(p, tag, id, { under, aboveText, out = false }) {
           const show = await a.locator('.sf-ph button:has-text("表示する")').boundingBox();
           // 5 秒だけ見る
           await a.locator('.sf-ph button:has-text("5 秒だけ見る")').click();
-          await checkBar(p, `${tag}・5 秒だけ見る`, '961', { under: '.name', aboveText: true });
+          await checkBar(p, `${tag}・5 秒だけ見る`, '961', { under: 'head', aboveText: true });
           if (theme === 'light' && !stuck) await p.screenshot({ path: `/tmp/shots/bar-${newX ? 'new' : 'old'}.png` });
           // このまま表示 → 「…で隠していました」の帯。「隠す」は、さっき「表示する」があったところに出る
           await p.locator('.sf-revealbar button:has-text("このまま表示")').click();
-          await checkBar(p, `${tag}・表示したあと`, '961', { under: '.name', aboveText: true });
+          await checkBar(p, `${tag}・表示したあと`, '961', { under: 'head', aboveText: true });
           const hide = await a.locator('.sf-revealbar button:text-is("隠す")').boundingBox();
           assert.ok(Math.abs(hide.x - show.x) <= 2 && Math.abs(hide.width - show.width) <= 2 && Math.abs(hide.y - show.y) <= 8, `${tag}: 「隠す」が「表示する」の場所にない ${JSON.stringify([show, hide])}`);
           await p.close();
