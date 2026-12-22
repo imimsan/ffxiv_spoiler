@@ -79,7 +79,7 @@ async function main() {
     // 1 クリック登録 → 8 秒後にネタバレ語として送られる（種類の切り替えはない。2026-12-20）
     await select(p, 0, W1);
     await p.click('.sf-sel-icon');
-    await p.waitForSelector('.sf-toast');
+    await p.waitForSelector('.sf-toast:has-text("登録しました")'); // はじめてのお知らせが、まだ出ていることがある
     console.log('通知:', await p.textContent('.sf-toast'));
     st = await u.storage();
     assert.ok(SF_decode(st.pending).some((x) => x.dueAt && x.kind === 'spoiler'));
