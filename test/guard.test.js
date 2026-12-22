@@ -91,6 +91,26 @@ test('画像の一覧と拡大表示: 登録した FF14 勢の画像を隠し、
   assert.equal(shots(), '-,hide,-', '開いた投稿の画像だけ出す');
 });
 
+test('拡大表示: 投稿の文がまだ画面にないうちに開いた画像は、文にネタバレ語があったら、もう一度隠して聞く', async () => {
+  const h = await open({ url: 'https://x.com/hikaru/media', html: html('ひかる / X', '<ul><li>いちらん</li></ul>'), saved: { manualAuthors: { hikaru: true } } });
+  const doc = h.w.document;
+  const press = (root, label) => [...doc.querySelectorAll(`${root} button`)].find((b) => b.textContent === label).click();
+  for (const [id, label] of [['1', '表示する'], ['2', '5 秒だけ見る']]) {
+    h.w.history.pushState({}, '', `/hikaru/status/${id}/photo/1`);
+    doc.querySelector('ul').append(doc.createElement('li'));
+    assert.ok(await wait(() => doc.querySelector('.sf-viewer-card')), `${label}: 投稿者を理由に隠れている`);
+    press('.sf-viewer-card', label);
+    assert.equal(doc.querySelector('.sf-viewer-card'), null);
+    doc.querySelector('main').insertAdjacentHTML('beforeend', post(id, 'hikaru', 'ヴァルドが裏切ってた')); // 横の欄に、投稿が描かれた
+    assert.ok(await wait(() => doc.querySelector('.sf-viewer-card') && doc.querySelector('style[data-sf="viewer"]'), 2000), `${label}: 画像も隠し直す`);
+    const art = [...doc.querySelectorAll('article')].at(-1);
+    assert.deepEqual([art.dataset.sfAction, art.querySelector('.sf-ph-reason').textContent], ['hide', 'ネタバレ語が入っています']);
+    press('.sf-viewer-card', '表示する'); // 理由を見て開いたら、もう聞かない
+    await sleep(100);
+    assert.deepEqual([art.dataset.sfAction, doc.querySelector('.sf-viewer-card')], ['show', null]);
+  }
+});
+
 test('リポストした人を FF14 勢に登録すると、もう出ている投稿もすぐ隠す', async () => {
   const h = await open({
     html: html('ホーム / X', post('1', 'neko', '猫').replace('<div data-testid="User-Name">', '<a href="/ff_fan"><span data-testid="socialContext">ふぁん さんがリポストしました</span></a><div data-testid="User-Name">') + post('2', 'inu', '犬')),

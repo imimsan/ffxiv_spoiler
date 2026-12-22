@@ -63,6 +63,8 @@
   const feedbackDone = new Set();
   const localHidden = new Set(); // 「ネタバレが見えた」を押した投稿（この画面の分。ID が読めない広告なども入る）
   const peeking = new Map(); // 「5 秒だけ見る」中の投稿 → 戻す時刻
+  const unread = new Set(); // 拡大表示で、投稿の文がまだ画面にないうちに画像を開いた投稿
+  const askedAgain = new Map(); // 開いたあとに隠し直した投稿 → 回数（grew）
   const PEEK_MS = 5000;
   const counted = new Set(); // 計測で数えた投稿（同じ投稿の再描画を二重に数えない）
   const relatedSent = new Set();
@@ -83,10 +85,12 @@
     isOpen: (id) => revealed.has(id) || peeking.has(id),
     resultOf: (id) => resultCache.get(id),
     reveal: (id) => {
+      if (!resultCache.has(id)) unread.add(id);
       revealed.add(id);
       rejudgeKey(id);
     },
     peek: (id) => {
+      if (!resultCache.has(id)) unread.add(id);
       peekFor(id);
       rejudgeKey(id);
     },
@@ -647,7 +651,7 @@
   function refreshHighlight(article) {
     if (!HL) return;
     const key = article.dataset.sfKey;
-    const open = key && (peeking.has(key) || revealed.has(key));
+    const open = key && isOpen(key);
     const rs = hlRanges.get(article);
     if (!open) {
       if (rs) clearHighlight(article);
@@ -703,7 +707,9 @@
     if (!r || now - r.t > REPAIR_MS) return !!repairs.set(article, { n: 1, t: now });
     if (++r.n <= REPAIR_MAX) return true;
     // あきらめるときは、隠す側に倒す（名前の行も含めて、投稿の中身をまるごと消したままにする）。あとで 1 度だけ付け直してみる
+    // 画像だけを隠していた投稿は、作り直された画像に目印がないとき（リンクのカードの絵など。content.css の目印に当たらない）だけ
     if (article.dataset.sfAction === SF.ACTION.HIDE) delete article.dataset.sfHead;
+    else if (article.dataset.sfAction === SF.ACTION.BLUR_MEDIA && !picsMarked(article)) article.dataset.sfAction = SF.ACTION.HIDE;
     if (r.n === REPAIR_MAX + 1) {
       setTimeout(() => {
         pending.add(article);
@@ -744,7 +750,12 @@
     const before = info.id ? resultCache.get(info.id) : null;
     if (before && before.sig !== sig) resultCache.delete(info.id);
 
-    if (peeking.has(key) || revealed.has(key)) {
+    if (grew(key, info)) {
+      for (const m of [peeking, revealed, revealedWhy, feedbackDone, unread]) m.delete(key);
+      askedAgain.set(key, (askedAgain.get(key) || 0) + 1);
+      if (info.id) resultCache.delete(info.id);
+    }
+    if (isOpen(key)) {
       if (keep && was.stage === 'revealed' && article.dataset.sfSig === sig) {
         article.dataset.sfGen = String(gen);
         return;
@@ -770,8 +781,11 @@
     if (before && before.sig !== sig && RANK[result.action] < RANK[before.action]) {
       result = { action: before.action, reason: before.reason, matched: before.matched, again: before.again, stage: 'kept', related: result.related };
     }
-    // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）
-    if (whole && article.dataset.sfKey === key && article.dataset.sfAction === result.action && (article.dataset.sfGen === String(gen) || (keep && sameResult(was, result)))) {
+    // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）。
+    // 話題の語で隠した投稿に、ネタバレ語のあるカードがあとから付いたときは、カバーの理由も書き直す（理由を見て開くかを決めるため）。
+    // 逆のときは書き直さない。X は隠れたカードの中身を出し入れするので、そのたびに理由が入れ替わってしまう
+    const stronger = was && STRONG.includes(result.reason) && !STRONG.includes(was.reason);
+    if (whole && article.dataset.sfKey === key && article.dataset.sfAction === result.action && ((article.dataset.sfGen === String(gen) && !stronger) || (keep && sameResult(was, result)))) {
       article.dataset.sfSig = sig;
       article.dataset.sfGen = String(gen);
       // X が中身を描き直したときは、新しい要素にも目印を付け直す（付けられなければまるごと隠す）
@@ -949,6 +963,19 @@
     keepFocus(article, () => rejudge(article));
     guard.changed(key);
     hush(key);
+  }
+
+  // いま開いているか（傘を閉じているあいだは、どの投稿もふつうに見えているので、帯も色も出さない）
+  const isOpen = (key) => ctx.level > 0 && (peeking.has(key) || revealed.has(key));
+  // 画像・人・話題の語が理由で開いた投稿に、あとから（さらに表示・投稿を開いた・翻訳・カード）ネタバレ語や断り書きが出てきたか。
+  // 開くときには伝えていない理由なので、もう一度隠して聞く。X が中身を出し入れし続けてもかならず開けるように、3 回まで
+  const STRONG = [SF.REASON.SPOILER, SF.REASON.CARE];
+  const byText = (info) => STRONG.includes(SF.judge(info, Object.assign({}, ctx, { cache: null, manualHidden: null, sharedHidden: null })).reason);
+  function grew(key, info) {
+    if (!isOpen(key) || askedAgain.get(key) >= 3) return false;
+    const v = viewed.get(key);
+    if (!v || !v.info) return unread.has(key) && byText(info);
+    return v.info.text !== info.text && byText(info) && !byText(v.info);
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
@@ -1668,7 +1695,11 @@
         if (!a.isConnected) continue;
         const r = a.getBoundingClientRect();
         if (r.bottom > -vh && r.top < vh * 2) process(a, true);
-        else idleQueue.add(a);
+        else {
+          idleQueue.add(a);
+          // 順番が来る前にスクロールで画面に入っても、前の判定のまま（いま登録した語が見えたまま）描かない
+          if (ctx.level > 0) delete a.dataset.sfDone;
+        }
       }
       scheduleIdle();
     });
@@ -1725,9 +1756,15 @@
       titleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
       guard.title();
     }
-    // 隠れているあいだは何も見ない。戻ったときにまとめて確かめる
+    // 隠れているあいだは判定しない。戻ったときにまとめて確かめる。
+    // 中身が変わった投稿は、それまで描かない（投稿が多いと 1 回では終わらず、前の判定のまま何コマか見えていた）
     if (document.hidden) {
       hiddenDirty = true;
+      for (const r of records) {
+        const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        const a = t && !t.closest(OWN) && t.closest(sel.article);
+        if (a && a.dataset.sfDone && !within(t, a, QUIET) && (r.type === 'characterData' || [...r.addedNodes].some(notOwn))) delete a.dataset.sfDone;
+      }
       return;
     }
     const start = performance.now();
