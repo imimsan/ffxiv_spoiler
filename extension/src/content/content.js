@@ -351,6 +351,10 @@
       `[data-sf-action="blurMedia"] :is(${sel.media})::before { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; background: var(--sf-cover-pattern), var(--sf-cover-bg); box-shadow: inset 0 0 0 1px var(--sf-cover-line); visibility: visible; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media})::after { content: "ネタバレの可能性"; position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding-top: 44px; box-sizing: border-box; font: 700 13px/1.3 var(--sf-font); color: var(--sf-cover-fg); background: var(--sf-cover-mark) no-repeat center calc(50% - 12px) / 30px 30px; visibility: visible; pointer-events: auto; cursor: default; }`,
       `[data-sf-action="blurMedia"][data-sf-media="many"] :is(${sel.media})::after { content: ""; padding-top: 0; background-position: center; background-size: 24px 24px; }`,
+      // 案内（.sf-mcover）を置いた枠では、その下は見えない。見えない面も塗る手間は同じだけかかるので、
+      // 下の色は 1 色だけにし（X の描き直しで案内が外れても、枠が空にならない）、印と文字は描かない
+      `[data-sf-action="blurMedia"] :is([data-sf-host]:is(${sel.media}), [data-sf-host] :is(${sel.media}))::before { background: var(--sf-base) !important; box-shadow: none !important; }`,
+      `[data-sf-action="blurMedia"] :is([data-sf-host]:is(${sel.media}), [data-sf-host] :is(${sel.media}))::after { visibility: hidden !important; }`,
     ].join('\n');
     if (dynStyle.textContent !== css) dynStyle.textContent = css;
   }

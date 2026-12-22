@@ -116,6 +116,22 @@ test('画像・動画の「傘のカバー」: 色ごとに自分の色を持ち
   assert.doesNotMatch(block, /url\((?!"data:)/, '画像ファイルを読まない');
 });
 
+// 隠れて見えない面も、塗る手間は同じだけかかる。GPU の効かない遅い PC で、カバーが並ぶ画面の描けるコマが 1 割以上減っていた
+test('X 上: 見えない面は塗らない（眺めの絵の裏の空・画像の案内の下の模様と印）', () => {
+  const css = read('src/content/content.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const js = read('src/content/content.js');
+  // カバーと帯は、眺めの絵が面いっぱいに広がる。裏に、もう 1 枚の空を敷かない
+  const glass = css.match(/--sf-glass: [^;]*var\(--sf-view\)[^;]*;/g);
+  assert.equal(glass.length, 2);
+  for (const g of glass) {
+    assert.match(g, /cover\)? no-repeat;$/, g);
+    assert.doesNotMatch(g, /--sf-sky/, g);
+  }
+  // 画像の案内の下は 1 色だけ（案内が外れても枠が空にならない）。印と文字は描かない
+  assert.match(js, /\[data-sf-host\] :is\(\$\{sel\.media\}\)\)::before \{ background: var\(--sf-base\) !important; box-shadow: none !important; \}/);
+  assert.match(js, /\[data-sf-host\] :is\(\$\{sel\.media\}\)\)::after \{ visibility: hidden !important; \}/);
+});
+
 test('画像・動画のカバーの CSS は、同梱（content.css）と、遠隔設定の目印に当てる分（content.js）で同じ', () => {
   const css = read('src/content/content.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const js = read('src/content/content.js');

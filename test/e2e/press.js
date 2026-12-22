@@ -1,7 +1,7 @@
 // 押し間違い・キーボード・X の作り直しでも、隠した画像が見えてしまわないこと。押せるはずのものが押せること。
 // 投稿の作りは、本物に近い重なり方（切り抜いた画像・並んだ画像・リンクのカード）の xmock.js を使う
 //   - 切り抜いた画像（X は負の余白で枠より大きく置く）でも、案内とボタンが枠の中に収まる
-//   - 画像の色が 1 画素も出ない
+//   - 画像の色が 1 画素も出ない。案内だけが外れた瞬間も、枠は空にならず、画像は見えない
 //   - カバーの上の文字を、投稿の文として読まない（読むと「FF14…」に当たって、投稿ごと隠れる）
 //   - ダブルクリック・Enter の押しっぱなしで開いたままにならない。X の投稿を開く操作にもならない
 //   - 画像を押しただけでは開かず、続けて Space を押しても開かない
@@ -58,8 +58,7 @@ const CROP = { kind: 'photo', ratio: 75, crop: { t: -4, b: -150 } }; // 縦長�
         })
       );
       rows.forEach((r, i) => assert.deepEqual(r, { cover: true, inside: true, covers: 1 }, `${tweets[i].text}: 案内が枠の中にない`));
-      const shot = (await p.screenshot()).toString('base64');
-      const seen = await p.evaluate(async (b64) => {
+      const seen = async () => p.evaluate(async (b64) => {
         const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
         const cv = new OffscreenCanvas(img.width, img.height);
         const g = cv.getContext('2d');
@@ -68,8 +67,21 @@ const CROP = { kind: 'photo', ratio: 75, crop: { t: -4, b: -150 } }; // 縦長�
         let n = 0;
         for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] > 120 && d[i + 2] < 220) n++;
         return n;
-      }, shot);
-      assert.equal(seen, 0, '隠した画像の色が見えている');
+      }, (await p.screenshot()).toString('base64'));
+      assert.equal(await seen(), 0, '隠した画像の色が見えている');
+      // X の描き直しで案内だけが外れた瞬間。下の色（1 色）が枠を埋めたままで、画像は見えない
+      const bare = await p.$$eval('article', (as) => {
+        const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--sf-base)' }));
+        const base = getComputedStyle(probe).color;
+        probe.remove();
+        return as.map((a) => {
+          a.querySelector('.sf-mcover').remove();
+          const boxes = [...a.querySelectorAll('[data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid$=".media"]')];
+          return { some: boxes.length > 0, filled: boxes.every((m) => { const b = getComputedStyle(m, '::before'); return b.backgroundColor === base && b.visibility === 'visible' && b.width !== '0px'; }) };
+        });
+      });
+      bare.forEach((r, i) => assert.deepEqual(r, { some: true, filled: true }, `${tweets[i].text}: 案内が外れたら、枠が空になる`));
+      assert.equal(await seen(), 0, '案内が外れた瞬間に、隠した画像の色が見えている');
       assert.deepEqual(p.errors, []);
       await p.close();
     }

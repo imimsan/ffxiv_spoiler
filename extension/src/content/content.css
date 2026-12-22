@@ -203,8 +203,9 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   margin: 10px 16px;
   padding: 11px 12px;
   border-radius: 16px;
-  /* 左は文字のための白み、右にいくほど眺めが見える */
-  --sf-glass: var(--sf-frost), var(--sf-view) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) auto no-repeat, var(--sf-sky);
+  /* 左は文字のための白み、右にいくほど眺めが見える。眺めの絵はいつも面いっぱいに広げ（cover）、裏に空（--sf-sky）は敷かない
+     （隠れて見えない面も、塗る手間は同じだけかかる。遅い PC で、描けるコマが 1 割ほど減っていた） */
+  --sf-glass: var(--sf-frost), var(--sf-view) var(--sf-at, 100% 100%) / var(--sf-zoom, cover) no-repeat;
   background: var(--sf-glass) var(--sf-base);
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
@@ -429,7 +430,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 /* カバーと同じ高さから始める（下は本文との間） */
 .sf-revealbar {
   /* カバーと同じ眺めをうすく敷く（カバーと帯が、同じ 1 枚の札に見えるように） */
-  --sf-glass: linear-gradient(var(--sf-veil), var(--sf-veil)), var(--sf-view) 100% 12% / 100% auto no-repeat, var(--sf-sky);
+  --sf-glass: linear-gradient(var(--sf-veil), var(--sf-veil)), var(--sf-view) 100% 12% / cover no-repeat;
   scroll-margin: 64px 0 12px; /* 上は X の見出し、下は窓のはし */
 }
 .sf-revealbar.sf-in-col.sf-top {
@@ -453,7 +454,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   border-radius: inherit;
   font: 15px/1.5 var(--sf-font);
   color: var(--sf-fg);
-  background: var(--sf-scene) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) auto no-repeat, var(--sf-sky) var(--sf-base);
+  background: var(--sf-scene) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) no-repeat, var(--sf-sky) var(--sf-base);
   box-shadow: inset 0 0 0 1px var(--sf-cover-line);
   cursor: default;
   visibility: visible;
@@ -493,7 +494,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 /* 眺めの 3 通り */
 .sf-ph { --sf-at: 100% 12%; }
-.sf-ph.sf-v1 { --sf-at: 100% 58%; --sf-zoom: 112%; }
+.sf-ph.sf-v1 { --sf-at: 100% 58%; --sf-zoom: max(112%, 460px); } /* 460px: せまい列でカバーが高くなっても（256×206 など）、絵が下まで届く大きさ */
 .sf-ph.sf-v2 { --sf-at: 100% 70%; }
 .sf-mcover.sf-v1 { --sf-at: 0% 100%; --sf-zoom: 115%; }
 .sf-mcover.sf-v2 { --sf-at: 78% 100%; --sf-zoom: 130%; }
