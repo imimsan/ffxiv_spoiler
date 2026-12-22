@@ -119,6 +119,15 @@ const { launch } = require('./harness.js');
     assert.equal(await opt.$$eval('#words li button', (a) => a.filter((b) => b.textContent === '取り消す').length), 1);
     await opt.press('#word-input', 'Enter');
     await until(async () => (await opt.inputValue('#word-input')) === '', '送った語は、欄から消える');
+    // 「みんなにも登録する」は、押すと文といっしょに消える。キーボードの場所は、語を書く欄に戻す
+    await opt.fill('#word-input', 'おめでとう');
+    await opt.press('#word-input', 'Enter');
+    await opt.focus('#word-msg button');
+    await opt.keyboard.press('Enter');
+    await until(async () => (await opt.locator('#word-msg button').count()) === 0, 'みんなにも登録した知らせ');
+    assert.equal(await opt.evaluate(() => document.activeElement.id), 'word-input');
+    await h.sw.evaluate(() => removeMyWord('おめでとう', 'spoiler'));
+    await until(async () => (await opt.$$eval('#words .badge', (a) => a.length)) === 2, '取り消した語が消える');
     // 今日の分を超えて明日に回したかどうかは、語を保存したあとで決まる。ほかの画面で登録したときも、一覧に映る
     const states = () => opt.$$eval('#words .badge', (a) => a.map((b) => b.textContent).join('・'));
     assert.equal(await states(), '確認待ち・確認待ち');
@@ -127,6 +136,14 @@ const { launch } = require('./harness.js');
       await chrome.storage.local.set({ pending: SF.encode(SF.decode(pending, []).map((p) => Object.assign(p, { dueAt: Date.now() + 86400000 }))) });
     });
     await until(async () => (await states()) === '明日から送ります・明日から送ります', '明日に回したこと');
+    // 目のボタンで出した語は、ほかの登録を送っているあいだも、出たままにする（自分で伏せるまで）
+    const seen = () => opt.$$eval('#words li', (a) => a.filter((x) => x.querySelector('.eye[aria-pressed="true"]') && !x.querySelector('.mask')).length);
+    await opt.click('#words li .eye');
+    assert.equal(await seen(), 1);
+    await h.sw.evaluate(() => setAuthor('eye_test', true));
+    await until(() => opt.$$eval('#authors li', (a) => a.some((x) => x.textContent.includes('eye_test'))), '登録した人');
+    await opt.waitForTimeout(500);
+    assert.equal(await seen(), 1);
     // 「間違い」と報告した自分の語は、「外した語を元に戻す」では戻らない。押す前に、そう書いておく
     assert.ok(await opt.isHidden('#ignored-note'));
     await h.sw.evaluate(() => reportWrong(['ミルシェの城']));

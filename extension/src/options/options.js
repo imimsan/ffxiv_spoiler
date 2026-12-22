@@ -220,8 +220,13 @@
   const lists = [drawPeople()]; // 開いた直後に描く一覧。そろうまで待つのは、いちばん下
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
+  let drawn = '';
   async function drawWords() {
     const [{ words }, { ended }] = await Promise.all([send({ type: 'listMyWords' }), SF.getSettings()]);
+    // 送る控え（pending）は、語と関係なくても変わる。見えるものが同じなら、描き直さない（目のボタンで出した語が、ひとりでに伏せられる）
+    const now = JSON.stringify([words, ended]);
+    if (now === drawn) return;
+    drawn = now;
     document.querySelectorAll('[data-until-end]').forEach((e) => e.classList.toggle('hidden', ended)); // 送ることと、待つことの説明
     $('word-count').textContent = `${words.length} 語`;
     refill($('words'), orNone(words.sort((a, b) => b.t - a.t).map((w) => {
@@ -262,6 +267,7 @@
     // 上の一覧が 1 行伸びてから知らせる。保存のすぐあとに描いた一覧は、明日に回したことをまだ知らない
     if (ok) await drawWords();
     msg('word-msg', ok ? T.say(r, SF.CONFIG.DAILY_LIMIT) : T.failed(r && r.error), ok, ...share);
+    if (document.activeElement === document.body) $('word-input').focus(); // 押した「みんなにも登録する」は、文といっしょに消えた
     return ok;
   }
   lists.push(drawWords());

@@ -162,6 +162,7 @@
         const next = res && res.ok && res.results[0];
         li.replaceWith(resultRow(word, next || { ok: false }, kind));
         loadMine();
+        if (document.activeElement === document.body) $('words').focus({ preventScroll: true }); // 押したボタンは消えた
       });
       li.appendChild(b);
     }
@@ -256,9 +257,11 @@
     preview();
   }
   // ほかの画面（設定・ポップアップ・X）で登録した・取り消した語を、このページに戻ってきたときに反映する
-  document.addEventListener('visibilitychange', () => {
+  const refresh = () => {
     if (!document.hidden && !sending && !$('st-form').classList.contains('hidden')) loadMine();
-  });
+  };
+  document.addEventListener('visibilitychange', refresh);
+  $('words').addEventListener('focus', refresh); // ポップアップや、横に並べた窓から戻ったときは、ページが隠れていないので、上の知らせが来ない
 
   // ---- 何人で配られるか（サーバーの設定） ----
   fetch(`${cfg.API_BASE}/v1/entries`)

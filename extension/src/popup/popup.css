@@ -259,6 +259,8 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
   position: fixed; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
   background: linear-gradient(var(--selbg), var(--selbg)), var(--base); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
 }
+/* 見えている部分が低いと、下では語を書く欄に重なる（続けて打つ字が見えない）ので、上に出す */
+@media (max-height: 560px) { .toast { top: 12px; bottom: auto; } }
 .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .toast p { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; } /* ボタンが 2 つあるときは、文の下に並べる */
 .toast .row { flex: none; display: flex; gap: 8px; margin-left: auto; }

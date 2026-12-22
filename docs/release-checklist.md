@@ -14,7 +14,7 @@
 cd server
 npm install                         # wrangler を、同じ場所からの送りすぎを止めるしくみに対応した版にそろえる
 npx wrangler secret list            # ADMIN_TOKEN と REPORTER_SALT の 2 つが出れば OK（なければ deploy-cloudflare.md の 5）
-npm run deploy                      # データベースの更新（0004_held.sql が「✅」になれば OK。確認を聞かれたら y）→ サーバーの公開、の順に進む
+npm run deploy                      # データベースの更新（0004_held.sql が「✅」になれば OK）→ サーバーの公開、の順に進む。確認を聞かれたら y（n と答えると、更新しないまま公開だけが進む。やめるときは Ctrl+C）
 curl https://ffxiv-spoiler-api.spoiler-umbrella.workers.dev/v1/version
 ```
 

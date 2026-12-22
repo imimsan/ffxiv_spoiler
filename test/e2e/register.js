@@ -131,10 +131,12 @@ const visibleState = (p) =>
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '2');
     assert.deepEqual(await stateOf(), ['このパソコンだけ']);
     await snap(p, 'register-common.png');
-    await p.getByRole('button', { name: 'みんなにも登録する' }).click();
+    await p.getByRole('button', { name: 'みんなにも登録する' }).focus();
+    await p.keyboard.press('Enter');
     await p.waitForFunction(() => !/このパソコンだけで使います/.test(document.getElementById('results').textContent));
     assert.match(await p.textContent('#results li'), /「おめでとう」を登録しました。開発者が確かめてから、みんなに配ります/);
     assert.equal(await p.locator('#results button').count(), 0, '送ったあとは、もう聞かない');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'words', '押したボタンが消えても、キーボードの場所を失わない');
     await p.waitForFunction(() => ![...document.querySelectorAll('#mine .state')].some((s) => s.textContent === 'このパソコンだけ'));
     await p.click('#mine li:first-child button');
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
@@ -160,6 +162,12 @@ const visibleState = (p) =>
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '0');
     assert.equal(await p.textContent('#preview li .pv-note'), 'OK');
     assert.ok(await p.isEnabled('#submit'));
+    // ポップアップで登録した・取り消したときは、ページは隠れない。入力欄に戻ったときに合わせる
+    await u.sw.evaluate((value) => addWord(value, 'spoiler'), word);
+    await p.focus('#submit');
+    await p.focus('#words');
+    await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
+    assert.equal(await p.textContent('#preview li .pv-note'), '登録済み');
 
     // トップの帯も覚えた ID でつながる
     await p.goto(`${SITE}/`);

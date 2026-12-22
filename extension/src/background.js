@@ -71,6 +71,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (!settings) {
     await store.set({ settings: { sendMetrics: false } });
   }
+  await serial(tidyWords);
   await getUid();
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
@@ -83,6 +84,23 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   setupAlarms();
   sync();
 });
+
+// 前の版は、「ウ゛」（2 文字）を「ヴ」にそろえずに控えていた。そのままだと同じ語と見分けられず、「この語は間違い」を押しても外れない。
+// 控えている語を、いまのそろえ方に直す（そろえて同じになった語は 1 つにする）
+async function tidyWords() {
+  const patch = {};
+  for (const [key, list] of Object.entries(await store.get(['myWords', 'ignoredWords', 'knownWords']))) {
+    const words = new Map();
+    for (const w of SF.decode(list, [])) {
+      const v = SF.normalize(w.v || w);
+      const id = `${w.kind || ''} ${v}`;
+      if (v && !words.has(id)) words.set(id, w.v ? Object.assign({}, w, { v }) : v);
+    }
+    const next = SF.encode([...words.values()]);
+    if (next !== list) patch[key] = next;
+  }
+  if (Object.keys(patch).length) await store.set(patch);
+}
 
 // manifest の content_scripts と同じものを、いま開いている X のタブに差し込む。
 // 入れた直後（install）・更新のとき（update）・X を見る許可が戻ったとき。
@@ -632,7 +650,7 @@ async function removeMyWord(raw, kind) {
   await serial(async () => {
     const { myWords } = await store.get('myWords');
     const list = SF.decode(myWords, []);
-    removed = list.filter((w) => SF.normalize(w.v) === value && (!kind || w.kind === kind)); // 前の版は、「ウ゛」を「ヴ」にそろえずに控えていた
+    removed = list.filter((w) => w.v === value && (!kind || w.kind === kind));
     await store.set(Object.assign({ myWords: SF.encode(list.filter((w) => !removed.includes(w))) }, await reignore(removed)));
   });
   for (const w of removed) if (!w.local) await report(w.kind, w.v, 'retract');

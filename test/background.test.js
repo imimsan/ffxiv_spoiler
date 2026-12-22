@@ -267,17 +267,34 @@ test('「間違い」のあとで登録し直した語は、取り消しを押�
   assert.equal(h.reports().at(-1).action, 'add');
 });
 
-test('濁点を別の字で書いた語（ウ゛）も、登録・「この語を外す」・取り消しができる。以前の版が残した形も消せる', async () => {
+test('濁点を別の字で書いた語（ウ゛）も、登録・取り消しができる', async () => {
   const h = open({ server: () => OK });
   await h.send({ type: 'addWord', value: 'ウ゛ァルド' });
   assert.deepEqual(words(h, 'myWords').map((w) => w.v), ['ヴァルド']);
   assert.equal((await h.send({ type: 'removeMyWord', value: 'ウ゛ァルド' })).removed, 1);
   assert.deepEqual(h.reports().map((r) => [r.value, r.action]), [['ヴァルド', 'add'], ['ヴァルド', 'retract']]);
-  // 0.2.5 は、「ウ」と濁点に分かれたまま保存していた
-  const old = { v: 'ヴァルド'.normalize('NFD'), kind: 'spoiler', t: 1 };
-  h.data.myWords = h.SF.encode([old]);
-  assert.equal((await h.send({ type: 'removeMyWord', value: old.v })).removed, 1);
-  assert.deepEqual(words(h, 'myWords'), []);
+});
+
+// 0.2.5 は、「ウ」と濁点に分かれたまま保存していた。そのままだと、隠すほうには効くのに、「この語は間違い」や登録し直しでは別の語とみていた
+test('更新したら、以前の版が分かれた濁点（ウ゛）のまま控えた語も、同じ語としてあつかう', async () => {
+  const old = 'ヴァルド'.normalize('NFD');
+  const word = (v, kind = 'spoiler') => ({ v, kind, t: 1 });
+  const h = open({ server: () => OK });
+  h.data.myWords = h.SF.encode([word(old), word('ミルシェ'), word('ヴァルド'), word(old, 'related')]);
+  h.data.ignoredWords = h.SF.encode([old, 'ネコ']);
+  h.data.knownWords = h.SF.encode([{ v: old, t: 5 }]);
+  for (const f of h.listeners.installed) f({ reason: 'update' });
+  await h.settle();
+  assert.deepEqual(words(h, 'myWords').map((w) => `${w.kind} ${w.v}`), ['spoiler ヴァルド', 'spoiler ミルシェ', 'related ヴァルド']);
+  assert.deepEqual([words(h, 'ignoredWords'), words(h, 'knownWords')], [['ヴァルド', 'ネコ'], [{ v: 'ヴァルド', t: 5 }]]);
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  assert.deepEqual(words(h, 'myWords').map((w) => w.v), ['ミルシェ']);
+  // 直すところがなければ、書き直さない（書くたびに、開いている X のタブが読み直す）
+  const seen = [];
+  h.chrome.storage.onChanged.addListener((c) => seen.push(...Object.keys(c)));
+  for (const f of h.listeners.installed) f({ reason: 'update' });
+  await h.settle();
+  assert.deepEqual(seen.filter((k) => /Words$/.test(k)), []);
 });
 
 test('「ネタバレが見えた」は 8 秒待ってから送る。待っているあいだに取り消せば、票は出ない', async () => {

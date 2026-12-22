@@ -293,6 +293,20 @@ const { launch } = require('./harness.js');
     assert.deepEqual(await myWords(), ['spoiler:テストノゴ']);
     assert.equal(await pop.inputValue('#add-word'), '', '登録したら欄を空にする');
     assert.deepEqual(await pop.$$eval('#toast-actions button', (bs) => bs.map((b) => b.textContent)), ['取り消す'], '種類を切り替えるボタンは出さない');
+    // 続けて次の語を打てるように、答えは欄にもボタンにも重ならない（125%・150% の拡大では、480・400px までしか見えない）
+    const size = pop.viewportSize();
+    for (const height of [600, 480, 400]) {
+      await pop.setViewportSize({ width: 380, height });
+      const covered = await pop.evaluate(() => {
+        document.getElementById('add-word').scrollIntoView({ block: 'nearest' });
+        return ['add-word', 'add-go'].filter((id) => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest(`#${id}`);
+        });
+      });
+      assert.deepEqual(covered, [], `高さ ${height}px`);
+    }
+    await pop.setViewportSize(size);
     await pop.focus('#toast-actions button');
     await pop.keyboard.press('Enter');
     await pop.waitForFunction(() => /取り消しました/.test(document.getElementById('toast-text').textContent));
