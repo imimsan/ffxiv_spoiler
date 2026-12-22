@@ -31,7 +31,7 @@ const BUDGET = {
   idleMsPerSec: 2, // 何もしないときの処理（1 秒あたり）
   hiddenMsPerSec: 1, // タブが隠れているときの処理（1 秒あたり）
   layoutReadsInObserver: 0, // 監視の中での見た目の読み取り
-  longFramesPct: 10, // 50ms を超えたコマに使った時間の、拡張機能なしより増えた分（流した時間に対する割合）
+  longFramesPct: 2, // コマが 50ms を超えて延びた時間の、拡張機能なしより増えた分（流した時間に対する割合）
   droppedFramesPct: 5, // 落ちたフレームの、拡張機能なしより増えた分（描けたフレームに対する割合）
   heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
   framesVsBaselineMin: 0.8, // 描けたフレームの数（拡張機能なしの何倍以上）。描画が重いと減る
@@ -227,15 +227,16 @@ async function main() {
     if (i === 0) cur = e;
     exts.push(e);
   }
+  const over50 = (x) => x.loaf.ms - 50 * x.loaf.n; // 1 コマごとの、50ms を超えた分の合計
   const base = {
     frames: median(bases.map((x) => x.frames)),
-    longFramesMs: median(bases.map((x) => x.loaf.ms)),
+    longFramesMs: median(bases.map(over50)),
     droppedFrames: median(bases.map((x) => x.droppedFrames)),
   };
   // 機械の都合でぶれる値は、何回か流した真ん中の値を使う
   const ext = {
     frames: median(exts.map((x) => x.frames)),
-    longFramesMs: median(exts.map((x) => x.loaf.ms)),
+    longFramesMs: median(exts.map(over50)),
     droppedFrames: median(exts.map((x) => x.droppedFrames)),
     maxBatchMs: median(exts.map((x) => x.maxBatchMs)),
     extensionSharePct: median(exts.map((x) => x.extensionSharePct)),
@@ -251,9 +252,10 @@ async function main() {
     ['何もしないときの処理', cur.idleMsPerSec, BUDGET.idleMsPerSec, 'ms/秒'],
     ['タブが隠れているときの処理', cur.hiddenMsPerSec, BUDGET.hiddenMsPerSec, 'ms/秒'],
     ['監視の中での見た目の読み取り', cur.layoutReadsInObserver, BUDGET.layoutReadsInObserver, '回'],
-    // 拡張機能なしとの比べ。前は 50ms を超える処理の「数」を比べていたが、カバーの出る見本では 50ms の前後を行き来するだけで何倍にも変わるので、
-    // 使った「時間」で比べる（2026-12-22 の CI: 話題の語を入れた見本で 0.3〜1.7%。0.2.5 までの版に本番のリストを当てると 0.8〜31%）
-    ['50ms を超えたコマの時間（拡張機能なしより増えた分）', (ext.longFramesMs - base.longFramesMs) / (SCROLL_S * 10), BUDGET.longFramesPct, '%'],
+    // 拡張機能なしとの比べ。50ms を超えたコマの数や、そのコマの時間をまるごと足した値は使わない。49ms なら 0、51ms なら 51 と数えるので、
+    // 遅い機械では、少しの差が何倍にもなる（2026-12-22 の CI: 同じ版で 0.3〜12.8% とぶれた）。超えた分だけを足すと、同じ記録で 0.1〜1.0% に収まり、
+    // 重い版（0.2.5 までの版に本番のリストを当てたとき）は 4.6% まで上がる
+    ['コマが 50ms を超えて延びた時間（拡張機能なしより増えた分）', (ext.longFramesMs - base.longFramesMs) / (SCROLL_S * 10), BUDGET.longFramesPct, '%'],
     // これも、前は「何倍か」を比べていた。CI の機械では拡張機能なしの側が 1〜73 コマとぶれ、同じ版でも 0.9〜2.6 倍になって当てにならないので、
     // 増えた分で比べる（2026-12-22 までの CI: 0.3.0 で 0.4〜2.9%。0.2.5 までの版は、本番のリストを当てると 1.7〜7.7%）
     ['落ちたフレーム（拡張機能なしより増えた分）', ((ext.droppedFrames - base.droppedFrames) / Math.max(1, ext.frames)) * 100, BUDGET.droppedFramesPct, '%'],
