@@ -375,18 +375,20 @@ test('断り書きの書き方のちがい。「ありません」「言えま�
   for (const w of WAYS_HIDE) for (const rawText of [w, `${w}\n\n\n最後の扉のところで泣いた`]) assert.equal(judge({ rawText }).reason, SF.REASON.CARE, rawText);
   for (const rawText of WAYS_SHOW) assert.equal(judge({ rawText }).action, SF.ACTION.SHOW, rawText);
 });
-// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 3,200）と、見本の投稿（およそ 1,300）を、1 つずつ確かめる
+// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 5,500）と、見本の投稿（およそ 1,900）を、1 つずつ確かめる
 const cared = (rawText) => judge({ rawText }).reason === SF.REASON.CARE;
 const withBody = (w) => cared(`${w}\n\n\n最後の扉のところで泣いた`); // 断り書きのあとに、本文が続く投稿
-for (const [file, hides, least] of [['care-corpus.txt', withBody, 1500], ['care-posts.txt', cared, 500]]) {
+// 話だけの文は、下に 1 行続く投稿でも見る。1 文だけで試すと、「行の頭がネタバレ〇〇で、下に文が続く」を見出しとみなす規則の、隠しすぎに気づけない
+const withLine = (w) => cared(w) || cared(`${w}\nまだメインの途中です`);
+for (const [file, hides, hidden, least] of [['care-corpus.txt', withBody, withLine, 1500], ['care-posts.txt', cared, cared, 500]]) {
   test(`見本（${file}）が、書いてある分け方のとおりになる`, () => {
     const groups = fs.readFileSync(path.join(__dirname, file), 'utf8').split(/^## .*$/m).slice(1).map((g) => g.split('\n').filter(Boolean).map((s) => s.replace(/⏎/g, '\n')));
     const [hide, missed, show, wrong] = groups;
     assert.ok(groups.length === 4 && hide.length > least && show.length > least);
     assert.deepEqual(hide.filter((w) => !hides(w)), [], '見落とすようになった断り書き');
-    assert.deepEqual(show.filter(cared), [], '隠すようになった、ただの話');
+    assert.deepEqual(show.filter(hidden), [], '隠すようになった、ただの話');
     assert.deepEqual(missed.filter(hides), [], '分かるようになった断り書き（「隠す」の組へ移す）');
-    assert.deepEqual(wrong.filter((w) => !cared(w)), [], '隠さなくなった、ただの話（「隠さない」の組へ移す）');
+    assert.deepEqual(wrong.filter((w) => !hidden(w)), [], '隠さなくなった、ただの話（「隠さない」の組へ移す）');
   });
 }
 // 1 行目のあとを 3 行以上空けるのは、下の文を、うっかり読ませないための書き方。その前の言葉で、断り書きかどうかを決める
@@ -420,4 +422,12 @@ test('長い投稿・くり返しでも遅くならない', () => {
   const t = performance.now();
   for (const s of ['ネタバレ'.repeat(1000), '※'.repeat(4000) + 'ネタバレ', 'あ'.repeat(9000) + 'ネタバレ', '⚠️'.repeat(2000) + 'ネタバレ', 'ネタバレ' + ' \n'.repeat(3000)]) SF.hasCare(s);
   assert.ok(performance.now() - t < 100);
+  // 同じ字を 25,000 字並べた、いたずらの投稿。手間が長さの 2 乗でふえる書き方が規則に混じると、1 つで何秒もかかる（ふつうは 50ms まで）
+  for (const unit of ['/', '// ', '#', '# ', '#a\n', '#ネタバレ ', '「', '(', '(spoiler', 'ネ ', '1', '8.0 ', ' ', '\n', '↓\n', '・', '。', 'バレ', 'ネタバレに', 'ネタバレ感想', '感想は', 'spoiler', 'クリアした人', 'クリア済みの方向け\n', 'まだの人は', '未クリア', 'ミュート', 'タグ', '注意']) {
+    const s = `ネタバレ ミュートワード\n${unit.repeat(25000 / unit.length)}\n感想`;
+    const n = SF.normalize(s);
+    const from = performance.now();
+    SF.hasCare(s, n);
+    assert.ok(performance.now() - from < 1000, JSON.stringify(unit));
+  }
 });
