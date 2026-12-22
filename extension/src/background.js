@@ -128,7 +128,42 @@ async function setupAlarms() {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'sync') sync();
   if (alarm.name === 'metrics') sendMetrics();
+  if (alarm.name === 'turn') showState();
 });
+
+// ---------- ツールバーの傘（ひらいた傘＝守っている、閉じた傘＝何も隠していない） ----------
+// 閉じたままにしているのを忘れて X を見ると、ネタバレを踏む。ポップアップを開かなくても分かるようにする。
+// 件数は出さない（以前の版が出した数字も消す）
+
+const ICONS = (name) => Object.fromEntries([16, 32, 48].map((n) => [n, `/icons/${name}${n}.png`]));
+
+async function showState() {
+  const { settings, remoteConfig } = await store.get(['settings', 'remoteConfig']);
+  const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+  const state = SF.umbrellaState(settings, config);
+  const say = {
+    on: () => `守っています・${SF.levelName(SF.effectiveLevel(settings, config))}`,
+    off: () => {
+      const at = SF.reopenTime(settings, config);
+      return at === null ? '傘を閉じています' : `傘を閉じています・${SF.timeText(at)}にひらきます`;
+    },
+    cleared: () => 'クリア済み',
+    stopped: () => '停止中',
+  }[state]();
+  // 強さが自分から変わる時刻（閉じた傘がひらく・予約・提供の終わり）に、もう一度ここへ来る
+  const turn = SF.nextTurn(settings, config);
+  if (turn) chrome.alarms.create('turn', { when: turn });
+  else chrome.alarms.clear('turn');
+  await Promise.all([
+    chrome.action.setIcon({ path: ICONS(state === 'on' ? 'icon' : 'icon-off') }),
+    chrome.action.setTitle({ title: `${C.APP_NAME}（${say}）` }),
+    chrome.action.setBadgeText({ text: '' }),
+  ]).catch((e) => console.warn('[spoiler-umbrella] icon failed', e));
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.settings || changes.remoteConfig)) showState();
+});
+showState();
 
 // ---------- 共有サーバー ----------
 
@@ -641,7 +676,8 @@ async function sendMetrics() {
   const { settings, metrics } = await store.get(['settings', 'metrics']);
   if (!settings || !settings.sendMetrics || !metrics) return;
   try {
-    await api('/v1/metrics', { uid: await getUid(), metrics: Object.assign({ level: settings.level }, metrics) });
+    const level = SF.effectiveLevel(settings, await currentConfig());
+    await api('/v1/metrics', { uid: await getUid(), metrics: Object.assign({ level }, metrics) });
   } catch (e) {
     console.warn('[spoiler-umbrella] metrics failed', e);
   }
@@ -705,9 +741,6 @@ async function addReadLaterNow(items) {
   await store.set({ readLater: list.slice(0, READ_LATER_MAX) });
   return { ok: true };
 }
-
-// ツールバーのアイコンには件数を出さない（以前の版が出した数字も消す）
-chrome.action.setBadgeText({ text: '' }).catch(() => {});
 
 const handlers = {
   readLater: (m) => addReadLater(m.items),

@@ -143,6 +143,11 @@ function open({ data = {}, session = {}, server = () => ({ status: 503, body: {}
         for (const f of listeners.message) if (f(msg, {}, resolve)) return;
         resolve(undefined);
       }),
+    // ほかの画面（ポップアップ・設定）が保存したことにする
+    write: async (o) => {
+      await chrome.storage.local.set(o);
+      for (let i = 0; i < 40; i++) await tick();
+    },
     // 時計を進め、そのあいだに来るタイマーを順に動かす
     advance: async (ms) => {
       const end = clock + ms;

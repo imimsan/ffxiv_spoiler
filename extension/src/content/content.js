@@ -98,7 +98,35 @@
     loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
   }
 
+  // 時間がきたら切り替わるもの（閉じた傘がひらく・予約で強くなる・提供が終わる）。
+  // 読み込んである設定から求め直すだけなので、保存を読めないとき（拡張機能の更新のあとに残ったタブ）でも、ちゃんとひらく
+  let state = {}; // いま使っている設定（applyState に渡したもの）
+  let turnAt = null;
+  let turnTimer = null;
+  let turnNotice = null;
+  function waitTurn() {
+    clearTimeout(turnTimer);
+    turnAt = SF.nextTurn(state.settings, config);
+    // setTimeout は 24 日ほどより先を待てない（すぐ動いてしまう）ので、長いときは途中で待ち直す
+    if (turnAt !== null) turnTimer = setTimeout(turn, Math.min(turnAt - Date.now(), 2 ** 31 - 1));
+  }
+  function turn() {
+    if (turnAt === null || !ctx) return;
+    if (Date.now() < turnAt) return waitTurn();
+    const before = ctx.level;
+    applyState(state);
+    if (ctx.level > before) turnNotice = before === 0 ? T.turn.opened(SF.levelName(ctx.level)) : T.turn.raised(SF.levelName(ctx.level));
+    sayTurn();
+  }
+  // 知らせるのは、見ている画面だけ。隠れていたタブは、開いたときに伝える
+  function sayTurn() {
+    if (!turnNotice || document.hidden) return;
+    toast(turnNotice, { ms: 8000 });
+    turnNotice = null;
+  }
+
   function applyState(s) {
+    state = s;
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
     sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
     relevantSel = [sel.text, sel.user, sel.media, sel.card].join(', ');
@@ -157,6 +185,7 @@
     html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
     showStopBanner(stop);
     scheduleChecks();
+    waitTurn();
     if (sig !== fullSig) {
       // 語の一覧・レベル・目印が変わった: 全部の投稿を判定し直す（見えている投稿から）
       fullSig = sig;
@@ -272,11 +301,16 @@
     scheduleChecks();
     checkNow();
     if (!document.hidden) {
+      turn(); // 眠っていたあいだに時間が過ぎていたら、すぐ切り替える
+      sayTurn();
       scheduleTheme();
       scheduleFlush();
     } else flushMetrics();
   });
-  window.addEventListener('focus', checkNow);
+  window.addEventListener('focus', () => {
+    turn();
+    checkNow();
+  });
 
   let reloadTimer = null;
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -290,6 +324,7 @@
       const next = changes.authorStats.newValue || {};
       const crossed = crossedAuthors(authorStats, next);
       authorStats = next;
+      state.authorStats = next;
       if (crossed.length) rejudgeSome(new Set(crossed), new Set());
       return;
     }
@@ -1586,14 +1621,12 @@
   }
 
   // 初めて X を開いたときに一度だけ「守っています」と伝える（何も隠れないと動いているか分からないため。仕様 2.20）
-  const FRIENDLY = { 1: 'ゆるめ', 3: 'ふつう', 5: 'がっちり' };
   async function introOnce() {
     try {
       const { introSeen } = await chrome.storage.local.get('introSeen');
       if (introSeen || !ctx || ctx.level <= 0) return;
       await chrome.storage.local.set({ introSeen: Date.now() });
-      const name = FRIENDLY[ctx.level] || `レベル ${ctx.level}`;
-      toast(`${SF.CONFIG.APP_NAME}が守っています（${name}）。ネタバレかもしれない投稿は「ネタバレの可能性があります」とたたんで表示します。`, {
+      toast(`${SF.CONFIG.APP_NAME}が守っています（${SF.levelName(ctx.level)}）。ネタバレかもしれない投稿は「ネタバレの可能性があります」とたたんで表示します。`, {
         ms: 12000,
         actions: [
           ['強さを変える', () => send({ type: 'openOptions' })],

@@ -41,6 +41,9 @@
       recommend:
         '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',
     }),
+    // アーリーアクセスの日。ネタバレが出はじめる日として、予約（この日からひらく・強くする）と日数の表示に使う。
+    // 始まるのは 18 時ごろだが、朝からファイルを読み解く人が出るので、その日の 0 時から守る
+    earlyAccessDate: '2027-02-19T00:00:00+09:00',
     releaseDate: '2027-02-23T00:00:00+09:00', // 発売日（日数の表示に使う。仕様 2.21）
     reviewDays: Object.freeze([7, 14, 21]), // 強さを見直す案内を出す節目（発売から何日目か。自動ではゆるめない）
     endDate: '2027-03-23T00:00:00+09:00', // 発売日 2027-02-23 の 1 か月後
@@ -70,8 +73,7 @@
     const sel = {};
     const rs = r.selectors && typeof r.selectors === 'object' ? r.selectors : {};
     for (const k of Object.keys(d.selectors)) sel[k] = validSelector(rs[k]) ? rs[k] : d.selectors[k];
-    const endOk = typeof r.endDate === 'string' && !Number.isNaN(Date.parse(r.endDate));
-    const relOk = typeof r.releaseDate === 'string' && !Number.isNaN(Date.parse(r.releaseDate));
+    const date = (k) => (typeof r[k] === 'string' && !Number.isNaN(Date.parse(r[k])) ? r[k] : d[k]);
     const daysOk = Array.isArray(r.reviewDays) && r.reviewDays.length <= 10 && r.reviewDays.every((n) => int(n, 1, 365) !== undefined);
     return {
       checkSeconds: pick(int(r.checkSeconds, 30, 3600), d.checkSeconds),
@@ -84,18 +86,87 @@
           ? r.worlds.slice()
           : d.worlds.slice(),
       selectors: sel,
-      endDate: endOk ? r.endDate : d.endDate,
-      releaseDate: relOk ? r.releaseDate : d.releaseDate,
+      endDate: date('endDate'),
+      earlyAccessDate: date('earlyAccessDate'),
+      releaseDate: date('releaseDate'),
       reviewDays: (daysOk ? r.reviewDays : d.reviewDays).slice().sort((a, b) => a - b),
       disabled: r.disabled === true,
       disabledMessage: typeof r.disabledMessage === 'string' ? r.disabledMessage.slice(0, 200) : '',
     };
   }
 
+  // ---- 時間がきたら変わる強さ ----
+  // 保存するのは本人が決めたこと（いつまで閉じるか・予約）だけにして、いまの強さはそのつど時刻から求める。
+  // ブラウザーを閉じていた・機械が眠っていた・別の画面が開いていた、のどの場合でも同じ答えになり、書き込みも重ならない。
+  //   offUntil:   閉じておく終わり。時刻（ミリ秒）か 'start'（アーリーアクセスの日）。なければ、自分からはひらかない
+  //   lastLevel:  閉じる前の強さ。ひらくときに戻す
+  //   startLevel: 予約。アーリーアクセスの日から、この強さまで上げる（弱めることはない）
+
+  const startTime = (config) => Date.parse((config || DEFAULT_CONFIG).earlyAccessDate);
+  const validLevel = (v) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : 0);
+
+  /** 閉じた傘がひらく時刻（ミリ秒）。自分からはひらかないなら null */
+  function reopenTime(settings, config) {
+    const until = settings && settings.offUntil;
+    if (until === 'start') return startTime(config);
+    return Number.isFinite(until) ? until : null;
+  }
+
+  /** ひらいたときの強さ（閉じる前の強さ。わからなければ標準） */
+  function reopenLevel(settings, config) {
+    return validLevel(settings && settings.lastLevel) || validLevel((config || DEFAULT_CONFIG).defaultLevel) || DEFAULT_CONFIG.defaultLevel;
+  }
+
   /** 実際に使うレベル。自分で選んでいなければ遠隔設定の初期レベル */
-  function effectiveLevel(settings, config) {
-    if (settings && settings.levelChosen && Number.isInteger(settings.level)) return settings.level;
-    return (config || DEFAULT_CONFIG).defaultLevel;
+  function effectiveLevel(settings, config, now = Date.now()) {
+    const s = settings || {};
+    const chosen = s.levelChosen && Number.isInteger(s.level);
+    let level = chosen ? s.level : (config || DEFAULT_CONFIG).defaultLevel;
+    if (chosen && level === 0) {
+      const at = reopenTime(s, config);
+      if (at === null || now < at) return 0;
+      level = reopenLevel(s, config);
+    }
+    return now >= startTime(config) ? Math.max(level, validLevel(s.startLevel)) : level;
+  }
+
+  /** 次に、強さや動き（提供の終わりを含む）が自分から変わる時刻。なければ null */
+  function nextTurn(settings, config, now = Date.now()) {
+    if (stopState(config, now)) return null;
+    const s = settings || {};
+    const times = [Date.parse((config || DEFAULT_CONFIG).endDate)];
+    if (s.levelChosen && s.level === 0) times.push(reopenTime(s, config));
+    if (validLevel(s.startLevel)) times.push(startTime(config));
+    const next = times.filter((t) => Number.isFinite(t) && t > now);
+    return next.length ? Math.min(...next) : null;
+  }
+
+  /** 傘の状態: 'on'（守っている）| 'off'（閉じている）| 'cleared'（クリアした）| 'stopped'（緊急停止・提供の終わり） */
+  function umbrellaState(settings, config, now = Date.now()) {
+    if (stopState(config, now)) return 'stopped';
+    if (effectiveLevel(settings, config, now) > 0) return 'on';
+    // 始まる前にクリアした人はいない（以前の版は、閉じるたびに clearedAt を付けていた）
+    return settings && settings.clearedAt >= startTime(config) ? 'cleared' : 'off';
+  }
+
+  /**
+   * 設定の変え方を 1 か所にまとめる（ポップアップ・設定ページ・ようこそで共通）。
+   * 強さを選んだら levelChosen を付け、以後は遠隔設定の初期レベルで上書きしない。閉じた・ひらいたの記録もここで付ける
+   */
+  function changeSettings(settings, patch, config, now = Date.now()) {
+    const next = Object.assign({}, settings, patch);
+    if (!('level' in patch)) return next;
+    const was = effectiveLevel(settings, config, now);
+    next.levelChosen = true;
+    // 前に閉じたときの記録は、選び直したら終わり
+    for (const k of ['offAt', 'offUntil', 'clearedAt']) if (!(k in patch)) delete next[k];
+    if (next.level === 0) {
+      if (!('offAt' in patch)) next.offAt = now;
+      if (was > 0) next.lastLevel = was; // ひらくときに戻す強さ
+    }
+    // その日が来たあとの予約は、もう使い終わり（残すと、あとで弱めたときに上げ直してしまう）
+    if (now >= startTime(config) && !('startLevel' in patch)) delete next.startLevel;
+    return next;
   }
 
   /** 止まっているか。戻り値: null（動いている）| { reason: 'ended' | 'disabled', message } */
@@ -109,15 +180,18 @@
     return null;
   }
 
-  /** 発売から何日目か（発売日を 1 日目）と、終了まであと何日か。発売前は day が 0 以下 */
+  /** 発売から何日目か（発売日を 1 日目）、終了まであと何日か、アーリーアクセスまであと何日か。発売前は day が 0 以下 */
   function dayInfo(config, now = Date.now()) {
     const c = config || DEFAULT_CONFIG;
     const DAY = 86400000;
     const rel = Date.parse(c.releaseDate);
     const end = Date.parse(c.endDate);
+    const start = startTime(c);
     return {
       day: Number.isNaN(rel) ? null : Math.floor((now - rel) / DAY) + 1,
       left: Number.isNaN(end) ? null : Math.max(0, Math.ceil((end - now) / DAY)),
+      // アーリーアクセスの日まであと何日か（前の日は 1、その日からは 0）
+      early: Number.isNaN(start) ? null : Math.max(0, Math.ceil((start - now) / DAY)),
     };
   }
 
@@ -135,6 +209,11 @@
   SF.DEFAULT_CONFIG = DEFAULT_CONFIG;
   SF.sanitizeConfig = sanitizeConfig;
   SF.effectiveLevel = effectiveLevel;
+  SF.reopenTime = reopenTime;
+  SF.reopenLevel = reopenLevel;
+  SF.nextTurn = nextTurn;
+  SF.changeSettings = changeSettings;
+  SF.umbrellaState = umbrellaState;
   SF.stopState = stopState;
   SF.STOP_TEXT = {
     ended: '提供期間が終わったため、停止しました。ご利用ありがとうございました。',

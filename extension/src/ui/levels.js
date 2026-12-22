@@ -96,20 +96,18 @@
     box.append(row, desc);
   };
 
-  // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル）
+  // 設定を読む。level は実際に使うレベル（自分で選んでいなければ遠隔設定の初期レベル。時間がきてひらいた傘もここに出る）
   SF.getSettings = async function () {
     const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
     const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
     const s = Object.assign({ sendMetrics: false }, settings);
-    return Object.assign(s, { level: SF.effectiveLevel(settings, config), stop: SF.stopState(config), config });
+    return Object.assign(s, { level: SF.effectiveLevel(settings, config), state: SF.umbrellaState(settings, config), stop: SF.stopState(config), config });
   };
 
-  // 保存する。レベルを選んだら levelChosen を付け、以後は遠隔設定の初期レベルで上書きしない
   SF.saveSettings = async function (patch) {
-    const { settings } = await chrome.storage.local.get('settings');
-    const next = Object.assign({}, settings, patch);
-    if ('level' in patch) next.levelChosen = true;
-    await chrome.storage.local.set({ settings: next });
+    const { settings, remoteConfig } = await chrome.storage.local.get(['settings', 'remoteConfig']);
+    const config = SF.sanitizeConfig(remoteConfig && remoteConfig.body);
+    await chrome.storage.local.set({ settings: SF.changeSettings(settings, patch, config) });
     return SF.getSettings();
   };
 })(globalThis);

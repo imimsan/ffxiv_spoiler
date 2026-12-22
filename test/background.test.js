@@ -168,3 +168,47 @@ test('「この語を外す」は、まとめて戻せる', async () => {
   await h.send({ type: 'unmarkKnown', value: 'ホカノ語' });
   assert.deepEqual(words(h, 'knownWords'), []);
 });
+
+// ---- ツールバーの傘 ----
+const lastIcon = (h) => {
+  const i = h.icons.filter((x) => x.path).pop();
+  return i && plain(i.path)[16];
+};
+const lastTitle = (h) => h.icons.filter((x) => x.title).pop().title;
+
+test('ツールバーの傘: 閉じているあいだは閉じた傘になり、ひらくと戻る', async () => {
+  const h = open({ data: { settings: { level: 5, levelChosen: true } } });
+  await h.settle();
+  assert.equal(lastIcon(h), '/icons/icon16.png');
+  assert.match(lastTitle(h), /（守っています・がっちり）$/);
+  await h.write({ settings: { level: 0, levelChosen: true, lastLevel: 5 } });
+  assert.equal(lastIcon(h), '/icons/icon-off16.png');
+  assert.match(lastTitle(h), /（傘を閉じています）$/);
+  await h.write({ settings: { level: 4, levelChosen: true } });
+  assert.equal(lastIcon(h), '/icons/icon16.png');
+  assert.match(lastTitle(h), /（守っています・レベル 4）$/);
+});
+
+test('ツールバーの傘: 時間を決めて閉じた傘は、その時刻に目を覚まして、ひらいた傘に戻す', async () => {
+  const now = Date.parse('2027-03-01T03:00:00Z');
+  const until = now + 3600000;
+  const h = open({ now, data: { settings: { level: 0, levelChosen: true, lastLevel: 3, offAt: now, offUntil: until } } });
+  await h.settle();
+  assert.equal(lastIcon(h), '/icons/icon-off16.png');
+  assert.match(lastTitle(h), /にひらきます）$/);
+  assert.equal(h.alarms.get('turn').when, until);
+  await h.advance(3600000);
+  await h.alarm('turn');
+  assert.equal(lastIcon(h), '/icons/icon16.png');
+  assert.match(lastTitle(h), /（守っています・ふつう）$/);
+  // 次は、提供の終わりに止まったことを出す
+  assert.equal(h.alarms.get('turn').when, Date.parse(h.SF.DEFAULT_CONFIG.endDate));
+});
+
+test('ツールバーの傘: 緊急停止中は閉じた傘で「停止中」。件数の札は出さない', async () => {
+  const h = open({ data: { settings: { level: 5, levelChosen: true }, remoteConfig: { version: 2, body: { disabled: true } } } });
+  await h.settle();
+  assert.equal(lastIcon(h), '/icons/icon-off16.png');
+  assert.match(lastTitle(h), /（停止中）$/);
+  assert.equal(h.alarms.has('turn'), false);
+});

@@ -87,7 +87,7 @@ npm run deploy
   curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
     -d '{"config":{"addThreshold":null}}'
   ```
-  項目: `addThreshold`（1〜100、または種類ごと。投稿は `post`）、`removeThreshold`（語を外す「間違い」の人数、1〜1000）、`postRemoveRatio`（「ネタバレが見えた」投稿を外すのに要る「隠す必要なかった」の倍率。「見えた」の人数の何倍か、0.5〜100、小数可、初期値 2）、`postRemoveMin`（同じく最低の人数、1〜1000、初期値 5）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends`）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
+  項目: `addThreshold`（1〜100、または種類ごと。投稿は `post`）、`removeThreshold`（語を外す「間違い」の人数、1〜1000）、`postRemoveRatio`（「ネタバレが見えた」投稿を外すのに要る「隠す必要なかった」の倍率。「見えた」の人数の何倍か、0.5〜100、小数可、初期値 2）、`postRemoveMin`（同じく最低の人数、1〜1000、初期値 5）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends` など）、`earlyAccessDate`（アーリーアクセスの日。「その日まで閉じる」「その日から強くする」を選んだ人の傘は、この日に合わせて動きます。延期になったら書き換えます）、`releaseDate`（発売日）、`reviewDays`（強さを見直す案内を出す日）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
 
 ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
 

@@ -24,4 +24,19 @@
     { value: 5, label: 'レベル 5', name: 'がっちり', short: '＋FF14をプレイしている人の投稿と全員の画像・動画', desc: '＋ すべての投稿の画像・動画を隠す', long: 'FF14をプレイしている人の投稿をまるごと隠し、だれの投稿でも画像と動画を隠します。ネタバレ語・FF14の話題の語を含む投稿とトレンド欄も隠します。' },
   ]);
 
+  // 強さの呼び名。2・4 には名前がないので数字で言う
+  SF.levelName = (v) => (SF.LEVELS.find((l) => l.value === v) || {}).name || `レベル ${v}`;
+
+  // 先の時刻を短く言う: 「15:20」「あしたの 6:00」「2/19(金)」
+  SF.timeText = function (t, now = Date.now()) {
+    const d = new Date(t);
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    const dayAfter = new Date(midnight);
+    dayAfter.setDate(dayAfter.getDate() + 2);
+    const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (d.toDateString() === midnight.toDateString()) return hm;
+    if (t < dayAfter.getTime()) return `あしたの ${hm}`;
+    return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`;
+  };
 })(globalThis);

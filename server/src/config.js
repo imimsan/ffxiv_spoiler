@@ -68,8 +68,10 @@ export function validateConfig(input) {
       : undefined
   );
   take('postRemoveMin', int(input.postRemoveMin, 1, 1000));
-  take('endDate', str(input.endDate, 40) && !Number.isNaN(Date.parse(input.endDate)) ? input.endDate : undefined);
-  take('releaseDate', str(input.releaseDate, 40) && !Number.isNaN(Date.parse(input.releaseDate)) ? input.releaseDate : undefined);
+  // 提供の終わり・アーリーアクセスの日（予約した人の傘がひらく日）・発売日
+  for (const key of ['endDate', 'earlyAccessDate', 'releaseDate']) {
+    take(key, str(input[key], 40) && !Number.isNaN(Date.parse(input[key])) ? input[key] : undefined);
+  }
   take(
     'reviewDays',
     Array.isArray(input.reviewDays) && input.reviewDays.length <= 10 && input.reviewDays.every((n) => int(n, 1, 365) !== undefined)

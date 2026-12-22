@@ -70,5 +70,11 @@
       toast: (handle) => `@${handle} を FF14 勢から外しました。報告ありがとうございます`,
       undone: (handle) => `取り消しました。@${handle} の投稿を、また隠します`,
     }),
+
+    // 時間がきて、閉じていた傘がひらいた・予約で強くなった
+    turn: Object.freeze({
+      opened: (name) => `時間になったので、傘をひらきました（${name}）`,
+      raised: (name) => `アーリーアクセスの日になりました。守りを「${name}」に上げました`,
+    }),
   });
 })(globalThis);

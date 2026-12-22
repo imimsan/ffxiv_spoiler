@@ -64,11 +64,14 @@ test('遠隔設定で判定を変えられる（ワールド名・自動判定�
 });
 
 test('発売からの日数と、強さを見直す節目（仕様 2.21）', () => {
-  const c = SF.sanitizeConfig({ releaseDate: '2027-02-23T00:00:00+09:00', endDate: '2027-03-23T00:00:00+09:00', reviewDays: [14, 7] });
+  const c = SF.sanitizeConfig({ earlyAccessDate: '2027-02-19T00:00:00+09:00', releaseDate: '2027-02-23T00:00:00+09:00', endDate: '2027-03-23T00:00:00+09:00', reviewDays: [14, 7] });
   assert.deepEqual(c.reviewDays, [7, 14]);
   const at = (s) => Date.parse(s);
-  assert.deepEqual(SF.dayInfo(c, at('2027-02-23T09:00:00+09:00')), { day: 1, left: 28 });
-  assert.deepEqual(SF.dayInfo(c, at('2027-03-02T12:00:00+09:00')), { day: 8, left: 21 });
+  assert.deepEqual(SF.dayInfo(c, at('2027-02-23T09:00:00+09:00')), { day: 1, left: 28, early: 0 });
+  assert.deepEqual(SF.dayInfo(c, at('2027-03-02T12:00:00+09:00')), { day: 8, left: 21, early: 0 });
+  assert.equal(SF.dayInfo(c, at('2027-02-18T23:59:00+09:00')).early, 1, '前の日');
+  assert.equal(SF.dayInfo(c, at('2027-02-19T00:00:00+09:00')).early, 0, 'その日');
+  assert.equal(SF.dayInfo(c, at('2026-12-22T12:00:00+09:00')).early, 59);
   assert.equal(SF.dayInfo(c, at('2027-02-20T12:00:00+09:00')).day <= 0, true, '発売前');
   assert.equal(SF.dueReview(c, {}, at('2027-02-27T12:00:00+09:00')), null, '7 日目より前は出さない');
   assert.equal(SF.dueReview(c, {}, at('2027-03-02T12:00:00+09:00')), 7);
@@ -78,4 +81,110 @@ test('発売からの日数と、強さを見直す節目（仕様 2.21）', () 
   const bad = SF.sanitizeConfig({ releaseDate: 'そのうち', reviewDays: [0, 'x'] });
   assert.equal(bad.releaseDate, SF.DEFAULT_CONFIG.releaseDate);
   assert.deepEqual(bad.reviewDays, [7, 14, 21]);
+});
+
+test('時間を決めて閉じた傘は、時間がきたら前の強さでひらく', () => {
+  const conf = SF.sanitizeConfig({});
+  const t = Date.parse('2027-03-01T12:00:00+09:00');
+  const closed = { level: 0, levelChosen: true, lastLevel: 5, offAt: t, offUntil: t + 3600000 };
+  assert.equal(SF.effectiveLevel(closed, conf, t + 1000), 0);
+  assert.equal(SF.effectiveLevel(closed, conf, t + 3600000), 5, '時間ちょうどでひらく');
+  assert.equal(SF.nextTurn(closed, conf, t + 1000), t + 3600000);
+  // 前の強さが残っていない・壊れているときは、標準の強さでひらく
+  assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, offUntil: t }, conf, t), 3);
+  assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, lastLevel: 'x', offUntil: t }, conf, t), 3);
+  // 時間を決めずに閉じた傘は、自分からはひらかない（クリアした人・ずっと閉じておく人）
+  for (const offUntil of [null, undefined, 'いつか', NaN]) {
+    assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, lastLevel: 5, offUntil }, conf, t + 1e12), 0);
+  }
+  // 強さが 1 以上なら、前に閉じたときの時刻が残っていても関係しない
+  assert.equal(SF.effectiveLevel({ level: 1, levelChosen: true, lastLevel: 5, offUntil: t }, conf, t + 1), 1);
+});
+
+test('アーリーアクセスの日まで閉じる・その日から強くする予約（日付は遠隔設定に従い、弱めることはない）', () => {
+  const conf = SF.sanitizeConfig({ earlyAccessDate: '2027-02-19T00:00:00+09:00' });
+  const start = Date.parse('2027-02-19T00:00:00+09:00');
+  const before = start - 1000;
+  const off = { level: 0, levelChosen: true, lastLevel: 3, offUntil: 'start' };
+  assert.equal(SF.effectiveLevel(off, conf, before), 0);
+  assert.equal(SF.effectiveLevel(off, conf, start), 3);
+  assert.equal(SF.nextTurn(off, conf, before), start);
+  // 予約
+  const booked = { level: 1, levelChosen: true, startLevel: 5 };
+  assert.equal(SF.effectiveLevel(booked, conf, before), 1);
+  assert.equal(SF.effectiveLevel(booked, conf, start), 5);
+  assert.equal(SF.nextTurn(booked, conf, before), start);
+  assert.equal(SF.effectiveLevel({ level: 5, levelChosen: true, startLevel: 3 }, conf, start), 5, '予約で弱めない');
+  assert.equal(SF.effectiveLevel({ startLevel: 5 }, conf, start), 5, '強さを選んでいない人の予約も効く');
+  // 予約があっても、「ずっと」閉じた傘はひらかない
+  assert.equal(SF.effectiveLevel({ level: 0, levelChosen: true, startLevel: 5 }, conf, start), 0);
+  // 日付が延びたら、予約も延びる
+  const later = SF.sanitizeConfig({ earlyAccessDate: '2027-03-05T00:00:00+09:00', endDate: '2027-04-10T00:00:00+09:00' });
+  assert.equal(SF.effectiveLevel(booked, later, start), 1);
+  assert.equal(SF.nextTurn(booked, later, start), Date.parse('2027-03-05T00:00:00+09:00'));
+  assert.equal(SF.sanitizeConfig({ earlyAccessDate: 'そのうち' }).earlyAccessDate, SF.DEFAULT_CONFIG.earlyAccessDate);
+});
+
+test('次に自分から変わる時刻: 提供の終わりも含める。止まっているあいだは何も変わらない', () => {
+  const conf = SF.sanitizeConfig({});
+  const end = Date.parse(conf.endDate);
+  const t = Date.parse('2027-03-01T12:00:00+09:00');
+  assert.equal(SF.nextTurn({ level: 3, levelChosen: true }, conf, t), end);
+  assert.equal(SF.nextTurn({ level: 3, levelChosen: true }, conf, end), null);
+  assert.equal(SF.nextTurn({ level: 0, levelChosen: true, lastLevel: 3, offUntil: t + 1000 }, conf, t), t + 1000);
+  assert.equal(SF.nextTurn({ level: 0, levelChosen: true, lastLevel: 3, offUntil: t + 1000 }, SF.sanitizeConfig({ disabled: true }), t), null);
+});
+
+test('傘の状態: 閉じている・クリアした・ひらいている', () => {
+  const conf = SF.sanitizeConfig({});
+  const t = Date.parse('2027-03-01T12:00:00+09:00');
+  const s = (o) => SF.umbrellaState(Object.assign({ levelChosen: true }, o), conf, t);
+  assert.equal(s({ level: 3 }), 'on');
+  assert.equal(s({ level: 0 }), 'off');
+  assert.equal(s({ level: 0, clearedAt: t - 1000 }), 'cleared');
+  assert.equal(s({ level: 3, clearedAt: t - 1000 }), 'on', 'ひらき直したら、クリアの印は見ない');
+  // 発売前に閉じた傘（以前の版は、閉じるたびにクリアの印を付けていた）は、クリアしたことにしない
+  assert.equal(s({ level: 0, clearedAt: Date.parse('2026-12-20T00:00:00+09:00') }), 'off');
+  assert.equal(SF.umbrellaState({ level: 3, levelChosen: true }, SF.sanitizeConfig({ disabled: true }), t), 'stopped');
+});
+
+test('設定の変え方: 閉じた・ひらいたの記録は、強さを選んだときにまとめて付け直す', () => {
+  const conf = SF.sanitizeConfig({});
+  const t = Date.parse('2027-03-01T12:00:00+09:00');
+  const base = { sendMetrics: true, palette: 'pink', level: 5, levelChosen: true };
+  const closed = SF.changeSettings(base, { level: 0, offUntil: t + 3600000 }, conf, t);
+  assert.deepEqual(closed, { sendMetrics: true, palette: 'pink', level: 0, levelChosen: true, lastLevel: 5, offAt: t, offUntil: t + 3600000 });
+  assert.equal(base.level, 5, '元の設定は書き換えない');
+  // 閉じる長さだけを変えても、閉じた時刻と前の強さは残る
+  assert.deepEqual(SF.changeSettings(closed, { offUntil: null }, conf, t + 60000), Object.assign({}, closed, { offUntil: null }));
+  // もう一度オフを選んでも、前の強さは「オフ」にならない
+  assert.equal(SF.changeSettings(closed, { level: 0 }, conf, t + 60000).lastLevel, 5);
+  // クリアした
+  const cleared = SF.changeSettings(closed, { level: 0, clearedAt: t + 1, offAt: closed.offAt }, conf, t + 1);
+  assert.equal(SF.umbrellaState(cleared, conf, t + 2), 'cleared');
+  assert.equal(SF.effectiveLevel(cleared, conf, t + 1e10), 0, 'クリアしたら、自分からはひらかない');
+  // ひらく: 前の記録は残さない
+  assert.deepEqual(SF.changeSettings(cleared, { level: 3 }, conf, t + 5), { sendMetrics: true, palette: 'pink', level: 3, levelChosen: true, lastLevel: 5 });
+  // 時間がきてひらいたあとに閉じ直すと、そのとき使っていた強さを覚える
+  const again = SF.changeSettings(closed, { level: 0 }, conf, t + 2 * 3600000);
+  assert.equal(again.lastLevel, 5);
+  assert.equal('offUntil' in again, false);
+  // 予約は、その日が来る前なら強さを変えても残り、来たあとに選び直したら終わる
+  const before = Date.parse('2027-02-01T00:00:00+09:00');
+  const booked = SF.changeSettings({ level: 1, levelChosen: true }, { startLevel: 5 }, conf, before);
+  assert.equal(SF.changeSettings(booked, { level: 2 }, conf, before).startLevel, 5);
+  const loosened = SF.changeSettings(booked, { level: 1 }, conf, t);
+  assert.equal('startLevel' in loosened, false);
+  assert.equal(SF.effectiveLevel(loosened, conf, t), 1, '自分で弱めたら、予約で上げ直さない');
+});
+
+test('先の時刻の言い方: きょうは時刻だけ、あしたは「あしたの」、その先は日付と曜日', () => {
+  const at = (...a) => new Date(...a).getTime();
+  const now = at(2027, 1, 18, 13, 5);
+  assert.equal(SF.timeText(at(2027, 1, 18, 15, 20), now), '15:20');
+  assert.equal(SF.timeText(at(2027, 1, 19, 6, 0), now), 'あしたの 6:00');
+  assert.equal(SF.timeText(at(2027, 1, 19, 0, 0), now), 'あしたの 0:00');
+  assert.equal(SF.timeText(at(2027, 1, 20, 0, 0), now), '2/20(土)');
+  assert.equal(SF.levelName(5), 'がっちり');
+  assert.equal(SF.levelName(4), 'レベル 4');
 });
