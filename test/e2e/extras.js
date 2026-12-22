@@ -38,6 +38,15 @@ const { DEFAULT_TWEETS } = require('./fixture.js');
     await p.click('[role=tab] >> nth=0');
     await p.waitForTimeout(800);
     assert.equal(await p.getAttribute('[role=tab] >> nth=0', 'aria-selected'), 'true');
+    // 投稿や写真を開いて戻っても（X では、ホームに来たのと同じことになる）、選んだタブのまま
+    for (const path of ['/neko_gohan/status/101/photo/1', '/home']) {
+      await p.evaluate((to) => {
+        history.pushState({}, '', to);
+        document.body.append(document.createElement('i'));
+      }, path);
+      await p.waitForTimeout(1300);
+    }
+    assert.equal(await p.getAttribute('[role=tab] >> nth=0', 'aria-selected'), 'true', '戻ってきても、選んだタブのまま');
 
     // 投稿前の警告
     const box = '[data-testid="tweetTextarea_0"]';
@@ -52,6 +61,26 @@ const { DEFAULT_TWEETS } = require('./fixture.js');
     console.log('警告:', notice, '→', text.replace(word, '●●●')); // 本物の語なので、記録には出さない
     assert.match(text, /#ネタバレ注意$/);
     assert.equal(await p.$('.sf-compose'), null, 'タグを付けたら消える');
+    // 送ると、X は入力欄を空にする（文字を打ったときの合図は出ない）。案内も「このままでいい」も、次の投稿に持ち越さない
+    const sent = () => p.evaluate((q) => (document.querySelector(q).textContent = ''), box);
+    const typed = async () => {
+      await p.click(box);
+      await p.keyboard.type(word);
+      await p.waitForSelector('.sf-compose', { timeout: 3000 });
+    };
+    await sent();
+    await typed();
+    await sent();
+    await p.waitForSelector('.sf-compose', { state: 'detached', timeout: 1000 });
+    await typed();
+    await p.click('.sf-compose button:has-text("このままでいい")');
+    assert.ok(await p.$eval(box, (n) => n === document.activeElement), '続けて書ける（焦点がページに落ちると、打った字が X のショートカットになる）');
+    await p.keyboard.type(' つづき');
+    await p.waitForTimeout(600);
+    assert.ok((await p.textContent(box)).endsWith('つづき'));
+    assert.equal(await p.$('.sf-compose'), null, '同じ語では、もう聞かない');
+    await sent();
+    await typed();
 
     // クリアしたら読む: 隠した投稿が控えられ、「クリアした」にすると一覧で開ける（傘を閉じただけでは開けない）
     await p.waitForTimeout(1500);

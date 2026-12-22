@@ -314,6 +314,7 @@
     if (++rootTries <= 5) rootMarks();
   }
   function rootMarks() {
+    if (ctx.level <= 0) closeMenus(); // 閉じる前の状態に向けたメニューを残さない
     html.classList.toggle('sf-on', ctx.level > 0);
     html.classList.toggle('sf-hide-trends', ctx.level >= 1);
     html.classList.toggle('sf-hide-reco', ctx.level >= 1 && features.recommend);
@@ -531,15 +532,21 @@
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
   const covered = (n) => !!n.closest('[data-sf-action="hide"]') || (!!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(`${sel.media}, [data-sf-pic]`));
-  // カバーの下の動画は再生させない（X が自動で再生しようとしても止める）
+  // カバーの下の動画は再生させない（X が自動で再生しようとしても止める）。
+  // 止めるたびに再生し直されると、止め合いで CPU を使い切るので、続けて 5 回止めたら、あとは音だけ消しておく
+  const halted = new WeakMap(); // 動画 → 続けて止めた回数と、最後に止めた時刻
   listen(document, 'play',
     (ev) => {
       const v = ev.target;
-      if (v instanceof HTMLMediaElement && covered(v)) v.pause();
+      if (!(v instanceof HTMLMediaElement) || !covered(v)) return;
+      const h = halted.get(v);
+      const n = h && performance.now() - h.t < 1000 ? h.n + 1 : 1;
+      halted.set(v, { n, t: performance.now() });
+      if (n > 5) v.muted = true;
+      else v.pause();
     },
     true
   );
-
 
   // 開くボタンと隠すボタンは、同じ場所で入れ替わる。ダブルクリックの 2 回目が「このまま表示」に、5 秒が切れた直後の「いま隠す」が
   // 「表示する」に当たると、開いたままになる。入れ替わった投稿では、ダブルクリックの 2 回目から（detail が 2 以上）と、
@@ -1774,6 +1781,8 @@
   let headSeen = false;
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
+    if (composing.size) tidyCompose();
+    L.sweepBars();
     guard.url();
     if (!headSeen && document.head) {
       headSeen = true;
@@ -1955,7 +1964,7 @@
     const len = [...SF.normalize(text)].length;
     if (len < SF.MIN_USER_WORD_LENGTH || len > SF.MAX_WORD_LENGTH) return null;
     const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
-    if (!node || node.closest('.sf-menu, .sf-ph, .sf-toast, input, textarea, [contenteditable="true"]')) return null;
+    if (!node || node.closest(`${OWN}, input, textarea, [contenteditable="true"]`)) return null;
     return { text, rect: sel.getRangeAt(0).getBoundingClientRect() };
   }
 
@@ -2087,10 +2096,23 @@
   // いまのページの種類。X は画面を切り替えても読み込み直さないので、DOM が変わるたびに見る
   let lastPath = null;
   let followingDone = false;
+  // 自分で「おすすめ」などのタブを選んだら、読み込み直すまで従う（写真や投稿を開いて戻るたびに、ホームに来たことになるため）
+  let choseOther = false;
+  const isFollowing = (tab) => /^(フォロー中|Following)$/.test((tab.textContent || '').trim());
+  listen(document, 'click',
+    (ev) => {
+      const tab = ev.isTrusted && lastPath === '/home' && sel.homeTabs && ev.target instanceof Element && ev.target.closest(sel.homeTabs);
+      if (tab) choseOther = !isFollowing(tab);
+    },
+    true
+  );
   function updatePage() {
     const path = location.pathname;
     if (path !== lastPath) {
       lastPath = path;
+      // 前の画面の投稿に向けたメニューと「ネタバレに追加」を残さない
+      closeMenus();
+      closeSelection();
       for (const ms of [3000, 12000]) setTimeout(blindCheck, ms);
       followingDone = false;
       followingTries = 0;
@@ -2101,7 +2123,7 @@
     openFollowing();
   }
 
-  // 1. ホームを「フォロー中」で開く。ホームに来るたびに一度だけ切り替える（そのあと自分で「おすすめ」を押したら従う）
+  // 1. ホームを「フォロー中」で開く。ホームに来るたびに一度だけ切り替える（自分で「おすすめ」を押したら、もう切り替えない）
   // タブを探すのはページ全体を見る重い処理なので、1 秒に 1 回まで、ホームに来てから 20 回まで
   let followingTries = 0;
   let followingAt = 0;
@@ -2114,14 +2136,14 @@
     }, ms);
   }
   function openFollowing() {
-    if (followingDone || !ctx || ctx.level < 1 || !features.following || lastPath !== '/home' || !sel.homeTabs) return;
+    if (followingDone || choseOther || !ctx || ctx.level < 1 || !features.following || lastPath !== '/home' || !sel.homeTabs) return;
     const now = performance.now();
     if (followingTries >= 20) return;
     if (now - followingAt < 1000) return retryFollowing(1000 - (now - followingAt));
     followingTries++;
     followingAt = now;
     const tabs = document.querySelectorAll(sel.homeTabs);
-    const tab = [...tabs].find((t) => /^(フォロー中|Following)$/.test((t.textContent || '').trim()));
+    const tab = [...tabs].find(isFollowing);
     // タブがまだ描かれていないときは、ページが静かになっても 1 秒後にもう一度見る
     if (!tab) return retryFollowing(1000);
     followingDone = true;
@@ -2140,6 +2162,17 @@
     },
     true
   );
+  // 送ったあと X が欄を空にしても、input は起きない。案内を出した欄が空になったら（止めたときも）、案内を片付けて「このままでいい」も忘れる
+  // （画面が変わるたびに見るのは、案内を出した欄があるあいだだけ）
+  const composing = new Map(); // 案内を出した入力欄 → その案内
+  function tidyCompose() {
+    for (const [box, n] of composing) {
+      if (!stopped && features.compose && box.isConnected && (box.textContent || '').trim()) continue;
+      n.remove();
+      composeOk.delete(box);
+      composing.delete(box);
+    }
+  }
   function composeNotice(box) {
     const host = box.closest('[data-testid$="_label"]') || box.parentElement;
     let n = host.nextElementSibling;
@@ -2193,8 +2226,10 @@
     const keep = button('このままでいい', () => {
       composeOk.set(box, new Set(foundNow()));
       n.remove();
+      box.focus(); // 続けて書けるように（焦点がページに落ちると、打った字が X のショートカットになる）
     }, 'small');
     n.append(D.disc(icon('logo')), D.words(`${hit}が入っています`, '「#ネタバレ注意」を付けますか？'), D.row([keep, add]));
+    composing.set(box, n);
   }
 
   // 4. クリアしたら読むリスト。隠した投稿の ID と投稿者だけを手元に控える（サーバーには送らない）

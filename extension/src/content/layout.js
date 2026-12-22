@@ -4,7 +4,7 @@
   const SF = root.SF || (root.SF = {});
 
   // 投稿の下に置き直した帯（投稿の中に置くと X の作りによってはボタンの行と重なったため）
-  const barsOutside = new WeakMap();
+  const barsOutside = new Map();
   // その投稿のもの（引用や返信として中に入っている、別の投稿のものではない）
   const ownOf = (article, sel) => (n) => n.closest(sel.article) === article;
 
@@ -176,11 +176,16 @@
     barsOutside.delete(article);
   }
 
+  // X が投稿の要素ごと消す・作り直すと、外に置いた帯だけが残る。それも外す
+  function sweepBars() {
+    for (const article of [...barsOutside.keys()]) if (!article.isConnected) removeOutsideBar(article);
+  }
+
   // 付けた目印（消す部分・名前の行）を外す
   function clearConceal(article) {
     article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
     article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
 
-  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, hasOutsideBar, removeOutsideBar };
+  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, hasOutsideBar, removeOutsideBar, sweepBars };
 })(globalThis);

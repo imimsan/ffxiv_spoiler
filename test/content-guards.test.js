@@ -121,3 +121,135 @@ test('語で隠れていた投稿を開いて「ネタバレが見えた」を�
   assert.match(bar(), /この語を外す/);
   assert.doesNotMatch(bar(), /もう隠さない/);
 });
+
+// ---------- X の描き直し ----------
+const text = (h, i = 0) => article(h, i).querySelector('[data-testid="tweetText"]');
+// タブを隠す・戻す
+const hideTab = (h, hidden) => {
+  Object.defineProperty(h.w.document, 'hidden', { configurable: true, get: () => hidden });
+  h.w.document.dispatchEvent(new h.w.Event('visibilitychange'));
+};
+
+test('裏のタブで中身が変わった投稿は、確かめるまで描かない（いいねの数などは別）', async () => {
+  const h = await open({ posts: [photoPost, { id: '3', handle: 'user_c', name: 'C', text: 'おひる' }] });
+  hideTab(h, true);
+  text(h, 0).textContent = 'ヴァルドの話';
+  article(h, 1).querySelector('.actions span').textContent = '💬 4';
+  await sleep(50);
+  assert.equal(article(h, 0).dataset.sfDone, undefined);
+  assert.equal(article(h, 1).dataset.sfDone, '1');
+  hideTab(h, false);
+  await sleep(50);
+  assert.deepEqual([article(h, 0).dataset.sfAction, article(h, 0).dataset.sfDone], ['hide', '1']);
+});
+
+test('語を登録したとき、画面から遠い投稿は、判定し直すまで描かない', async () => {
+  const h = await open({ posts: [photoPost, { id: '3', handle: 'user_c', name: 'C', text: 'ミルシェの話' }] });
+  const far = article(h, 1);
+  far.getBoundingClientRect = () => ({ top: 9000, bottom: 9200, left: 0, right: 600, width: 600, height: 200 });
+  const seen = [];
+  new h.w.MutationObserver(() => seen.push([far.dataset.sfDone, far.dataset.sfAction].join())).observe(far, { attributes: true, attributeFilter: ['data-sf-done', 'data-sf-action'] });
+  const SF = require('./load-shared.js');
+  await h.set({ myWords: SF.encode([{ v: 'ヴァルド', kind: 'spoiler' }, { v: SF.normalize('ミルシェ'), kind: 'spoiler' }]) });
+  await sleep(900);
+  assert.equal(seen[0], ',show', `まず描かない: ${seen.join(' / ')}`);
+  assert.deepEqual([far.dataset.sfAction, far.dataset.sfDone], ['hide', '1']);
+});
+
+test('リンクのカードの絵が何度も作り直されても、目印のない絵は見せない', async () => {
+  const h = await open({ posts: [{ id: '4', handle: 'user_d', name: 'D', text: 'きじ' }], settings: ALL_MEDIA });
+  const box = h.w.document.createElement('div');
+  text(h).after(box);
+  const draw = () => (box.innerHTML = '<div class="card"><img src="https://pbs.twimg.com/card_img/1/a?format=jpg" alt=""></div>');
+  draw();
+  await sleep(80);
+  assert.equal(article(h).dataset.sfAction, 'blurMedia', '絵のあるカードとして隠れる');
+  for (let i = 0; i < 9; i++) {
+    draw();
+    await sleep(30);
+    const pic = box.querySelector('img');
+    assert.ok(article(h).dataset.sfAction === 'hide' || pic.closest('[data-sf-pic]'), `${i + 1} 回目: ${article(h).dataset.sfAction}`);
+  }
+  await sleep(2300);
+  assert.equal(article(h).dataset.sfAction, 'blurMedia', '落ち着いたら、絵だけを隠す形に戻る');
+});
+
+test('投稿の外に置いた帯は、X が投稿を作り直しても・消しても、残らない', async () => {
+  const h = await open({ posts: [wordPost] });
+  // 帯が投稿からはみ出す作り（詳細ページ）をまねる
+  h.w.Element.prototype.getBoundingClientRect = function () {
+    const inBar = this.classList.contains('sf-revealbar');
+    return { top: 0, left: 0, width: 600, height: inBar ? 40 : 100, right: 600, bottom: inBar ? 900 : 100 };
+  };
+  click(h, find(article(h), '表示する'));
+  await sleep(100);
+  const bars = () => [...h.w.document.querySelectorAll('.sf-revealbar')];
+  assert.deepEqual(bars().map((b) => b.className.includes('sf-bar-out')), [true]);
+  const first = bars()[0];
+  const fresh = article(h).cloneNode(true); // X が投稿の要素ごと作り直す（こちらの部品と目印は付いていない）
+  fresh.querySelectorAll('[class^="sf-"]').forEach((n) => n.remove());
+  for (const n of [fresh, ...fresh.querySelectorAll('*')]) for (const k of Object.keys(n.dataset)) if (/^sf/.test(k)) delete n.dataset[k];
+  article(h).replaceWith(fresh);
+  await sleep(100);
+  assert.equal(bars().length, 1);
+  assert.notEqual(bars()[0], first);
+  article(h).remove();
+  await sleep(50);
+  assert.equal(bars().length, 0);
+});
+
+test('カバーの下の動画は止める。止めるたびに再生し直されるときは、音だけ消して、止め合いを続けない', async () => {
+  const h = await open({ posts: [wordPost] });
+  const v = h.w.document.createElement('video');
+  let paused = 0;
+  v.pause = () => paused++;
+  article(h).querySelector('.main').append(v);
+  await sleep(50);
+  paused = 0;
+  for (let i = 0; i < 30; i++) v.dispatchEvent(new h.w.Event('play'));
+  assert.equal(paused, 5);
+  assert.equal(v.muted, true);
+  // 間があけば、また止める
+  await sleep(1100);
+  v.dispatchEvent(new h.w.Event('play'));
+  assert.equal(paused, 6);
+});
+
+// ---------- 画面が変わったとき ----------
+test('画面が変わったら・傘を閉じたら、前の投稿に向けたメニューを残さない', async () => {
+  const h = await open({ posts: [photoPost] });
+  const menu = () => h.w.document.querySelector('.sf-menu');
+  click(h, article(h).querySelector('.sf-menu-btn'));
+  assert.ok(menu());
+  h.w.history.pushState({}, '', '/notifications');
+  h.w.document.body.append(h.w.document.createElement('div'));
+  await sleep(100);
+  assert.equal(menu(), null);
+  click(h, article(h).querySelector('.sf-menu-btn'));
+  assert.ok(menu());
+  await h.set({ settings: { level: 0, levelChosen: true, lastLevel: 3, offAt: Date.now() } });
+  await sleep(500);
+  assert.equal(menu(), null);
+});
+
+test('拡張機能とつながらない画面では、効いたとは言わない（読み込み直しを案内する）', async () => {
+  const h = await open({ posts: [wordPost, photoPost], settings: { level: 3, levelChosen: true } });
+  click(h, find(article(h), '表示する'));
+  delete h.w.chrome.runtime.id; // 更新のあとの、古いスクリプト
+  const said = () => h.w.document.querySelector('.sf-toast').textContent;
+  for (const label of ['この語を外す（自分だけ）', 'この語は間違い（みんなに報告）']) {
+    click(h, find(article(h), label));
+    assert.match(said(), /まだ保存できていません.*読み込み直す/s);
+    assert.ok(find(article(h), label), 'ボタンは残る');
+  }
+  click(h, article(h, 1).querySelector('.sf-menu-btn'));
+  const item = (re) => [...h.w.document.querySelectorAll('.sf-menu button')].find((b) => re.test(b.textContent));
+  click(h, item(/FF14 勢に登録/));
+  assert.match(said(), /まだ保存できていません/);
+  assert.equal(h.counts.messages.setAuthor, undefined);
+  // 「ネタバレが見えた」は、この画面だけでも隠す
+  click(h, article(h, 1).querySelector('.sf-menu-btn'));
+  click(h, item(/ネタバレが見えた/));
+  await sleep(100);
+  assert.equal(article(h, 1).dataset.sfAction, 'hide');
+});
