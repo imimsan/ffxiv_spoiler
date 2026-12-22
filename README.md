@@ -145,7 +145,7 @@ node test/e2e/features.js   # 1 クリック登録と 8 秒の取り置き、5 �
 公開までの手順は [docs/release-checklist.md](docs/release-checklist.md)、掲載する文は [docs/store-listing.md](docs/store-listing.md) にあります。`node tools/build-zip.mjs` で作った zip を Chrome ウェブストアに申請します。審査に数日かかるので、アーリーアクセス開始の 1 週間前には申請します。
 プライバシーポリシーは `site/privacy.html` です。
 
-文言を変えたら、書体（`tools/build-fonts.py`。使う文字だけを入れている）→ ガイドの写真（`node test/e2e/guide-shots.js`）→ ストアの画像（`TZ=Asia/Tokyo node test/e2e/screens.js`）の順に作り直します。
+文言を変えたら、書体（`tools/build-fonts.py`。使う文字だけを入れている）→ ガイドの写真（`node test/e2e/guide-shots.js`）→ ストアの画像（`TZ=Asia/Tokyo node test/e2e/screens.js`）の順に作り直します。ポップアップの情景の絵（`extension/src/ui/img/scene-*.webp`）を替えたら、`python3 tools/build-scenes.py` で X の上のカバーの絵も作り直します。
 
 ## 語の配布の終わり（遠隔設定の終了日 `endDate` のあと。初期値は発売から 1 か月後）
 
