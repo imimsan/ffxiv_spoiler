@@ -70,8 +70,8 @@ const SETS = {
   サイト: { fonts: 'site/fonts', files: files('site', /\.(html|js)$/) },
   拡張機能の画面: {
     fonts: 'extension/src/ui/fonts',
-    // X の上の言葉（content/texts.js）は、ようこその見本や設定にも出る
-    files: ['popup', 'options', 'welcome', 'ui', 'shared'].flatMap((d) => files(`extension/src/${d}`, /\.(html|js)$/)).concat('extension/src/content/texts.js'),
+    // X の上の言葉（content/texts.js）は、ようこその見本や設定にも出る。care.js は判定に使う言葉で、画面には出ない
+    files: ['popup', 'options', 'welcome', 'ui', 'shared'].flatMap((d) => files(`extension/src/${d}`, /\.(html|js)$/)).filter((f) => !f.endsWith('/care.js')).concat('extension/src/content/texts.js'),
   },
 };
 

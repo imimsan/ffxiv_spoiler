@@ -2,6 +2,8 @@
 // 文はすべて試験のために書いた架空のもの（X から集めたものではない）
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const SF = require('./load-shared.js');
 
 const HIDE = [
@@ -373,12 +375,35 @@ test('断り書きの書き方のちがい。「ありません」「言えま�
   for (const w of WAYS_HIDE) for (const rawText of [w, `${w}\n\n\n最後の扉のところで泣いた`]) assert.equal(judge({ rawText }).reason, SF.REASON.CARE, rawText);
   for (const rawText of WAYS_SHOW) assert.equal(judge({ rawText }).action, SF.ACTION.SHOW, rawText);
 });
+// 規則を 1 つ直すたびに、別の書き方が壊れてきた。見本の文（およそ 2,200）を、1 文ずつ確かめる
+test('見本の文（care-corpus.txt）が、書いてある分け方のとおりになる', () => {
+  const groups = fs.readFileSync(path.join(__dirname, 'care-corpus.txt'), 'utf8').split(/^## .*$/m).slice(1).map((g) => g.split('\n').filter(Boolean).map((s) => s.replace(/⏎/g, '\n')));
+  const [hide, missed, show, wrong] = groups;
+  assert.ok(groups.length === 4 && hide.length > 1000 && show.length > 1000);
+  const cared = (rawText) => judge({ rawText }).reason === SF.REASON.CARE;
+  const withBody = (w) => cared(`${w}\n\n\n最後の扉のところで泣いた`); // 断り書きのあとに、本文が続く投稿
+  assert.deepEqual(hide.filter((w) => !withBody(w)), [], '見落とすようになった断り書き');
+  assert.deepEqual(show.filter(cared), [], '隠すようになった、ただの話');
+  assert.deepEqual(missed.filter(withBody), [], '分かるようになった断り書き（「隠す」の組へ移す）');
+  assert.deepEqual(wrong.filter((w) => !cared(w)), [], '隠さなくなった、ただの話（「隠さない」の組へ移す）');
+});
+test('断り書きの前・あと・あいだに絵文字があっても拾う', () => {
+  for (const [a, b] of [['ネタバレ', '注意'], ['ネタバレ', 'あり'], ['ネタバレ', '感想'], ['8.0', 'ネタバレ'], ['バレ', '注意'], ['以下', 'ネタバレ'], ['ネタバレ', 'ごめん']]) {
+    for (const e of ['⚠️', '🔥', '🙏', '💥', '🙇‍♀️', '🌟', '👀', '❗️']) {
+      for (const w of [`${e}${a}${b}`, `${a}${b}${e}`, `${e}${a}${b}${e}`, `${a}${e}${b}`, `${e}${a}${e}${b}${e}`, `${e} ${a}${b} ${e}`]) {
+        assert.equal(judge({ rawText: `${w}\n\n最後の扉のところで泣いた` }).reason, SF.REASON.CARE, w);
+      }
+    }
+  }
+  for (const w of ['⚠️バレ⚠️', '⚠️ネタバレ⚠️', '🌟ネタバレ🌟']) assert.equal(judge({ rawText: `${w}\n最後の扉のところで泣いた` }).reason, SF.REASON.CARE, w);
+  for (const w of ['ネタバレ🙏しないで', 'ネタバレ😭されました', 'ネタバレ🙅なし', 'ネタバレ😱踏んだ', 'ネタバレ🙅‍♀️禁止']) assert.equal(judge({ rawText: w }).action, SF.ACTION.SHOW, w);
+});
 test('名前に書いた断り書き（もぐ@8.0ネタバレ注意）も拾う', () => {
   for (const displayName of NAMES_HIDE) assert.equal(judge({ displayName, rawText: 'まさかあの人が' }).reason, SF.REASON.CARE, displayName);
   for (const displayName of NAMES_SHOW) assert.equal(judge({ displayName, rawText: 'まさかあの人が' }).action, SF.ACTION.SHOW, displayName);
 });
 test('長い投稿・くり返しでも遅くならない', () => {
   const t = performance.now();
-  for (const s of ['ネタバレ'.repeat(1000), '※'.repeat(4000) + 'ネタバレ', 'あ'.repeat(9000) + 'ネタバレ']) SF.hasCare(s);
+  for (const s of ['ネタバレ'.repeat(1000), '※'.repeat(4000) + 'ネタバレ', 'あ'.repeat(9000) + 'ネタバレ', '⚠️'.repeat(2000) + 'ネタバレ', 'ネタバレ' + ' \n'.repeat(3000)]) SF.hasCare(s);
   assert.ok(performance.now() - t < 100);
 });
