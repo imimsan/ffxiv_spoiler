@@ -32,7 +32,7 @@ const BUDGET = {
   hiddenMsPerSec: 1, // タブが隠れているときの処理（1 秒あたり）
   layoutReadsInObserver: 0, // 監視の中での見た目の読み取り
   longFramesPct: 10, // 50ms を超えたコマに使った時間の、拡張機能なしより増えた分（流した時間に対する割合）
-  droppedFramesVsBaseline: 1.5, // 落ちたフレームの数（拡張機能なしの何倍まで）
+  droppedFramesPct: 5, // 落ちたフレームの、拡張機能なしより増えた分（描けたフレームに対する割合）
   heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
   framesVsBaselineMin: 0.8, // 描けたフレームの数（拡張機能なしの何倍以上）。描画が重いと減る
   blankPosts: 12, // 判定を待っていて、まだ描いていない投稿の数（1 秒ごとに数えた真ん中の値）。X が 1 度に足す 6 件の 2 回分まで
@@ -254,8 +254,9 @@ async function main() {
     // 拡張機能なしとの比べ。前は 50ms を超える処理の「数」を比べていたが、カバーの出る見本では 50ms の前後を行き来するだけで何倍にも変わるので、
     // 使った「時間」で比べる（2026-12-22 の CI: 話題の語を入れた見本で 0.3〜1.7%。0.2.5 までの版に本番のリストを当てると 0.8〜31%）
     ['50ms を超えたコマの時間（拡張機能なしより増えた分）', (ext.longFramesMs - base.longFramesMs) / (SCROLL_S * 10), BUDGET.longFramesPct, '%'],
-    // どちらもほとんど落ちないとき（速い PC）は、20 コマ（30 秒の 1%）を下の限りにして比べる（同じく 0.9〜1.1 倍。前の版は 1.5〜3.8 倍）
-    ['落ちたフレーム（拡張機能なしとの比）', ext.droppedFrames / Math.max(20, base.droppedFrames), BUDGET.droppedFramesVsBaseline, '倍'],
+    // これも、前は「何倍か」を比べていた。CI の機械では拡張機能なしの側が 1〜73 コマとぶれ、同じ版でも 0.9〜2.6 倍になって当てにならないので、
+    // 増えた分で比べる（2026-12-22 までの CI: 0.3.0 で 0.4〜2.9%。0.2.5 までの版は、本番のリストを当てると 1.7〜7.7%）
+    ['落ちたフレーム（拡張機能なしより増えた分）', ((ext.droppedFrames - base.droppedFrames) / Math.max(1, ext.frames)) * 100, BUDGET.droppedFramesPct, '%'],
   ];
   // 下回ったら失敗する項目（4 つ目に min を付ける）
   checks.push(['描けたフレーム（拡張機能なしとの比）', ext.frames / Math.max(1, base.frames), BUDGET.framesVsBaselineMin, '倍', 'min']);
