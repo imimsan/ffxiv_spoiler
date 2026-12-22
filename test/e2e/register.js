@@ -150,6 +150,16 @@ const visibleState = (p) =>
     // 次からは確認を省き、#ext なしでもつながる（覚えた ID を使う）
     await p.goto(`${SITE}/register.html`);
     await p.waitForSelector('#st-form:not(.hidden)');
+    await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
+    // 開いたまま、ほかの画面で取り消した語は、戻ってきたときに一覧から消え、もう一度登録できる
+    const [word] = await p.$$eval('#mine li b', (bs) => bs.map((b) => b.textContent));
+    await u.sw.evaluate((value) => removeMyWord(value, 'spoiler'), word);
+    await p.fill('#words', word);
+    assert.equal(await p.textContent('#preview li .pv-note'), '登録済み');
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction(() => document.getElementById('mine-count').textContent === '0');
+    assert.equal(await p.textContent('#preview li .pv-note'), 'OK');
+    assert.ok(await p.isEnabled('#submit'));
 
     // トップの帯も覚えた ID でつながる
     await p.goto(`${SITE}/`);

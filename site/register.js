@@ -68,7 +68,13 @@
       return false;
     }
   }
-  $('cleared').addEventListener('change', (e) => ($('go').disabled = !e.target.checked));
+  const fitGo = () => ($('go').disabled = !$('cleared').checked);
+  $('cleared').addEventListener('change', fitGo);
+  // 「戻る」で開き直すと、ブラウザがチェックと書きかけの語を元に戻す。知らせは来ず、下の begin() よりあとになることもあるので、開き終わったところでもう一度そろえる
+  addEventListener('pageshow', () => {
+    fitGo();
+    if (!$('st-form').classList.contains('hidden')) preview();
+  });
   $('go').addEventListener('click', () => {
     if ($('remember').checked) {
       try {
@@ -249,6 +255,10 @@
     }
     preview();
   }
+  // ほかの画面（設定・ポップアップ・X）で登録した・取り消した語を、このページに戻ってきたときに反映する
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !sending && !$('st-form').classList.contains('hidden')) loadMine();
+  });
 
   // ---- 何人で配られるか（サーバーの設定） ----
   fetch(`${cfg.API_BASE}/v1/entries`)
@@ -268,7 +278,7 @@
       if (ended()) return view('ended');
       if (r.state !== 'connected') return view(r.state);
       if (remembered()) return openForm();
-      $('go').disabled = !$('cleared').checked; // 「戻る」で開き直すと、ブラウザがチェックだけを元に戻す
+      fitGo();
       view('confirm');
     });
   }

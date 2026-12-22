@@ -474,6 +474,7 @@ html[data-phone] .only-pc { display: none !important; }
 
 /* ---------- 日本語の折り返し: 文節で折る（「伏せ／字」のように割れないように） ---------- */
 body { word-break: auto-phrase; }
+.nw { white-space: nowrap; } /* 「#ネタバレ注意」は、# のあとで折れてしまう */
 h1, h2, h3, .fiction, .toc a { text-wrap: balance; } /* iPhone は文節で折れないので、短い見出しは行の長さをそろえる */
 .lead { max-width: 40em; text-wrap: pretty; }
 

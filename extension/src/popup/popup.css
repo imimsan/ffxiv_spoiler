@@ -253,9 +253,10 @@ body > .rain { -webkit-mask-image: linear-gradient(transparent 58px, #000 92px);
 .site-btn:hover { background: var(--hover); }
 .foot-label { font-size: 11px; }
 
-/* その場のお知らせ（登録した・取り消した）。カードの下に重ねて出す */
+/* その場のお知らせ（登録した・取り消した）。カードの下に重ねて出す。
+   Chrome の拡大表示が 125%・150% だと、ポップアップは 480・400px までしか見えない（はみ出した分は送って見る）。見えている部分の下に出す（fixed） */
 .toast {
-  position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
+  position: fixed; left: 16px; right: 16px; bottom: 64px; z-index: 6; padding: 12px 14px; border-radius: 16px;
   background: linear-gradient(var(--selbg), var(--selbg)), var(--base); color: var(--selfg); font-size: 12px; box-shadow: 0 12px 28px var(--shadow);
 }
 .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
