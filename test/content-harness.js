@@ -6,25 +6,19 @@ const { JSDOM } = require('jsdom');
 const { page } = require('./e2e/fixture.js');
 
 const SRC = path.join(__dirname, '../extension/src');
-const SCRIPTS = [
-  'shared/normalize.js',
-  'shared/obfuscate.js',
-  'shared/brand.js',
-  'shared/config.js',
-  'shared/remote-config.js',
-  'shared/judge.js',
-  'data/initial-lists.js',
-  'content/extract.js',
-  'content/dom.js',
-  'content/texts.js',
-  'content/layout.js',
-  'content/content.js',
-];
+// 読み込む順番は manifest.json のとおり（足し忘れると、試験だけ古い組み合わせで動いてしまうため）
+const SCRIPTS = JSON.parse(fs.readFileSync(path.join(SRC, '../manifest.json'), 'utf8')).content_scripts[0].js.map((f) => f.replace(/^src\//, ''));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const opened = [];
 // 開いた窓をすべて閉じる（content.js の setInterval が残ってテストが終わらなくなるため）。各テストの後で呼ぶ
 function closeAll() {
   while (opened.length) opened.pop().close();
+}
+
+// 開いた窓に、X の上で動くスクリプトを順に入れる。jsdom の w.eval では location が見えないので渡す。
+// chrome も渡す（更新のあとの試験で、前の版と新しい版が別々の chrome を持つように）
+function run(w) {
+  for (const f of SCRIPTS) w.eval(`(function (location, document, chrome) {\n${fs.readFileSync(path.join(SRC, f), 'utf8')}\n})(window.location, window.document, window.chrome);`);
 }
 
 // 投稿をたくさん並べる（FF14 の話題が多いタイムラインを想定）
@@ -97,14 +91,14 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
         counts.messages[msg.type] = (counts.messages[msg.type] || 0) + 1;
         return Promise.resolve(background[msg.type] ? background[msg.type](msg) : { ok: true });
       },
+      id: 'test', // 拡張機能が生きている印（更新のあとの古いスクリプトでは消える）
       onMessage: { addListener: () => {} },
     },
   };
   // jsdom の窓には TextEncoder / TextDecoder がない（語の一覧を開くのに使う）
   w.TextEncoder = TextEncoder;
   w.TextDecoder = TextDecoder;
-  // jsdom の w.eval では location が見えないので渡す
-  for (const f of SCRIPTS) w.eval(`(function (location, document) {\n${fs.readFileSync(path.join(SRC, f), 'utf8')}\n})(window.location, window.document);`);
+  run(w);
   // 判定（extract）を呼んだ回数を数える
   const calls = { extract: 0 };
   const orig = w.SF.extract;
@@ -117,4 +111,4 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
   return h;
 }
 
-module.exports = { open, sleep, closeAll };
+module.exports = { open, run, sleep, closeAll };

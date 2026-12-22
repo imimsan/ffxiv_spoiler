@@ -37,6 +37,7 @@
         "src/content/dom.js",
         "src/content/texts.js",
         "src/content/layout.js",
+        "src/content/guard.js",
         "src/content/content.js"
       ]
     }

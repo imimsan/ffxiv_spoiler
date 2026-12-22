@@ -21,8 +21,9 @@ test('X 上: 読み込みが落ち着いたあとは、何もしなければ判�
 
 test('X 上: 「FF14 勢」の記録が増えても、毎回すべての投稿を作り直さない', async () => {
   const h = await open();
-  await sleep(4000);
-  // 記録は 2 秒ぶんまとめて送るので、保存は数回
+  // 記録は 2 秒ぶんまとめて送るので、保存は数回。遅い機械では最初の判定に時間がかかるので、届くまで待つ
+  for (let t = 0; t < 150 && !h.counts.messages.relatedPosts; t++) await sleep(100);
+  await sleep(2500);
   assert.ok(h.counts.messages.relatedPosts >= 1 && h.counts.messages.relatedPosts <= 3, `記録を ${h.counts.messages.relatedPosts} 回送った`);
   assert.ok(!h.counts.messages.relatedPost, '1 件ずつは送らない');
   assert.ok(h.counts.storageWrites >= 1, `記録を ${h.counts.storageWrites} 回保存した`);

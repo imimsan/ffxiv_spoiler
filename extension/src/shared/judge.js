@@ -81,6 +81,92 @@
     return hits;
   }
 
+  // ---------- 書き方のゆれ（この端末の中だけ。サーバーに送る形 SF.normalize は変えない） ----------
+  //   見えない文字・記号・絵文字を取る:            ヴァ・ルド / ヴ/ァ/ル/ド / ヴァ🔥ルド / ゼロ幅の空白
+  //   濁点が別の字になっているものをまとめる:      う゛ぁるど
+  //   小さいかなを大きいかなに、ヴァ行をバ行に:    ミルシエ / バルド
+  //   伸ばす字（ー 〜 ― -）と重ねた母音は 1 つに:  ゼ〜ン / ゼーーン / ヴァァァルド
+  const SMALL = 'ァィゥェォッャュョヮヵヶ';
+  const LARGE = 'アイウエオツヤユヨワカケ';
+  const VA = { ヴア: 'バ', ヴイ: 'ビ', ヴエ: 'ベ', ヴオ: 'ボ', ヴ: 'ブ' };
+  function fold(s) {
+    return s
+      .normalize('NFC')
+      .replace(/(?<=[ァ-ヶー])[〜~\u2010-\u2015\u2212-]+/gu, 'ー')
+      .replace(/(?<=\d)\.(?=\d)|[。、「」『』【】〈〉《》()[\]{}!?,;:]|([\p{Cf}\p{P}\p{S}\p{Extended_Pictographic}\uFE00-\uFE0F])/gu, (m, noise) => (noise ? '' : m))
+      .replace(/[ァィゥェォッャュョヮヵヶ]/g, (c) => LARGE[SMALL.indexOf(c)])
+      .replace(/ー+/g, 'ー')
+      .replace(/([アイウエオ])\1+/g, '$1')
+      .replace(/ヴ[アイエオ]?/g, (m) => VA[m]);
+  }
+  const folded = new WeakMap(); // 語の一覧 → { list: そろえた語, back: そろえた語 → 元の語 }
+  function foldedFor(words) {
+    let f = folded.get(words);
+    if (!f) {
+      f = { list: [], back: new Map() };
+      for (const w of words) {
+        const k = w && fold(w);
+        // そろえると短くなりすぎる語は使わない（隠しすぎを防ぐ）
+        if (!k || [...k].length < 3 || f.back.has(k)) continue;
+        f.back.set(k, w);
+        f.list.push(k);
+      }
+      folded.set(words, f);
+    }
+    return f;
+  }
+  // まずそのままの形で探し、なければ、ゆれをそろえた形で探す。戻り値は元の語
+  function matchWords(text, words, ignored) {
+    const exact = findWords(text, words, ignored);
+    if (exact.length || !text || !words || !words.length) return exact;
+    const f = foldedFor(words);
+    const t = fold(text);
+    let hits = findWords(t, f.list);
+    if (!hits.length && t.includes('ー')) hits = findWords(t.replace(/ー/g, ''), f.list);
+    if (!hits.length) return maskedWords(text, words).filter((w) => !(ignored && ignored.has(w)));
+    return hits.map((k) => f.back.get(k)).filter((w) => !(ignored && ignored.has(w)));
+  }
+  // 1 文字だけの伏せ字（ヴァ○ド・ヴ*ルド）: 4 文字以上の語で、残りの字がぜんぶ同じ位置で合うときだけ当てる。
+  // 語を総当たりしない: 伏せた字が 3 文字目より後なら頭の 2 文字、頭の 2 文字のどちらかなら 3・4 文字目で候補をしぼる
+  const MASK = /[○●◯〇◎*×✕✖□■]/g;
+  const MASK_MAX = 12; // 1 件の投稿で見る伏せ字の数の上限（○ を並べた投稿で重くならないように）
+  const maskIndex = new WeakMap();
+  function maskIndexFor(words) {
+    let m = maskIndex.get(words);
+    if (!m) {
+      m = { head: new Map(), tail: new Map(), max: 0 };
+      const add = (map, k, w) => (map.has(k) ? map.get(k).push(w) : map.set(k, [w]));
+      for (const w of words) {
+        if (!w || w.length < 4) continue;
+        add(m.head, w.slice(0, 2), w);
+        add(m.tail, w.slice(2, 4), w);
+        m.max = Math.max(m.max, w.length);
+      }
+      maskIndex.set(words, m);
+    }
+    return m;
+  }
+  function maskedWords(text, words) {
+    const hits = [];
+    let seen = 0;
+    for (const m of text.matchAll(MASK)) {
+      if (++seen > MASK_MAX) break;
+      const ix = maskIndexFor(words);
+      const at = m.index;
+      const fits = (w, from) => {
+        const k = at - from;
+        if (k >= w.length || from + w.length > text.length) return false;
+        for (let i = 0; i < w.length; i++) if (i !== k && text[from + i] !== w[i]) return false;
+        return true;
+      };
+      for (let from = Math.max(0, at - ix.max + 1); from <= at; from++) {
+        const list = at - from >= 2 ? ix.head.get(text.slice(from, from + 2)) : ix.tail.get(text.slice(from + 2, from + 4));
+        if (list) for (const w of list) if (!hits.includes(w) && fits(w, from)) hits.push(w);
+      }
+    }
+    return hits;
+  }
+
   // 投稿者が FF14 勢かどうか。手動登録 > 共有・初期リスト > 自動判定（仕様 2.7）
   // 戻り値: 'manual'（自分で登録した）| 'confirmed'（共有・初期リストで確定）| 'auto'（自動判定の候補）| null
   function authorStatus(handle, displayName, ctx) {
@@ -147,11 +233,11 @@
     if (ctx.careTags !== false && findWords(info.text, CARE_TAGS, ctx.ignoredWords).length > 0) {
       return { action: ACTION.HIDE, reason: REASON.CARE, stage: 'keyword' };
     }
-    const matched = findWords(info.text, ctx.spoilerWords, ctx.ignoredWords);
+    const matched = matchWords(info.text, ctx.spoilerWords, ctx.ignoredWords);
     if (matched.length > 0) {
       return { action: ACTION.HIDE, reason: REASON.SPOILER, stage: 'keyword', matched };
     }
-    const relatedMatched = findWords(info.text, ctx.relatedWords, ctx.ignoredWords);
+    const relatedMatched = matchWords(info.text, ctx.relatedWords, ctx.ignoredWords);
     const related = relatedMatched.length > 0;
     if (related && level >= 2) {
       return { action: ACTION.HIDE, reason: REASON.RELATED, stage: 'keyword', related, matched: relatedMatched };
@@ -162,6 +248,7 @@
     const st = [
       authorStatus(info.handle, info.displayName, ctx),
       authorStatus(info.quotedHandle, info.quotedDisplayName, ctx),
+      authorStatus(info.repostedBy, '', ctx), // リポストした人（その人が流した投稿なので、本人の投稿と同じに扱う）
     ];
     if (st.includes('manual')) {
       return { action: ACTION.HIDE, reason: REASON.AUTHOR, stage: 'author', related };
@@ -189,6 +276,8 @@
   SF.CARE_TAGS = CARE_TAGS;
   SF.AUTO_RELATED_POSTS = AUTO_RELATED_POSTS;
   SF.findWords = findWords;
+  SF.matchWords = matchWords;
+  SF.fold = fold;
   SF.isFF14Author = isFF14Author;
   SF.authorStatus = authorStatus;
   SF.judge = judge;

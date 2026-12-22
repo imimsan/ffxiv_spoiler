@@ -127,8 +127,9 @@ test('記録だけの「隠しすぎ」は出さない。報告のボタンが�
 
 test('投稿の傘のボタンを押すとメニューが開き、X の投稿を開く処理には届かない', async () => {
   const h = await open({ n: 6 });
-  await sleep(600);
-  const art = h.w.document.querySelector('[data-sf-action="show"]');
+  const shown = () => h.w.document.querySelector('[data-sf-action="show"]');
+  for (let t = 0; t < 100 && !shown(); t++) await sleep(50);
+  const art = shown();
   const btn = art.querySelector(':scope > .sf-menu-btn');
   assert.ok(btn, '傘のボタンがある');
   let reached = 0;

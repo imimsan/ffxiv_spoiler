@@ -31,7 +31,11 @@
       suggest:
         '[id^="typeaheadDropdown-"] [role="option"], [data-testid="typeaheadResult"], [data-testid="typeaheadRecentSearchesItem"]',
       trends:
-        '[aria-label="タイムライン: トレンド"], [aria-label="Timeline: Trending now"], [aria-label="タイムライン: 話題を検索"], [aria-label="Timeline: Explore"], [data-testid="trend"]',
+        '[aria-label="タイムライン: トレンド"], [aria-label="Timeline: Trending now"], [aria-label="タイムライン: 話題を検索"], [aria-label="Timeline: Explore"], [data-testid="trend"], ' +
+        // 右の列の箱ごと（中身だけ消すと、空の枠が残る）。「今日のニュース」はトレンドと同じ話題の見出しなので、一緒に隠す
+        '[data-testid="sidebarColumn"] div:has(> [data-testid="news_sidebar"]), [data-testid="sidebarColumn"] div:has(> section [data-testid="trend"]), ' +
+        // 新しい X: 右の列の箱と、話題を検索の 1 行ずつ
+        'aside section:has(a[href^="/i/trending/"], a[href*="src=trend_click"]), li [role="link"]:is([data-href^="/i/trending/"], [data-href^="/search?"])',
       // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）
       homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
       // 投稿を書く欄（仕様 2.21）

@@ -174,3 +174,34 @@ test('配慮タグ（#ネタバレ注意 など）はレベル 1 から隠し、
   assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 0 })).action, SF.ACTION.SHOW, 'オフなら隠さない');
   assert.equal(SF.judge(post({ text: '#ネタバレ注意' }), ctx({ level: 1, careTags: false, spoilerWords: [] })).action, SF.ACTION.SHOW);
 });
+
+test('書き方を変えた語でも見つける（記号・絵文字・見えない文字・伸ばす字・小さい字・1 文字の伏せ字）', () => {
+  const words = ['ヴァルド', 'ゼーン', 'ミルシェ', '白銀ノ塔'];
+  const find = (text) => SF.matchWords(SF.normalize(text), words);
+  const variants = {
+    ヴァルド: ['ヴァ・ルド', 'ヴ/ァ/ル/ド', 'ヴァ🔥ルド', 'ヴァ\u200bル\u200bド', 'う゛ぁるど', 'バルド', 'ヴァァァルド', 'ヴァ○ド', 'ヴ*ルド', '○ァルド'],
+    ゼーン: ['ゼ〜ン', 'ゼーーン', 'ゼ―ン'],
+    ミルシェ: ['ミルシエ', 'みるしぇ'],
+    白銀ノ塔: ['白銀・の・塔', '白○の塔'],
+  };
+  for (const [w, list] of Object.entries(variants)) for (const v of list) assert.deepEqual(find(`まさか${v}が`), [w], v);
+  // 戻り値は、いつも元の語（「この語を外す」「この語は間違い」で、そのまま使う）
+  assert.deepEqual(find('ヴァルドとミルシエ'), ['ヴァルド']);
+});
+
+test('文をまたいだだけの並び・短い語・伏せ字が 2 つある語には当てない。外した語にも当てない', () => {
+  const words = ['ヴァルド', 'ゼーン', 'ルカ'];
+  const find = (text, ignored) => SF.matchWords(SF.normalize(text), words, ignored);
+  for (const t of ['ヴァ。ルド', '「ヴァ」「ルド」', 'ヴ○○ド', 'ゼンマイ', 'ル・カ', '今日のお昼はオムライス']) assert.deepEqual(find(t), [], t);
+  assert.deepEqual(find('ヴァ・ルド', new Set(['ヴァルド'])), []);
+  assert.deepEqual(find('ヴァ○ド', new Set(['ヴァルド'])), []);
+  assert.deepEqual(find('ヴァルド', new Set(['ヴァルド'])), []);
+});
+
+test('リポストした人が FF14 勢でも、元の投稿の画像を隠す', () => {
+  const p = post({ handle: 'g_artist', hasMedia: true, text: '描きました' });
+  assert.equal(SF.judge(p, ctx()).action, 'show');
+  const r = SF.judge(Object.assign(p, { repostedBy: 'ff_xiv_jp' }), ctx());
+  assert.equal(r.action, 'blurMedia');
+  assert.equal(r.reason, 'author');
+});

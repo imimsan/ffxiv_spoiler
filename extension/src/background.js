@@ -62,9 +62,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // 初めて入れたときは、ようこそ画面でレベルを選んでもらう
   if (details && details.reason === 'install') {
     chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
-    // 入れる前から開いていた X のタブにも、再読み込みなしで効かせる（仕様 2.20）
-    injectIntoOpenTabs();
   }
+  // 入れる前から開いていた X のタブにも、再読み込みなしで効かせる（仕様 2.20）。
+  // 更新のときも差し込む。前の版は chrome.* が使えなくなっていて、新しい語も設定も届かないため（前の版は content.js の retire で止まる）
+  if (details && (details.reason === 'install' || details.reason === 'update')) injectIntoOpenTabs();
   // レベルは自分で選ぶまで遠隔設定の初期レベルを使う（levelChosen が付くまで）
   const { settings } = await store.get('settings');
   if (!settings) {

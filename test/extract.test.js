@@ -49,7 +49,30 @@ test('画面の目印（セレクター）を差し替えられる', () => {
   const a = dom.window.document.querySelector('article');
   const sel = Object.assign({}, SF.DEFAULT_CONFIG.selectors, { text: '[data-testid="body"]' });
   assert.equal(SF.extract(a, sel).text, 'ヴァルド');
-  assert.equal(SF.extract(a).text, '');
+  // 目印が当たらなくなっても、文字は読む（読むところではなく「読まないところ」を決めているため）
+  assert.equal(SF.extract(a).text, 'ヴァルド');
+});
+
+test('目印に当たらない部品（アンケート・記事のカード・背景情報）の文字も読み、名前・日時・操作の数字・自分の部品は読まない', () => {
+  const dom = new JSDOM(`<article data-testid="tweet">
+    <a href="/tiamat_fan"><span data-testid="socialContext">ひかる@Tiamatさんがリポストしました</span></a>
+    <div data-testid="User-Name"><a href="/neko"><span>ねこ</span></a><a href="/neko"><span>@neko</span></a><a href="/neko/status/5"><time>2時間</time></a></div>
+    <div>返信先: <a href="/ff14_lover">@ff14_lover</a>さん</div>
+    <div data-testid="tweetText">いちばん泣いた場面は？</div>
+    <div data-testid="cardPoll"><div role="radio">ヴァルドの最期</div><div role="radio">その他</div></div>
+    <div role="group"><button>48</button></div>
+    <div class="sf-ph">ネタバレの可能性があります</div>
+    <div class="sf-mcover">FF14をプレイしている人の投稿です</div>
+  </article>`);
+  const info = SF.extract(dom.window.document.querySelector('article'));
+  assert.ok(info.text.includes('ヴァルドノ最期'), info.text);
+  for (const w of ['tiamat', 'ff14', '48', '可能性', 'リポスト']) assert.ok(!info.text.includes(w), `「${w}」は読まない: ${info.text}`);
+  assert.equal(info.repostedBy, 'tiamat_fan');
+});
+
+test('画像の置き場所の目印がなくても、X の画像の置き場（CDN）の絵があれば、画像ありとして扱う', () => {
+  const dom = new JSDOM('<article><a id="_r_1_-time" href="/neko/status/5">2時間</a><a href="https://t.co/x"><div><img src="https://pbs.twimg.com/card_img/1/x?format=jpg" alt=""></div><div>まとめ</div></a></article>');
+  assert.equal(SF.extract(dom.window.document.querySelector('article')).hasMedia, true);
 });
 
 test('画像の説明文（alt）も判定の文字に含め、X が自動で付ける「画像」は除く', () => {

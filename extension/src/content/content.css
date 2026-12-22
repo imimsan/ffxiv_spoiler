@@ -2,7 +2,8 @@
    以前はぼかし（filter: blur）だったが、遅い PC では新しい投稿が出るたびにぼかしの描画が重く、
    画面の描き直しの回数が半分ほどに減っていたので、描かないだけにした（場所はそのまま取る）。
    ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
-html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
+html.sf-on article[data-testid="tweet"]:not([data-sf-done]),
+html.sf-on article:not([data-testid]):not(article article):not([data-sf-done]) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -839,4 +840,98 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   background-color: #ffd84d;
   color: #0f1419;
   text-decoration: underline 2px #e0245e;
+}
+
+/* ---------- 投稿の外（guard.js） ----------
+   通知の抜き書き・ニュース・記事・プロフィールなどの 1 行（1 段落）。文字は描かず、同じ大きさのガラスの面を重ねる。
+   大きさは変えないので、X の並びは動かない（低い行だけ、押せる大きさの 24px まで広げる） */
+[data-sf-stray="hide"] {
+  visibility: hidden !important;
+}
+:where([data-sf-stray="hide"]) {
+  position: relative;
+  min-height: 24px;
+  box-sizing: border-box;
+}
+.sf-stray {
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--sf-edge);
+  border-radius: 10px;
+  background: var(--sf-glass) var(--sf-base);
+  box-shadow: inset 0 1px 0 var(--sf-hi);
+  color: var(--sf-fg);
+  font: 600 12px/1.2 var(--sf-font);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* 長い段落（記事など）では、案内を上に出す（まん中だと、画面の外になることがある） */
+.sf-stray.sf-long {
+  align-items: flex-start;
+  padding-top: 10px;
+}
+.sf-stray svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: currentColor;
+}
+.sf-stray-t {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf-stray-do {
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sf-stray:hover {
+  background: linear-gradient(var(--sf-hover), var(--sf-hover)), var(--sf-glass) var(--sf-base);
+}
+.sf-stray:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 1px;
+}
+/* 画像の一覧（メディア欄・検索の画像）と、画像の目印に当たらない絵（リンクのカード・記事の表紙）。投稿の画像のカバーと同じ面。
+   一覧の方は、位置の基準を X のまま使う（リンクに基準がなければ、画像と同じ外側の箱を覆う） */
+:where([data-sf-action="blurMedia"] [data-sf-pic]) {
+  position: relative;
+  overflow: hidden;
+}
+[data-sf-shot="hide"] > *,
+[data-sf-action="blurMedia"] [data-sf-pic] > * {
+  visibility: hidden !important;
+}
+[data-sf-shot="hide"]::before,
+[data-sf-action="blurMedia"] [data-sf-pic]::before {
+  content: "";
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  background: var(--sf-cover-mark) no-repeat center / 28px 28px, var(--sf-cover-pattern), var(--sf-cover-bg);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+}
+/* 拡大表示の案内（絵を隠すスタイルは guard.js が、隠すあいだだけ足す） */
+.sf-ph.sf-viewer-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  margin: 0;
+  z-index: 2147483000;
 }

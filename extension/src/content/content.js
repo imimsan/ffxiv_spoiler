@@ -7,6 +7,17 @@
   const D = SF.dom;
   const L = SF.layout;
 
+  // このファイルの見張りは、交代するときにまとめて外せるようにする（更新のとき、開いているタブに新しい版が入る）
+  const life = new AbortController();
+  const listen = (target, type, fn, opt) =>
+    target.addEventListener(type, fn, Object.assign({ signal: life.signal }, typeof opt === 'object' ? opt : { capture: !!opt }));
+  const dead = () => !(chrome.runtime && chrome.runtime.id);
+  // 前の版が残っていれば、片付けて終わってもらう（下の retire）。同じ版がもう動いているとき・片付け方を知らない古い版が
+  // 残っているときは、二重に隠さないよう、こちらは始めない
+  const hello = new CustomEvent('sf-takeover', { cancelable: true });
+  document.dispatchEvent(hello);
+  if (hello.defaultPrevented || html.classList.contains('sf-on')) return;
+
   // 読み込み直後から安全側: 設定を読むまで、投稿は見えないようにしておく
   html.classList.add('sf-on', 'sf-hide-trends');
 
@@ -41,6 +52,26 @@
     if (set.size > CACHE_MAX) set.clear();
   };
   let metricsDelta = null;
+
+  // 自分で足した部品（案内・帯・メニュー・通知など）。ここが変わっても判定し直さない
+  const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, .sf-stray, style[data-sf]';
+
+  // 投稿の外（タブの題名・通知・ニュース・記事・画像の一覧と拡大表示）の見張り
+  const guard = SF.makeGuard({
+    ctx: () => ctx,
+    sel: () => sel,
+    own: OWN,
+    isOpen: (id) => revealed.has(id) || peeking.has(id),
+    resultOf: (id) => resultCache.get(id),
+    reveal: (id) => {
+      revealed.add(id);
+      rejudgeKey(id);
+    },
+    peek: (id) => {
+      peekFor(id);
+      rejudgeKey(id);
+    },
+  });
 
   // ---------- 拡張機能とのやりとり ----------
 
@@ -96,7 +127,7 @@
       applyState({});
       loaded = true;
     }
-    loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
+    if (!dead()) loadRetry = setTimeout(loadState, LOAD_RETRY_MS);
   }
 
   // 時間がきたら切り替わるもの（閉じた傘がひらく・予約で強くなる・提供が終わる）。
@@ -130,7 +161,6 @@
     state = s;
     config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
     sel = usingFallbackSelectors ? SF.DEFAULT_CONFIG.selectors : config.selectors;
-    relevantSel = [sel.text, sel.user, sel.media, sel.card].join(', ');
     applyDynamicCss();
     const stop = SF.stopState(config);
     const shared = s.shared || {};
@@ -193,6 +223,8 @@
       gen += 1;
       resultCache.clear();
       rejudgeAll(!prev);
+      guard.refresh();
+      scheduleFlush();
       if (lastSelectors !== JSON.stringify(sel)) {
         lastSelectors = JSON.stringify(sel);
         scheduleVerify();
@@ -232,7 +264,7 @@
       `html.sf-hide-trends :is(${sel.trends}) { display: none !important; }`,
       // 隠した投稿で名前の行を残すときの念のため: 目印が付く前に X が描き直しても、本文と画像は出さない
       `[data-sf-action="hide"][data-sf-head] :is(${sel.text}, ${sel.media}):not(:is(${sel.user}, [data-sf-headrow]) *):not([data-sf-headrow]) { display: none !important; }`,
-      `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}) { display: none !important; }`,
+      `html.sf-hide-reco.sf-reco-page :is(${sel.recommend}), html.sf-hide-reco :is([data-testid="sidebarColumn"], aside) :is(${sel.recommend}) { display: none !important; }`,
       // 画像・動画の「傘のカバー」（content.css と同じ。遠隔設定の目印にも当てる）
       `:where([data-sf-action="blurMedia"] :is(${sel.media})) { position: relative; overflow: hidden; }`,
       `[data-sf-action="blurMedia"] :is(${sel.media}) > :not(.sf-mcover) { visibility: hidden !important; }`,
@@ -260,6 +292,38 @@
   }
 
   // ---------- 停止中・終了後の表示 ----------
+
+  // 画面の上に出す知らせ（守れていないとき）。停止中の知らせと同じ見た目
+  let warned = null;
+  function warnBar(text, label, fn) {
+    if (warned) warned.remove();
+    warned = el('div', 'sf-stop');
+    warned.setAttribute('role', 'alert');
+    const close = button(T.warn.close, () => {
+      warned.remove();
+      warned = null;
+    }, 'small');
+    warned.append(icon('umbrella'), el('span', 'sf-msg', text));
+    if (label) warned.appendChild(button(label, fn, 'primary'));
+    warned.appendChild(close);
+    html.appendChild(warned);
+  }
+  // 投稿へのリンク（日時）はあるのに、投稿が 1 件も見つからない: X の画面が変わって、目印が当たらなくなった。
+  // だまって素通りにしない。投稿が並ぶはずのページだけで見る（通知・メッセージ・記事などでは、投稿がなくてもふつう）
+  const TIMELINE = /^\/(home|search|i\/bookmarks|i\/lists\/\d+|[A-Za-z0-9_]{1,15}\/status\/\d+)$/;
+  let blindAt = 0;
+  function blindCheck() {
+    if (!ctx || ctx.level <= 0 || document.hidden || warned || !TIMELINE.test(location.pathname) || Date.now() - blindAt < 600000) return;
+    if (document.querySelector(sel.article)) return;
+    const ids = new Set();
+    for (const a of document.querySelectorAll('a[href*="/status/"]')) {
+      const m = /\/status\/(\d+)$/.exec(a.pathname || '');
+      if (m) ids.add(m[1]);
+    }
+    if (ids.size < 3) return;
+    blindAt = Date.now();
+    warnBar(T.warn.blind);
+  }
 
   let stopBanner = null;
   function showStopBanner(stop) {
@@ -298,7 +362,7 @@
     if (SF.stopState(config) && SF.stopState(config).reason === 'ended') return;
     checkTimer = setInterval(checkNow, config.checkSeconds * 1000);
   }
-  document.addEventListener('visibilitychange', () => {
+  listen(document, 'visibilitychange', () => {
     scheduleChecks();
     checkNow();
     if (!document.hidden) {
@@ -308,7 +372,7 @@
       scheduleFlush();
     } else flushMetrics();
   });
-  window.addEventListener('focus', () => {
+  listen(window, 'focus', () => {
     turn();
     checkNow();
   });
@@ -400,10 +464,9 @@
   }
 
   // カバーをかけた画像・動画（content.css の「傘のカバー」と同じ目印）
-  const covered = (n) => !!n.closest('[data-sf-action="hide"]') || (!!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(sel.media));
+  const covered = (n) => !!n.closest('[data-sf-action="hide"]') || (!!n.closest('[data-sf-action="blurMedia"]') && !!n.closest(`${sel.media}, [data-sf-pic]`));
   // カバーの下の動画は再生させない（X が自動で再生しようとしても止める）
-  document.addEventListener(
-    'play',
+  listen(document, 'play',
     (ev) => {
       const v = ev.target;
       if (v instanceof HTMLMediaElement && covered(v)) v.pause();
@@ -527,9 +590,9 @@
   function processOne(article, relaxLater) {
     if (!ctx) return;
     const info = SF.extract(article, sel);
-    const key = info.id || textKey(info.text);
+    const key = info.id || textKey(info.base);
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
-    const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId].join('|'));
+    const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId, info.repostedBy].join('|'));
     if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) return;
     // 同じ投稿の中身が変わったときの、前の判定（設定が変わったときは gen が変わり、控えも消えている）
     const before = info.id ? resultCache.get(info.id) : null;
@@ -592,6 +655,7 @@
     }
     mark(article, key, sig, info);
     apply(article, result, info, key);
+    if (info.id) guard.sync(info.id);
   }
 
   // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
@@ -668,6 +732,7 @@
       // 動画は外側と内側の 2 つが当たるので、いちばん外側だけ数える
       const media = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
       if (media.length > 1 || media.some((m) => SF.inQuote(m, article))) article.dataset.sfMedia = 'many';
+      for (const p of SF.otherPics(article, sel)) p.parentElement.dataset.sfPic = '1';
       article.querySelectorAll('video').forEach((v) => v.pause());
     }
     if (ctx.level > 0 && result.stage !== 'off') {
@@ -685,6 +750,7 @@
     document.querySelectorAll(sel.article).forEach((a) => {
       if (a.dataset.sfKey === key) keepFocus(a, () => rejudge(a));
     });
+    guard.changed(key);
   }
   // 押したボタンごと作り直すので、何もしないとフォーカスがページの先頭に戻る。キーボードで使っているとき（:focus-visible）だけ、
   // 同じ投稿の新しい帯・カバーの最初のボタンに移す（マウスのときは動かさない）
@@ -707,20 +773,25 @@
     revealed.add(key);
     keepWhy(key);
     keepFocus(article, () => rejudge(article));
+    guard.changed(key);
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
-  function peek(article, key, result, info) {
-    if (result) viewed.set(key, { result, info });
+  function peekFor(key) {
     const until = Date.now() + PEEK_MS;
     peeking.set(key, until);
-    keepFocus(article, () => rejudge(article));
     setTimeout(() => {
       // 途中で隠して、もう一度見ているときは、新しいほうの 5 秒を使う
       if (peeking.get(key) !== until) return;
       peeking.delete(key);
       rejudgeKey(key);
     }, PEEK_MS);
+  }
+  function peek(article, key, result, info) {
+    if (result) viewed.set(key, { result, info });
+    peekFor(key);
+    keepFocus(article, () => rejudge(article));
+    guard.changed(key);
   }
 
   // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
@@ -960,8 +1031,7 @@
     b.style.cssText = `left:auto;bottom:auto;right:${Math.round(ar.right - left + 4)}px;top:${Math.round(cy - ar.top - 15)}px`;
   }
   const placedAt = new WeakMap();
-  document.addEventListener(
-    'pointerover',
+  listen(document, 'pointerover',
     (ev) => {
       const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
       const b = a && a.querySelector(':scope > .sf-menu-btn');
@@ -975,7 +1045,7 @@
     },
     { passive: true }
   );
-  document.addEventListener('focusin', (ev) => {
+  listen(document, 'focusin', (ev) => {
     const a = ev.target instanceof Element && ev.target.closest('[data-sf-done]');
     if (a) placeMenuButton(a);
   });
@@ -998,8 +1068,7 @@
     return b;
   }
   // X の投稿を開く処理より先に受け取って止める
-  document.addEventListener(
-    'click',
+  listen(document, 'click',
     (ev) => {
       const b = ev.target instanceof Element && ev.target.closest('.sf-menu-btn');
       const st = b && menuState.get(b);
@@ -1123,17 +1192,16 @@
   }
 
   // メニューの外を押したら・Esc・スクロールで閉じる（画面に対する位置で出しているため）
-  document.addEventListener('click', (ev) => {
+  listen(document, 'click', (ev) => {
     if (!(ev.target instanceof Element) || !ev.target.closest('.sf-menu, .sf-menu-btn')) closeMenus();
   });
-  window.addEventListener(
-    'scroll',
+  listen(window, 'scroll',
     () => {
       if (menuOpen) closeMenus();
     },
     { passive: true, capture: true }
   );
-  window.addEventListener('resize', () => closeMenus(), { passive: true });
+  listen(window, 'resize', () => closeMenus(), { passive: true });
 
   // ---------- X のテーマ（背景色）に合わせる ----------
   // 3 秒ごとに見回るのはやめ、X が body / html の style・class を変えたときと、タブに戻ったときだけ見る。
@@ -1168,7 +1236,7 @@
     if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
     scheduleTheme();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTheme);
+  if (document.readyState === 'loading') listen(document, 'DOMContentLoaded', watchTheme);
   else watchTheme(); // 入れた直後に開いているタブへ後から差し込まれたとき
 
   // ---------- 計測 ----------
@@ -1207,7 +1275,6 @@
   const suggestPending = new Set(); // 判定する検索候補
   const idleQueue = new Set(); // 判定し直す投稿のうち、見えていないもの（手が空いたときに回す）
   const relaxQueue = new Set(); // 判定し直しで、隠していたものを出すことになった投稿
-  let relevantSel = '';
   let flushFrame = 0;
   let postCost = 1; // 1 件の処理にかかる時間（ms・移動平均）
   let idleHandle = 0;
@@ -1232,6 +1299,8 @@
       suggestPending.delete(n);
       if (n.isConnected) judgeSuggest(n);
     }
+    // 投稿の外の文字を先に見る（判定前の投稿は描かれないが、外の文字は描かれてしまうため）。持ち時間は半分まで
+    const more = guard.run(() => performance.now() - start < BUDGET_MS / 2);
     // 次の 1 件で 8ms を超えそうなら、残りは次のフレームに回す（1 件にかかる時間は、これまでの平均の 2 倍で見積もる）
     // どんなに重くても、1 回に少なくとも 1 件は判定する（先へ進まないまま回り続けないように）
     let done = 0;
@@ -1245,7 +1314,7 @@
         postCost = postCost * 0.9 + (performance.now() - t) * 0.1;
       }
     }
-    if (pending.size || suggestPending.size) scheduleFlush();
+    if (pending.size || suggestPending.size || more) scheduleFlush();
   }
 
   const ric = globalThis.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 1000 }) : (fn) => setTimeout(() => fn({ timeRemaining: () => BUDGET_MS }), 50);
@@ -1258,7 +1327,7 @@
     if (!ctx) return;
     if (document.hidden) {
       // 隠れているあいだは何もしない。戻ったら続きをする
-      document.addEventListener('visibilitychange', scheduleIdle, { once: true });
+      listen(document, 'visibilitychange', scheduleIdle, { once: true });
       return;
     }
     const start = performance.now();
@@ -1325,8 +1394,8 @@
     document.querySelectorAll(sel.suggest).forEach((n) => suggestPending.add(n));
   }
 
-  // 自分で足した部品（案内・帯・メニュー・通知など）。ここが変わっても判定し直さない
-  const OWN = '.sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover, .sf-menu-btn, .sf-menu, .sf-sel-icon, .sf-pop, .sf-toast, .sf-stop, .sf-compose, style[data-sf]';
+  // 判定済みの投稿の中で、変わっても見なくてよいところ（経過時間・操作の行の数字・自分の部品）
+  const QUIET = `time, a[id$="-time"], [role="group"], ${OWN}`;
   const isOwn = (n) => n.nodeType === 1 && n.matches(OWN);
   // node から article までのあいだ（article は含めない）に selector に当たる要素があるか。上の方までは見にいかない
   function within(node, article, selector) {
@@ -1334,9 +1403,13 @@
     return false;
   }
   let hiddenDirty = false;
+  const isTitle = (n) => n && (n.nodeName === 'TITLE' || n.nodeName === 'HEAD');
   const observer = new MutationObserver((records) => {
     if (!ctx) return;
-    // 隠れているあいだは何も見ない。戻ったときにまとめて確かめる
+    guard.url();
+    // タブの題名は、隠れているあいだも見る（裏で開いた投稿の本文が、タブの列に出ている）
+    if (records.some((r) => isTitle(r.target) || (r.type === 'characterData' && isTitle(r.target.parentNode)))) guard.title();
+    // ほかは、隠れているあいだは何も見ない。戻ったときにまとめて確かめる
     if (document.hidden) {
       hiddenDirty = true;
       return;
@@ -1352,17 +1425,16 @@
         if (t.closest('time')) continue;
         const a = t.closest(sel.article);
         if (a) {
-          if (!a.dataset.sfDone || within(t, a, relevantSel)) {
+          if (!a.dataset.sfDone || !within(t, a, QUIET)) {
             pending.add(a);
             any = true;
           }
           continue;
         }
         const sg = sel.suggest && t.closest(sel.suggest);
-        if (sg) {
-          suggestPending.add(sg);
-          any = true;
-        }
+        if (sg) suggestPending.add(sg);
+        else guard.touch(t);
+        any = true;
         continue;
       }
       if (t.closest(OWN)) continue;
@@ -1370,7 +1442,8 @@
       const a = t.closest(sel.article);
       if (a) {
         // 判定済みの投稿の中の変化は、本文・投稿者・画像・カードに関わるときだけ（経過時間やいいねの数は飛ばす）
-        if (!a.dataset.sfDone || within(t, a, relevantSel) || [...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches(relevantSel) || n.querySelector(relevantSel)))) {
+        // （目印に当たらない部品＝アンケートや記事のカードがあとから描かれることもあるので、「見なくてよいところ」以外は見る）
+        if (!a.dataset.sfDone || !within(t, a, QUIET)) {
           pending.add(a);
           any = true;
         }
@@ -1382,11 +1455,17 @@
         any = true;
       }
       for (const n of r.addedNodes) {
+        if (n.nodeType === 3) {
+          guard.touch(t);
+          any = true;
+          continue;
+        }
         if (n.nodeType !== 1 || isOwn(n)) continue;
         if (n.matches(sel.article)) pending.add(n);
         else if (sel.suggest && n.matches(sel.suggest)) suggestPending.add(n);
-        else if (n.firstElementChild) {
-          for (const x of n.querySelectorAll(both)) (x.matches(sel.article) ? pending : suggestPending).add(x);
+        else {
+          if (n.firstElementChild) for (const x of n.querySelectorAll(both)) (x.matches(sel.article) ? pending : suggestPending).add(x);
+          guard.touch(n);
         }
         any = true;
       }
@@ -1395,19 +1474,27 @@
     // X が投稿の高さを測るのにも間に合う）。8ms を超えるぶんだけ次のフレームに回す。隠れているあいだは控えるだけ
     if (any) flush(start);
   });
-  document.addEventListener('visibilitychange', () => {
+  listen(document, 'visibilitychange', () => {
     if (document.hidden || !hiddenDirty || !ctx) return;
     hiddenDirty = false;
     // 隠れているあいだに変わったかもしれないので、いまある投稿を確かめる（中身が同じなら判定はしない）
     document.querySelectorAll(sel.article).forEach((a) => pending.add(a));
+    guard.touch(html);
     scheduleSuggestAll();
-    scheduleFlush();
+    flush(); // 次の描画を待たない（待つあいだに、外の文字が見えてしまう）
   });
+  // X は画面の中身を替えてから URL を変えることがある（拡大表示など）。URL だけが変わったときも合わせる
+  if (globalThis.navigation) {
+    listen(navigation, 'currententrychange', () => {
+      if (!ctx) return;
+      guard.url();
+      scheduleFlush();
+    });
+  }
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
   // 隠した画像のクリックで拡大表示が開かないようにする
-  document.addEventListener(
-    'click',
+  listen(document, 'click',
     (ev) => {
       const t = ev.target;
       if (!(t instanceof Element)) return;
@@ -1425,8 +1512,7 @@
     },
     true
   );
-  document.addEventListener(
-    'auxclick',
+  listen(document, 'auxclick',
     (ev) => {
       const t = ev.target;
       const link = t instanceof Element && t.closest('[data-sf-action="blurMedia"] a[href]');
@@ -1458,7 +1544,7 @@
     return { text, rect: sel.getRangeAt(0).getBoundingClientRect() };
   }
 
-  document.addEventListener('mouseup', (ev) => {
+  listen(document, 'mouseup', (ev) => {
     if (ev.target instanceof Element && ev.target.closest('.sf-sel-icon, .sf-toast')) return;
     setTimeout(() => {
       closeSelection();
@@ -1496,8 +1582,8 @@
     node.style.top = `${window.scrollY + top}px`;
   }
 
-  document.addEventListener('scroll', closeSelection, { passive: true, capture: true });
-  document.addEventListener('keydown', (e) => {
+  listen(document, 'scroll', closeSelection, { passive: true, capture: true });
+  listen(document, 'keydown', (e) => {
     if (e.key === 'Escape') {
       closeSelection();
       closeMenus();
@@ -1601,11 +1687,12 @@
     const path = location.pathname;
     if (path !== lastPath) {
       lastPath = path;
+      for (const ms of [3000, 12000]) setTimeout(blindCheck, ms);
       followingDone = false;
       followingTries = 0;
-      // フォロー・フォロワーの一覧は「おすすめユーザー」と同じ部品なので、そこでは隠さない
-      const list = /^\/[^/]+\/(followers|following|verified_followers|followers_you_follow|creator-subscriptions)/.test(path) || path.startsWith('/i/connect_people');
-      html.classList.toggle('sf-reco-page', !list);
+      // 真ん中の列の「おすすめユーザー」は、ホームと話題を検索でだけ隠す。人の検索・いいねした人・リスト・ブロック中の一覧も
+      // 同じ部品なので、隠さないページではなく、隠すページを並べる（右の列は、どのページでも隠す）
+      html.classList.toggle('sf-reco-page', /^\/(home|explore(\/.*)?)$/.test(path));
     }
     openFollowing();
   }
@@ -1639,8 +1726,7 @@
 
   // 2. 投稿する前のネタバレ警告。送るのを止めたり、勝手に書き換えたりはしない
   let composeTimer = null;
-  document.addEventListener(
-    'input',
+  listen(document, 'input',
     (ev) => {
       const box = ev.target instanceof Element && sel.compose ? ev.target.closest(sel.compose) : null;
       if (!box) return;
@@ -1667,8 +1753,8 @@
     const text = SF.normalize(box.innerText || '');
     let hit = null;
     if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
-      if (SF.findWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレ語';
-      else if (SF.findWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14の話題の語';
+      if (SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレ語';
+      else if (SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14の話題の語';
     }
     if (!hit || box.dataset.sfComposeOk === text) {
       if (old) old.remove();
@@ -1727,6 +1813,38 @@
       // 拡張機能を更新した直後などは何もしない
     }
   }
+
+  // 拡張機能が更新されると、開いたままのタブでは設定も新しい語も届かなくなる（chrome.* が使えない）。
+  // ふつうは背景がすぐに新しい版を差し込み（background.js の onInstalled）、この版はここで足したものを片付けて終わる
+  function retire(ev) {
+    if (!dead()) return ev.preventDefault();
+    life.abort();
+    observer.disconnect();
+    themeObserver.disconnect();
+    [checkTimer, orphanTimer].forEach(clearInterval);
+    [reloadTimer, loadRetry, turnTimer, verifyTimer, metricsTimer, relatedTimer, laterTimer, toastTimer, followingTimer, composeTimer].forEach(clearTimeout);
+    ctx = null;
+    guard.stop();
+    if (HL) HL.clear();
+    if (dynStyle) dynStyle.remove();
+    document.querySelectorAll('[data-sf-done]').forEach((a) => {
+      cleanup(a);
+      for (const k of Object.keys(a.dataset)) if (/^sf[A-Z]/.test(k)) delete a.dataset[k];
+    });
+    document.querySelectorAll('.sf-toast, .sf-menu, .sf-sel-icon, .sf-stop, .sf-compose').forEach((n) => n.remove());
+    html.classList.remove(...[...html.classList].filter((c) => c.startsWith('sf-')));
+  }
+  listen(document, 'sf-takeover', retire);
+  // 新しい版が来ないとき（拡張機能を無効にした・消した、差し込めなかった）は、読み込み直しを案内する
+  let deadSince = 0;
+  const orphanTimer = setInterval(() => {
+    if (!dead()) return;
+    if (!deadSince) deadSince = Date.now();
+    else if (Date.now() - deadSince > 8000) {
+      clearInterval(orphanTimer);
+      warnBar(T.warn.stale, T.warn.reload, () => location.reload());
+    }
+  }, 5000);
 
   loadState().then(() => setTimeout(introOnce, 1500));
   checkNow();
