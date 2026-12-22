@@ -13,7 +13,8 @@ article{display:flex;flex-direction:row;padding:12px 16px;border-bottom:1px soli
 .un{display:flex;gap:4px}.sub{opacity:.6}
 .ph{height:260px;border-radius:16px;margin-top:10px;background:linear-gradient(135deg,#3a6ea5,#c0d6df)}
 [role=group]{display:flex;justify-content:space-between;max-width:420px;margin-top:10px;opacity:.6;font-size:13px}
-</style></head><body class="${theme}"><main role="main"><div data-testid="primaryColumn"><div role="tablist"><div role="tab" aria-selected="true">おすすめ</div><div role="tab" aria-selected="false">フォロー中</div></div><section><div aria-label="タイムライン: ホーム" id="tl"></div></section></div></main>
+nav{position:fixed;left:8px;top:8px}
+</style></head><body class="${theme}"><nav role="navigation"><a href="/watashi" data-testid="AppTabBar_Profile_Link">プロフィール</a></nav><main role="main"><div data-testid="primaryColumn"><div role="tablist"><div role="tab" aria-selected="true">おすすめ</div><div role="tab" aria-selected="false">フォロー中</div></div><section><div aria-label="タイムライン: ホーム" id="tl"></div></section></div></main>
 <script>
 (() => {
   const N = ${count};

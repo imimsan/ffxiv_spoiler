@@ -178,7 +178,7 @@
 
   // X が投稿の要素ごと消す・作り直すと、外に置いた帯だけが残る。それも外す
   function sweepBars() {
-    for (const article of [...barsOutside.keys()]) if (!article.isConnected) removeOutsideBar(article);
+    for (const article of barsOutside.keys()) if (!article.isConnected) removeOutsideBar(article);
   }
 
   // 付けた目印（消す部分・名前の行）を外す

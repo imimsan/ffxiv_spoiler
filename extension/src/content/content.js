@@ -189,13 +189,16 @@
   }
 
   // いま X を使っている本人の ID（左の列の「プロフィール」の行き先）。自分の投稿は隠さない（judge.js の isMine）。
-  // 見つかるまで、投稿を判定するたびに探す（多くても 0.5 秒に 1 回）
+  // 見つかるまで、投稿を判定するたびに探す。ページ全体を見るので、見つからないあいだは間を倍ずつあける（0.5 秒から 30 秒まで。
+  // ログインしていないときや、窓がとても狭いときは、左の列がない）
   let me = null;
-  let meTried = -500;
+  let meNext = 0;
+  let meWait = 500;
   function findMe() {
     const now = performance.now();
-    if (me || !ctx || now - meTried < 500) return;
-    meTried = now;
+    if (me || !ctx || now < meNext) return;
+    meNext = now + meWait;
+    meWait = Math.min(meWait * 2, 30000);
     const a = document.querySelector(sel.me);
     const m = a && /^\/([A-Za-z0-9_]{1,15})$/.exec(a.getAttribute('href') || '');
     if (!m) return;
@@ -1775,6 +1778,8 @@
     return true;
   }
   let hiddenDirty = false;
+  // 裏のタブでも、経過時間といいねの数は変わり続ける。同じ文字が何度も変わるので、見なくてよいと分かったものは覚えておく
+  const quietText = new WeakSet();
   // タブの題名は head の中だけなので、別に見張る（下の見張りの中で 1 件ずつ確かめると重い）。
   // 隠れているあいだも見る（裏で開いた投稿の本文が、タブの列に出ている）
   const titleObserver = new MutationObserver(() => ctx && guard.title());
@@ -1793,10 +1798,17 @@
     // 中身が変わった投稿は、それまで描かない（投稿が多いと 1 回では終わらず、前の判定のまま何コマか見えていた）
     if (document.hidden) {
       hiddenDirty = true;
+      const near = `${sel.article}, ${QUIET}`;
       for (const r of records) {
-        const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-        const a = t && !t.closest(OWN) && t.closest(sel.article);
-        if (a && a.dataset.sfDone && !within(t, a, QUIET) && (r.type === 'characterData' || [...r.addedNodes].some(notOwn))) delete a.dataset.sfDone;
+        const n = r.target;
+        const text = r.type === 'characterData';
+        if (text ? quietText.has(n) : !r.addedNodes.length) continue;
+        const t = text ? n.parentElement : n;
+        const a = t && t.closest(near); // 投稿か、見なくてよいところの、近いほう
+        if (!a) continue;
+        if (a.dataset.sfDone) {
+          if (text || [...r.addedNodes].some(notOwn)) delete a.dataset.sfDone;
+        } else if (text && !a.matches(sel.article)) quietText.add(n);
       }
       return;
     }
