@@ -420,6 +420,9 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   line-height: 17px;
 }
 /* カバーと同じ高さから始める（下は本文との間） */
+.sf-revealbar {
+  scroll-margin: 64px 0 12px; /* 上は X の見出し、下は窓のはし */
+}
 .sf-revealbar.sf-in-col.sf-top {
   margin: 8px 0;
 }
@@ -475,6 +478,10 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-card .sf-ph-actions {
   margin: 10px 0 0;
 }
+.sf-mcover[data-sf-hint] .sf-btn {
+  border-color: var(--sf-accent);
+  box-shadow: 0 0 0 1px var(--sf-accent);
+}
 /* 眺めの 3 通り */
 .sf-v1 { --sf-at: 0% 100%; --sf-zoom: 140%; }
 .sf-v2 { --sf-at: 78% 100%; --sf-zoom: 185%; }
@@ -489,7 +496,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 @container (max-width: 270px) or (max-height: 90px) or ((max-width: 480px) and (max-height: 210px)) {
   .sf-card { padding: 0; background: none; box-shadow: none; }
   .sf-card .sf-ph-icon, .sf-card .sf-ph-body, .sf-card .sf-btn:not(.sf-look) { display: none; }
-  .sf-card .sf-btn.sf-look { width: 40px; min-height: 40px; padding: 0; font-size: 0; background: var(--sf-cover-mark) no-repeat center / 22px 22px, var(--sf-disc); }
+  .sf-card .sf-btn.sf-look { width: 40px; min-height: 40px; padding: 0; font-size: 0; forced-color-adjust: none; background: var(--sf-cover-mark) no-repeat center / 22px 22px, var(--sf-disc); }
 }
 
 /* 検索欄の候補（仕様 2.16） */

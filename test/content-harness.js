@@ -95,6 +95,7 @@ async function open({ n = 60, settings = { level: 3, levelChosen: true }, posts,
       onMessage: { addListener: () => {} },
     },
   };
+  w.Element.prototype.scrollIntoView = () => {}; // jsdom にはない（「5 秒だけ見る」の帯を画面に入れるのに使う）
   // jsdom の窓には TextEncoder / TextDecoder がない（語の一覧を開くのに使う）
   w.TextEncoder = TextEncoder;
   w.TextDecoder = TextDecoder;

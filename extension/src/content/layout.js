@@ -38,7 +38,8 @@
     const hc = headCol(article, handle, sel);
     let anchor = hc && hc.col !== article ? hc.row : null;
     if (anchor && where === 'media') {
-      const m = [...article.querySelectorAll(sel.media)].filter(ownOf(article, sel)).pop();
+      const mine = [...article.querySelectorAll(sel.media)].filter(ownOf(article, sel));
+      const m = mine.filter((n) => !SF.inQuote(n, article)).pop() || mine.pop(); // 引用の画像より、投稿の画像を先に
       anchor = null;
       if (m && hc.col.contains(m)) {
         anchor = m;
@@ -55,19 +56,26 @@
   }
   // カバーを 1 枚ずつ置く枠: 投稿の画像のまとまりと、引用の中の画像のまとまり。
   // 画像が並ぶときは全部を囲むいちばん内側の箱（本文や名前を含まないときだけ）。見つからなければ 1 枚ずつ
+  // X は切り抜いた画像を、負の余白（margin）で枠より大きくして置く。その中に置くと札が枠の外に出て切れるので、外側の枠に置く
+  function frameOf(m, article) {
+    const p = m.parentElement;
+    const s = m.style;
+    const cropped = [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].some((v) => v.startsWith('-'));
+    return cropped && p !== article && [...p.children].every((n) => n === m || n.matches('.sf-mcover')) ? p : m;
+  }
   function coverHosts(article, sel) {
     const all = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
     const hosts = [];
     for (const quoted of [false, true]) {
       const media = all.filter((m) => SF.inQuote(m, article) === quoted);
       if (media.length < 2) {
-        hosts.push(...media);
+        hosts.push(...media.map((m) => frameOf(m, article)));
         continue;
       }
       let box = media[0].parentElement;
       while (box && box !== article && !media.every((m) => box.contains(m))) box = box.parentElement;
       if (box && box !== article && !box.querySelector(`${sel.text}, ${sel.user}, [role="group"]`)) hosts.push(box);
-      else hosts.push(...media);
+      else hosts.push(...media.map((m) => frameOf(m, article)));
     }
     return hosts;
   }

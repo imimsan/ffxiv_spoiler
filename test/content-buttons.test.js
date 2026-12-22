@@ -109,6 +109,24 @@ test('「この語を外す」も「ネタバレが見えた」も、取り消�
   assert.equal(h.counts.messages.unhidePost, 1);
 });
 
+test('ダブルクリックの 2 回目は受け取らない（「5 秒だけ見る」が「このまま表示」に、X の投稿を開く操作にならない）', async () => {
+  const h = await open({ n: 6 });
+  await sleep(600);
+  const art = hiddenPost(h.w.document);
+  let reached = 0;
+  art.addEventListener('click', () => reached++);
+  // detail: 続けて押した回数（ブラウザーが数える）
+  const click = (el, detail) => el.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  const find = (label) => [...art.querySelectorAll('button')].find((b) => b.textContent === label);
+  click(find(PEEK), 1);
+  click(find('このまま表示'), 2);
+  click(art.querySelector('.text'), 3);
+  assert.ok(find('いま隠す'), '5 秒だけ見ているまま');
+  assert.equal(reached, 0, 'X には届かない');
+  click(find('このまま表示'), 1);
+  assert.ok(find('隠す'), '押し直せば、すぐ効く');
+});
+
 test('記録だけの「隠しすぎ」は出さない。報告のボタンがない理由（ネタバレ注意のタグ）でも、開いたあとに「隠す」は出る', async () => {
   const h = await open({ posts: [{ id: '2001', handle: 'tag_user', name: 'たぐ', text: 'ネタバレ注意 きょうの感想です' }] });
   await sleep(600);

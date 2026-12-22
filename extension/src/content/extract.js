@@ -74,6 +74,14 @@
     return m ? m[1].toLowerCase() : null;
   }
 
+  // カードの文字。画像の上に置いた自分のカバー（.sf-mcover）の文字は読まない。
+  // 読むと「FF14をプレイしている人の投稿です」を投稿の文と取り違え、FF14 の話題として投稿ごと隠してしまう
+  function ownText(el) {
+    let t = el.textContent || '';
+    for (const n of el.querySelectorAll('.sf-mcover')) t = t.replace(n.textContent, '');
+    return t;
+  }
+
   /**
    * 投稿 ID、本文、ハッシュタグ、投稿者（表示名・ID）、引用元、画像の有無を取り出す。
    * 本文は表記をそろえた（正規化した）ものを返す。
@@ -117,7 +125,7 @@
       if (outer && article.contains(outer)) continue;
       parts.push(el.textContent || '');
     }
-    for (const el of article.querySelectorAll(sel.card)) parts.push(el.textContent || '');
+    for (const el of article.querySelectorAll(sel.card)) parts.push(ownText(el));
     // 投稿者が画像に付けた説明文（alt）。X が自動で付ける「画像」などは除く（仕様 2.16）
     for (const img of article.querySelectorAll(`:is(${sel.media}) img[alt]`)) {
       const alt = (img.getAttribute('alt') || '').trim();

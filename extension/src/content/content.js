@@ -420,10 +420,7 @@
     article.querySelectorAll(BARS).forEach((n) => {
       if (n.closest(sel.article) === article) n.remove();
     });
-    article.querySelectorAll('.sf-mcover').forEach((n) => {
-      delete n.parentElement.dataset.sfHost;
-      n.remove();
-    });
+    article.querySelectorAll('.sf-mcover').forEach(dropCover);
     unlabel(article);
     L.removeOutsideBar(article);
     delete article.dataset.sfAction;
@@ -475,6 +472,36 @@
   );
 
 
+  // 開くボタンと隠すボタンは、同じ場所で入れ替わる。ダブルクリックの 2 回目が「このまま表示」に、5 秒が切れた直後の「いま隠す」が
+  // 「表示する」に当たると、開いたままになる。入れ替わった投稿では、ダブルクリックの 2 回目から（detail が 2 以上）と、
+  // 時間で入れ替わってから 0.4 秒のあいだのクリックを受け取らない
+  const swapped = new Map(); // 投稿 → いつまで受け取らないか（0 はダブルクリックだけ）
+  const hush = (key, ms = 0) => {
+    capSet(swapped);
+    swapped.set(key, ms && performance.now() + ms);
+  };
+  listen(document, 'click',
+    (ev) => {
+      const a = ev.detail > 0 && swapped.size && ev.target instanceof Element && ev.target.closest('[data-sf-key]');
+      const until = a ? swapped.get(a.dataset.sfKey) : undefined;
+      if (until === undefined) return;
+      if (ev.detail > 1 || performance.now() < until) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+      } else swapped.delete(a.dataset.sfKey);
+    },
+    true
+  );
+  // Enter を押しつづけたときの自動の繰り返しは、1 回目だけ受け取る（作り直したボタンに焦点が移るので、次々に押してしまう）
+  listen(document, 'keydown',
+    (ev) => {
+      if (!ev.repeat || ev.key !== 'Enter' || !(ev.target instanceof Element) || !ev.target.closest('.sf-btn')) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    },
+    true
+  );
+
   // 1 件の投稿を判定して当てる。relaxLater: 判定し直しで隠していたものを出すことになったときは、
   // すぐには出さずに手が空いたときに回す（新しく隠すものは先に当てるので、ネタバレが一瞬見えることはない）
   const RANK = { show: 0, blurMedia: 1, hide: 2 };
@@ -483,6 +510,7 @@
   function process(article, relaxLater) {
     try {
       processOne(article, relaxLater);
+      if (!article.dataset.sfDone && article.dataset.sfAction) article.dataset.sfDone = '1'; // 描くのを待たせていた投稿
       refreshHighlight(article);
     } catch (e) {
       failSafe(article, e);
@@ -593,7 +621,11 @@
     const key = info.id || textKey(info.base);
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
     const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId, info.repostedBy].join('|'));
-    if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) return;
+    if (article.dataset.sfKey === key && article.dataset.sfSig === sig && article.dataset.sfGen === String(gen)) {
+      // 中身は同じでも、X が画像の要素を作り直すと、その中に置いたカバーのボタンが一緒に消える
+      if (article.dataset.sfAction === SF.ACTION.BLUR_MEDIA) mendCovers(article);
+      return;
+    }
     // 同じ投稿の中身が変わったときの、前の判定（設定が変わったときは gen が変わり、控えも消えている）
     const before = info.id ? resultCache.get(info.id) : null;
     if (before && before.sig !== sig) resultCache.delete(info.id);
@@ -739,7 +771,12 @@
       article.appendChild(menuButton(article, info, key, result));
     }
     article.dataset.sfDone = '1';
+    if (focusNext && focusNext.key === key && performance.now() < focusNext.until && document.activeElement === document.body) {
+      const next = article.querySelector('.sf-ph button') || article.querySelector(':scope > .sf-menu-btn');
+      if (next) next.focus({ preventScroll: true });
+    }
   }
+  let focusNext = null;
 
   function rejudge(article) {
     article.dataset.sfGen = '';
@@ -751,6 +788,7 @@
       if (a.dataset.sfKey === key) keepFocus(a, () => rejudge(a));
     });
     guard.changed(key);
+    hush(key);
   }
   // 押したボタンごと作り直すので、何もしないとフォーカスがページの先頭に戻る。キーボードで使っているとき（:focus-visible）だけ、
   // 同じ投稿の新しい帯・カバーの最初のボタンに移す（マウスのときは動かさない）
@@ -774,6 +812,7 @@
     keepWhy(key);
     keepFocus(article, () => rejudge(article));
     guard.changed(key);
+    hush(key);
   }
 
   // 「5 秒だけ見る」: 時間がたったら元に戻す（仕様 2.16）
@@ -785,6 +824,7 @@
       if (peeking.get(key) !== until) return;
       peeking.delete(key);
       rejudgeKey(key);
+      hush(key, 400);
     }, PEEK_MS);
   }
   function peek(article, key, result, info) {
@@ -792,6 +832,10 @@
     peekFor(key);
     keepFocus(article, () => rejudge(article));
     guard.changed(key);
+    hush(key);
+    // 縦長の画像では、画像の下に置いた帯が画面の外に出る。見えるところまで画面を送る（隠し直す予約のあとで行う。ここで失敗しても隠し直せる）
+    const bar = article.querySelector('.sf-revealbar');
+    if (bar) bar.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 
   // 色を付けた語があるときは、帯でそう伝える（語そのものは帯に書かない）
@@ -921,10 +965,26 @@
   // 画像のカバー: 操作を画像の枠の中に置く（帯を足さないので、投稿の高さは変わらない）。
   // 小さな枠では、CSS（@container）が文字を消して傘の丸いボタンだけにする。画像の描き直しで消えたら付け直す。
   // 下の色（content.css の ::before / ::after）は残すので、カバーが外れても画像は見えない
+  const coverOf = new WeakMap(); // 画像を隠した投稿 → 付け直すときに使う判定
+  const mendCovers = (article) => coverOf.has(article) && attachCovers(article, ...coverOf.get(article));
+  function dropCover(n) {
+    const host = n.parentElement;
+    delete host.dataset.sfHost;
+    if (host.dataset.sfAlt !== undefined) {
+      host.setAttribute('aria-label', host.dataset.sfAlt);
+      delete host.dataset.sfAlt;
+    }
+    n.remove();
+  }
   function attachCovers(article, result, info, key) {
     const hosts = L.coverHosts(article, sel);
+    coverOf.set(article, [result, info, key]);
+    // 枚数が増えて枠が変わったときは、前の枠のカバーを外してから、新しい枠に置く
+    article.querySelectorAll('.sf-mcover').forEach((n) => {
+      if (!hosts.includes(n.parentElement)) dropCover(n);
+    });
     for (const host of hosts) {
-      if (host.querySelector('.sf-mcover')) continue;
+      if (host.querySelector(':scope > .sf-mcover')) continue;
       host.dataset.sfHost = '1';
       host.appendChild(D.mediaCover(T.media.title(!!host.querySelector('video')), T.media.reason[result.reason] || '', viewOf(key), ...lookButtons(article, result, info, key)));
     }
@@ -1107,8 +1167,8 @@
     const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
     if (go !== undefined) items.at(go % items.length).focus({ preventScroll: true });
     else if (e.key === 'Escape' || e.key === 'Tab') {
+      opener.focus({ preventScroll: true }); // 先に戻す。閉じたあとは傘のボタンが display: none になり、焦点を受け取れない
       closeMenus();
-      opener.focus({ preventScroll: true });
       if (e.key === 'Tab') return; // 傘のボタンから、次の要素へ進む
     } else return;
     e.preventDefault();
@@ -1127,7 +1187,12 @@
       b.append(icon(iconName), document.createTextNode(label));
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
+        // キーボードで選んだときは、傘のボタンに焦点を戻す。投稿を作り直したら、apply が新しい部品に移す
+        const byKey = ev.detail === 0;
+        const opener = byKey && article.querySelector(':scope > .sf-menu-btn');
+        if (opener) opener.focus({ preventScroll: true });
         closeMenus();
+        if (byKey) focusNext = { key, until: performance.now() + 1500 };
         fn();
       });
       m.appendChild(b);
@@ -1416,6 +1481,11 @@
     }
     const start = performance.now();
     let any = false;
+    const touched = [];
+    const add = (a) => {
+      pending.add(a);
+      touched.push(a);
+    };
     const both = sel.suggest ? `${sel.article}, ${sel.suggest}` : sel.article;
     for (const r of records) {
       const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
@@ -1426,7 +1496,7 @@
         const a = t.closest(sel.article);
         if (a) {
           if (!a.dataset.sfDone || !within(t, a, QUIET)) {
-            pending.add(a);
+            add(a);
             any = true;
           }
           continue;
@@ -1444,7 +1514,7 @@
         // 判定済みの投稿の中の変化は、本文・投稿者・画像・カードに関わるときだけ（経過時間やいいねの数は飛ばす）
         // （目印に当たらない部品＝アンケートや記事のカードがあとから描かれることもあるので、「見なくてよいところ」以外は見る）
         if (!a.dataset.sfDone || !within(t, a, QUIET)) {
-          pending.add(a);
+          add(a);
           any = true;
         }
         continue;
@@ -1473,6 +1543,8 @@
     // その場で処理する（X が投稿を足したのと同じ流れの中で書き換えるので、描き直しが 1 回で済み、
     // X が投稿の高さを測るのにも間に合う）。8ms を超えるぶんだけ次のフレームに回す。隠れているあいだは控えるだけ
     if (any) flush(start);
+    // 次のフレームに回した投稿は、判定するまで描かない（判定済みの投稿に X が画像や本文を足すと、前の判定のまま何コマか見えていた）
+    for (const a of touched) if (pending.has(a)) delete a.dataset.sfDone;
   });
   listen(document, 'visibilitychange', () => {
     if (document.hidden || !hiddenDirty || !ctx) return;
@@ -1493,7 +1565,17 @@
   }
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
-  // 隠した画像のクリックで拡大表示が開かないようにする
+  // 隠した画像のクリックで拡大表示が開かないようにする。
+  // リンクの中が画像だけのとき（onlyMedia）はリンクごと止める。カードの題名など、画像の外に文字があるリンクは、画像のところだけ止める
+  const pics = () => `${sel.media}, [data-sf-pic]`;
+  function onlyMedia(link) {
+    if (link.closest(pics())) return true;
+    if (!link.querySelector(pics())) return false;
+    const w = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.trim() && !n.parentElement.closest(`${pics()}, .sf-mcover`)) return false;
+    return true;
+  }
+  const blocked = (t, link) => t.closest(`.sf-mcover, ${pics()}`) || (link && onlyMedia(link));
   listen(document, 'click',
     (ev) => {
       const t = ev.target;
@@ -1501,13 +1583,18 @@
       const article = t.closest('[data-sf-action="blurMedia"]');
       if (!article || t.closest('.sf-mcover button')) return;
       const link = t.closest('a[href]');
-      const inLink = link && article.contains(link) && link.querySelector(sel.media) && !link.querySelector(`${sel.text}, ${sel.user}`);
-      if (t.closest(`.sf-mcover, ${sel.media}`) || inLink) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        // 画像のところを押しただけでは見せない（押しまちがいで見えると取り返しがつかない）。代わりに、押せるボタンを示す
-        const look = (link || t).closest('[data-sf-action="blurMedia"]').querySelector('.sf-mcover .sf-look');
-        if (look) look.focus({ preventScroll: true, focusVisible: true });
+      if (!blocked(t, link && article.contains(link) ? link : null)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      // 画像のところを押しただけでは見せない（押しまちがいで見えると取り返しがつかない）。代わりに、押した画像のボタンを示す。
+      // キーボード（リンクの上で Enter）なら、ボタンに焦点を移す。マウスでは移さない（続けて Space で下へ送ると、ボタンが押されて見えてしまう）
+      const host = t.closest('[data-sf-host]') || (link && link.querySelector('[data-sf-host]'));
+      const cover = (host && host.querySelector(':scope > .sf-mcover')) || article.querySelector('.sf-mcover');
+      if (!cover) return;
+      if (ev.detail === 0) cover.querySelector('.sf-look').focus({ preventScroll: true, focusVisible: true });
+      else {
+        cover.dataset.sfHint = '1';
+        setTimeout(() => delete cover.dataset.sfHint, 1200);
       }
     },
     true
@@ -1516,10 +1603,9 @@
     (ev) => {
       const t = ev.target;
       const link = t instanceof Element && t.closest('[data-sf-action="blurMedia"] a[href]');
-      if (link && (link.querySelector(sel.media) || link.closest(sel.media)) && !link.querySelector(`${sel.text}, ${sel.user}`)) {
-        ev.preventDefault();
-        ev.stopPropagation();
-      }
+      if (!link || !blocked(t, link)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
     },
     true
   );
@@ -1726,6 +1812,7 @@
 
   // 2. 投稿する前のネタバレ警告。送るのを止めたり、勝手に書き換えたりはしない
   let composeTimer = null;
+  const composeOk = new WeakMap(); // 入力欄 → 「このままでいい」と答えた語
   listen(document, 'input',
     (ev) => {
       const box = ev.target instanceof Element && sel.compose ? ev.target.closest(sel.compose) : null;
@@ -1752,16 +1839,27 @@
     })();
     const text = SF.normalize(box.innerText || '');
     let hit = null;
+    let words = [];
     if (ctx && !stopped && features.compose && text && SF.findWords(text, SF.CARE_TAGS).length === 0) {
-      if (SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords).length) hit = 'ネタバレ語';
-      else if (SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords).length) hit = 'FF14の話題の語';
+      if ((words = SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords)).length) hit = 'ネタバレ語';
+      else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords)).length) hit = 'FF14の話題の語';
     }
-    if (!hit || box.dataset.sfComposeOk === text) {
+    // 「このままでいい」は、そのとき入っていた語で覚える（1 文字打つたびに聞き直さない）。書き終えて空になったら忘れる
+    if (!text) composeOk.delete(box);
+    const ok = composeOk.get(box);
+    if (!hit || (ok && words.every((w) => ok.has(w)))) {
       if (old) old.remove();
       return;
     }
+    if (old && old.dataset.sfHit === hit) return; // 同じ案内を出しているあいだは、作り直さない（読み上げのくり返しを防ぐ）
     const n = composeNotice(box);
+    n.dataset.sfHit = hit;
     n.textContent = '';
+    // 押したときに入っている語（案内を出したあとに、別の語を書き足しているかもしれない）
+    const foundNow = () => {
+      const now = SF.normalize(box.innerText || '');
+      return SF.matchWords(now, ctx.spoilerWords, ctx.ignoredWords).concat(SF.matchWords(now, ctx.relatedWords, ctx.ignoredWords));
+    };
     const add = button('タグを付ける', () => {
       box.focus();
       const r = document.createRange();
@@ -1775,7 +1873,7 @@
     }, 'primary');
     add.classList.add('sf-small');
     const keep = button('このままでいい', () => {
-      box.dataset.sfComposeOk = text;
+      composeOk.set(box, new Set(foundNow()));
       n.remove();
     }, 'small');
     n.append(D.disc(icon('logo')), D.words(`${hit}が入っています`, '「#ネタバレ注意」を付けますか？'), D.row([keep, add]));
