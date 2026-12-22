@@ -10,6 +10,21 @@ function int(v, min, max) {
   return Number.isInteger(v) && v >= min && v <= max ? v : undefined;
 }
 
+// 目印（セレクター）が閉じているか。「[a="b」や「a /*」は querySelector を通るのに、続けて書いた CSS をまるごと飲み込む。
+// 拡張機能の src/shared/remote-config.js と同じ
+function closed(s) {
+  const rest = s.replace(/\\[^]/g, '').replace(/"[^"\n]*"|'[^'\n]*'/g, '');
+  if (/["'{}\\]|\/\*/.test(rest)) return false;
+  const open = [];
+  for (const c of rest) {
+    if (c === '(' || c === '[') open.push(c);
+    else if ((c === ')' || c === ']') && open.pop() !== (c === ')' ? '(' : '[')) return false;
+  }
+  return !open.length;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** 管理者が送った設定を検証する。戻り値: { config, errors } */
 export function validateConfig(input) {
   const errors = [];
@@ -39,7 +54,7 @@ export function validateConfig(input) {
       for (const k of Object.keys(s)) {
         if (!SELECTOR_KEYS.includes(k)) continue;
         const v = str(s[k], 500);
-        if (v === undefined) errors.push('selectors.' + k);
+        if (v === undefined || !closed(v)) errors.push('selectors.' + k);
         else sel[k] = v;
       }
       out.selectors = sel;
@@ -70,7 +85,10 @@ export function validateConfig(input) {
   take('postRemoveMin', int(input.postRemoveMin, 1, 1000));
   // 提供の終わり・アーリーアクセスの日（予約した人の傘がひらく日）・発売日
   for (const key of ['endDate', 'earlyAccessDate', 'releaseDate']) {
-    take(key, str(input[key], 40) && !Number.isNaN(Date.parse(input[key])) ? input[key] : undefined);
+    const at = str(input[key], 40) ? Date.parse(input[key]) : NaN;
+    // 終わりの日が昔になっているのは、年などの書き間違い。いま終えるときのために、1 日前までは受け取る
+    const wrong = Number.isNaN(at) || (key === 'endDate' && at < Date.now() - DAY_MS);
+    take(key, wrong ? undefined : input[key]);
   }
   take(
     'reviewDays',

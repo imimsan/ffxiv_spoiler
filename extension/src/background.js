@@ -114,8 +114,11 @@ chrome.permissions.onAdded.addListener((p) => {
   if ((p.origins || []).length) injectIntoOpenTabs();
 });
 
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup.addListener(async () => {
   setupAlarms();
+  // 語の配布が終わったあとの確認は 1 日 1 回だけ（ブラウザーを開き直すたびには行かない）
+  const { syncInfo } = await store.get('syncInfo');
+  if (syncInfo && Date.now() - syncInfo.checkedAt < 24 * 60 * 60 * 1000 && (await hasEnded())) return;
   sync();
 });
 
@@ -125,9 +128,13 @@ async function currentConfig() {
 }
 
 // 語の配布が終わったら（SF.ended）、登録も計測も送らない。終わったかどうかは遠隔設定の日付で決まるので、書き間違いや延長に
-// 気づけるよう、更新の確認だけは 1 日に 1 回続ける。30 日たったら、それもやめる
+// 気づけるよう、更新の確認だけは 1 日に 1 回続ける。30 日たったら、それもやめる。
+// 30 日より前の日付（年の書き間違いなど）が届いても二度と確かめなくならないよう、同梱の終わりの日から 30 日たつまでは続ける
 const LISTEN_AFTER_END_MS = 30 * 24 * 60 * 60 * 1000;
-const isOver = (config) => SF.ended(config, Date.now() - LISTEN_AFTER_END_MS);
+const isOver = (config) => {
+  const t = Date.now() - LISTEN_AFTER_END_MS;
+  return SF.ended(config, t) && SF.ended(null, t);
+};
 const hasEnded = async () => SF.ended(await currentConfig());
 
 // X を開いていないときの同期間隔（遠隔設定）。X を表示している間はコンテンツスクリプトが確認を頼む
@@ -715,12 +722,12 @@ async function setAuthor(handle, isFF14) {
   await serial(async () => {
     const { manualAuthors, trustedAuthors } = await store.get(['manualAuthors', 'trustedAuthors']);
     const m = Object.assign({}, manualAuthors);
-    had = h in m;
+    had = Object.hasOwn(m, h);
     if (isFF14 === null || isFF14 === undefined) delete m[h];
     else m[h] = !!isFF14;
     const patch = { manualAuthors: m };
     // FF14 勢に登録したら、「隠さない人」からは外す（1 人は、どちらか 1 つ）
-    if (isFF14 === true && trustedAuthors && h in trustedAuthors) {
+    if (isFF14 === true && trustedAuthors && Object.hasOwn(trustedAuthors, h)) {
       patch.trustedAuthors = Object.assign({}, trustedAuthors);
       delete patch.trustedAuthors[h];
     }
@@ -782,7 +789,7 @@ async function flushRelated() {
     const s = Object.assign({}, authorStats);
     let changed = false;
     for (const [handle, ids] of batch) {
-      let list = s[handle] || [];
+      let list = (Object.hasOwn(s, handle) && s[handle]) || [];
       for (const id of ids) {
         if (list.includes(id) || list.length >= need) continue;
         list = list.concat(id);
@@ -1098,7 +1105,7 @@ const handlers = {
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  const h = msg && handlers[msg.type];
+  const h = msg && Object.hasOwn(handlers, msg.type) && handlers[msg.type];
   if (!h) return false;
   Promise.resolve(h(msg, sender))
     .then(sendResponse)
@@ -1137,7 +1144,7 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: false, error: 'forbidden' });
     return false;
   }
-  const h = msg && externalHandlers[msg.type];
+  const h = msg && Object.hasOwn(externalHandlers, msg.type) && externalHandlers[msg.type];
   if (!h) {
     sendResponse({ ok: false, error: 'unknown' });
     return false;

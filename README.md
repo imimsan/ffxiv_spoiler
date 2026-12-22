@@ -84,7 +84,9 @@ npm run deploy
 
 - 語を外す決まり: 「この語は間違い」が `removeThreshold` 人以上で、しかも登録した人の半分以上になったとき。配る人数に届く前の票は数えません。登録した本人の「間違い」は、登録の取り消しとして扱います。
 - 自動では配らない語（`held`）: ふだんの投稿にもよく出る言葉と、FF14の話題の語と同じ言葉は、人数がそろっても配りません。配りたいときは、下の `admin/entries` で登録します。
+- FF14の話題の語（`related`）として配るのは、`admin/entries` と初期リストで開発者が入れた語だけです。
 - しきい値（登録 2 人・削除 5 人・1 日 50 件）の初期値は `wrangler.toml` の `[vars]` です。登録・削除の人数は、下の遠隔設定で公開し直さずに変えられます（こちらが優先）。
+- 登録・報告・計測の POST は、拡張機能からだけ受け付けます（Web ページから、見た人に黙って票を入れさせないため）。同じ IP アドレスからは 1 分に 60 件までで、超えた分は拡張機能があとで送り直します（`wrangler.toml` の `[[ratelimits]]`。アドレスは保存しません）。
 - 開発者による追加・取り消し（即時反映）:
   ```sh
   curl -X POST "$API/v1/admin/entries" -H "Authorization: Bearer $ADMIN_TOKEN" \
@@ -106,14 +108,14 @@ npm run deploy
   # テスト: 1 人で配る
   curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
     -d '{"config":{"addThreshold":1}}'
-  # 本運用: 種類ごとに（ネタバレ語 5 人・FF14の話題の語 10 人・FF14 勢 5 人）。「間違い」で外す人数も変えられる
+  # 本運用: 種類ごとに（ネタバレ語 5 人・FF14 勢 5 人）。「間違い」で外す人数も変えられる
   curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-    -d '{"config":{"addThreshold":{"spoiler":5,"related":10,"author":5},"removeThreshold":5}}'
+    -d '{"config":{"addThreshold":{"spoiler":5,"author":5},"removeThreshold":5}}'
   # 初期値（2 人）に戻す
   curl -X POST "$API/v1/admin/config" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
     -d '{"config":{"addThreshold":null}}'
   ```
-  項目: `addThreshold`（1〜100、または種類ごと。投稿は `post`）、`removeThreshold`（語を外す「間違い」の人数、1〜1000）、`postRemoveRatio`（「ネタバレが見えた」投稿を外すのに要る「隠す必要なかった」の倍率。「見えた」の人数の何倍か、0.5〜100、小数可、初期値 2）、`postRemoveMin`（同じく最低の人数、1〜1000、初期値 5）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends` など）、`earlyAccessDate`（アーリーアクセスの日。「その日まで閉じる」「その日から強くする」を選んだ人の傘は、この日に合わせて動きます。延期になったら書き換えます）、`releaseDate`（発売日）、`reviewDays`（強さを見直す案内を出す日）、`endDate`、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
+  項目: `addThreshold`（1〜100、または種類ごと。投稿は `post`）、`removeThreshold`（語を外す「間違い」の人数、1〜1000）、`postRemoveRatio`（「ネタバレが見えた」投稿を外すのに要る「隠す必要なかった」の倍率。「見えた」の人数の何倍か、0.5〜100、小数可、初期値 2）、`postRemoveMin`（同じく最低の人数、1〜1000、初期値 5）、`checkSeconds`（30〜3600）、`idleSyncMinutes`、`defaultLevel`、`autoAuthorAction`（`blurMedia` / `none`）、`autoRelatedPosts`、`worlds`、`selectors`（`article` `text` `user` `media` `card` `trends` `me` など。`me` は自分のプロフィールへのリンクで、自分の投稿を隠さないために使う。かっこや引用符が閉じていないものは受け付けない）、`earlyAccessDate`（アーリーアクセスの日。「その日まで閉じる」「その日から強くする」を選んだ人の傘は、この日に合わせて動きます。延期になったら書き換えます）、`releaseDate`（発売日）、`reviewDays`（強さを見直す案内を出す日）、`endDate`（語の配布を終える日。過ぎた日付は受け付けない）、`disabled`、`disabledMessage`。初期値は `extension/src/shared/remote-config.js`。
 
 ローカルで動かすときは `npm run migrate:local && npm run dev`（`.dev.vars` に `ADMIN_TOKEN=...` と `REPORTER_SALT=...` を書く）。
 

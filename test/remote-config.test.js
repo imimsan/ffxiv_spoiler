@@ -219,3 +219,11 @@ test('アーリーアクセスの日から強くする予約を、すすめる�
   assert.equal(at(1, 0), null);
   assert.equal(at(1, -3), null);
 });
+
+test('遠隔設定の目印: 閉じていないものは使わない（続けて書いた CSS を飲み込み、隠すしくみが丸ごと止まるため）', () => {
+  const pick = (article) => SF.sanitizeConfig({ selectors: { article } }).selectors.article;
+  for (const s of ['article[data-testid="tweet', 'article /*', 'article) , (b', 'article{}', 'a[b', 'a:is(b', 'a\\\\'.slice(0, 2), "a[b='c]"]) assert.equal(pick(s), SF.DEFAULT_CONFIG.selectors.article, s);
+  for (const s of ['article', 'article[data-testid="(x"]', 'div:is([a="]"], b:not(c d)) > e', "a[title='「」']"]) assert.equal(pick(s), s);
+  // 同梱の目印は、サーバーの確かめ方でもすべて通る（そのまま遠隔設定に写して直せるように）
+  for (const [k, v] of Object.entries(SF.DEFAULT_CONFIG.selectors)) if (v.length <= 500) assert.equal(SF.sanitizeConfig({ selectors: { [k]: v } }).selectors[k], v, k);
+});

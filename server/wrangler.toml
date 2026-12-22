@@ -22,6 +22,15 @@ IMPORT_MAX_PER_RUN = "30"  # 1 回に足す語の上限
 [triggers]
 crons = ["*/15 * * * *"]
 
+# 同じ IP アドレスからの登録・報告・計測は、1 分に 60 件まで（Cloudflare の中で数えるだけで、アドレスは保存しない）。
+# 1 日の上限の 50 語を、登録ページから一度に登録しても当たらない数にしてある。
+# 匿名 ID を作り直しながら大量に送る人への歯止め。はみ出した分は、拡張機能が次の確認のときに送り直す。
+# namespace_id は、同じアカウントのほかの Worker と重ならない数字ならよい
+[[ratelimits]]
+name = "PER_ADDRESS"
+namespace_id = "1408"
+simple = { limit = 60, period = 60 }
+
 [[d1_databases]]
 binding = "DB"
 database_name = "ffxiv-spoiler"

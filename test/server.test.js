@@ -247,10 +247,10 @@ test('語一覧: 語は返さず、種類・人数・状態だけ。間違いで
   const text = JSON.stringify(r.data);
   for (const w of ['ヴァルド', 'ホゲホゲ', 'エオルゼア', 'ff_xiv_jp']) assert.equal(text.includes(w), false);
   assert.equal(r.data.addThreshold, 2);
-  assert.deepEqual(r.data.counts, { spoiler: 1, related: 0, pending: 2 });
+  assert.deepEqual(r.data.counts, { spoiler: 1, related: 0, pending: 1 });
   const rows = r.data.entries.map(({ kind, reporters, status }) => [kind, reporters, status]).sort();
+  // FF14の話題の語は、運営が入れたものだけ（登録がそろっても配らないので、「確認待ち」にも出さない）
   assert.deepEqual(rows, [
-    ['related', 1, 'pending'],
     ['spoiler', 1, 'pending'],
     ['spoiler', 2, 'published'],
   ]);
@@ -270,7 +270,7 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   assert.deepEqual(r.data.thresholds.add, { spoiler: 1, related: 1, author: 1, post: 1 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), ['ヒトリメノ語']);
-  assert.deepEqual(decode(list.data.related), ['カンレンノ語']);
+  assert.deepEqual(decode(list.data.related), [], 'FF14の話題の語は、人数がそろっても配らない');
   r = await report(e, 2, 'ふたりめの語');
   assert.equal(r.data.published, true);
 
@@ -279,7 +279,6 @@ test('しきい値を遠隔設定で変える: 下げるとすぐ配布、上げ
   assert.deepEqual(r.data.thresholds.add, { spoiler: 2, related: 5, author: 2, post: 2 });
   list = await call(e, 'GET', '/v1/list');
   assert.deepEqual(decode(list.data.spoiler), []);
-  assert.deepEqual(decode(list.data.related), []);
   r = await report(e, 3, 'ふたりめの語');
   assert.equal(r.data.published, true);
 
@@ -459,8 +458,14 @@ test('ありふれた言葉は、登録がそろっても配らない。運営�
   const SF = require('./load-shared.js');
   require('../extension/src/data/everyday.js');
   require('../extension/src/shared/common-words.js');
-  const common = ['ました', 'ている', 'ナイト', '123', 'rt', 'ラスボス', '裏切り者', ...SF.EVERYDAY_WORDS.split(/\s+/).filter(Boolean)];
-  for (const w of [...common, 'ヴァルド', '白銀の塔', 'ミルシェ']) {
+  // 記号や伸ばし棒を足しただけの形・語の一部・同じ字のくり返し・X の画面の決まり文句も、ありふれた言葉とみる
+  const common = [
+    'ました', 'ている', 'ナイト', '123', 'rt', 'ラスボス', '裏切り者',
+    '#ラスボス', 'ラスボス！', '「裏切り者」', 'ラスボスー', 'ああああ', 'wwww', '！？！？', '🎉🎉🎉', 'いいね', 'フォロー中',
+    ...SF.EVERYDAY_WORDS.split(/\s+/).filter(Boolean),
+    ...SF.EVERYDAY_UI.split('\n').map((x) => x.trim()).filter(Boolean),
+  ].map((w) => SF.normalize(w));
+  for (const w of [...common, 'ヴァルド', '白銀の塔', 'ミルシェ', '#ヴァルド', 'ノヴァリス大陸'].map((x) => SF.normalize(x))) {
     assert.equal(isEveryday(w), common.includes(w), w);
     assert.equal(SF.isEveryday(w), common.includes(w), w);
   }
@@ -481,6 +486,91 @@ test('FF14 の話題の語は、ネタバレ語としての登録がそろって
   assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.spoiler), []);
   await admin([{ kind: 'spoiler', value: 'ノヴァリス大陸' }]);
   assert.equal(decode((await call(e, 'GET', '/v1/list')).data.spoiler).length, 1);
+});
+
+// held は、語が初めて登録されたときにしか付かなかった。前からある行・あとから話題の語になった語が、次の 1 人で全員に配られていた
+test('ありふれた言葉と話題の語は、前から登録されていた分も、あとから話題の語になった分も配らない', async () => {
+  const e = env();
+  const admin = (entries) => call(e, 'POST', '/v1/admin/entries', { entries }, { Authorization: 'Bearer secret' });
+  const list = async () => decode((await call(e, 'GET', '/v1/list')).data.spoiler);
+  // held を足す前のサーバーで 1 人が登録した形
+  await report(e, 1, 'ラスボス');
+  e.DB.raw.exec("UPDATE entries SET held = 0 WHERE kind = 'spoiler'");
+  assert.equal((await report(e, 2, 'ラスボス')).data.published, false);
+  // 1 人が登録したあとで、運営が話題の語にした
+  await report(e, 1, 'ノヴァリス大陸');
+  assert.equal((await admin([{ kind: 'related', value: 'ノヴァリス大陸' }])).data.applied, 1);
+  assert.equal((await report(e, 2, 'ノヴァリス大陸')).data.published, false);
+  // 人数がそろって配られていた語でも、話題の語にしたら、ネタバレ語としては配らない
+  for (const n of [1, 2]) await report(e, n, 'ミルシェ');
+  assert.deepEqual(await list(), ['ミルシェ']);
+  await admin([{ kind: 'related', value: 'ミルシェ' }]);
+  assert.deepEqual(await list(), []);
+  // サイトの一覧にも出さない（「あと 1 人」と言えないので）
+  const { data } = await call(e, 'GET', '/v1/entries');
+  assert.deepEqual(data.counts, { spoiler: 0, related: 2, pending: 0 });
+  assert.deepEqual(data.entries.map((x) => [x.kind, x.status]), [['related', 'published'], ['related', 'published']]);
+});
+
+test('FF14 の話題の語として登録しても、同じ語がネタバレ語として配られるのを止められない', async () => {
+  const e = env();
+  for (let i = 1; i <= 3; i++) assert.equal((await report(e, i, 'ヴァルド', 'add', 'related')).data.published, false);
+  await report(e, 4, 'ヴァルド');
+  assert.equal((await report(e, 5, 'ヴァルド')).data.published, true);
+  const { data } = await call(e, 'GET', '/v1/list');
+  assert.deepEqual([decode(data.spoiler), decode(data.related)], [['ヴァルド'], []]);
+  // 運営が入れた話題の語は、これまでどおり配る。記号が付いていても、同じ語とみる
+  await call(e, 'POST', '/v1/admin/entries', { entries: [{ kind: 'related', value: 'ノヴァリス' }] }, { Authorization: 'Bearer secret' });
+  for (let i = 1; i <= 3; i++) assert.equal((await report(e, i, '#ノヴァリス！')).data.published, false);
+  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.related), ['ノヴァリス']);
+});
+
+test('登録・報告・計測は、Web ページからは受け付けない（開いた人のブラウザーから、本人の知らないうちに票を入れさせない）', async () => {
+  const e = env();
+  const body = { uid: uid(1), kind: 'spoiler', value: 'ヴァルド', action: 'add' };
+  for (const Origin of ['https://evil.example', 'null', 'http://localhost:8788', 'https://ffxiv-spoiler.pages.dev']) {
+    assert.equal((await call(e, 'POST', '/v1/report', body, { Origin })).status, 403, Origin);
+    assert.equal((await call(e, 'POST', '/v1/metrics', { uid: uid(1), metrics: {} }, { Origin })).status, 403, Origin);
+  }
+  assert.equal(e.DB.raw.prepare('SELECT COUNT(*) AS n FROM entries').get().n, 0);
+  assert.equal((await call(e, 'POST', '/v1/report', body, { Origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop' })).data.reporters, 1);
+  // 読むだけ・開発者用（トークンが要る）は、これまでどおり
+  assert.equal((await call(e, 'GET', '/v1/entries', undefined, { Origin: 'https://ffxiv-spoiler.pages.dev' })).status, 200);
+  assert.equal((await call(e, 'POST', '/v1/admin/config', { config: { checkSeconds: 90 } }, { Origin: 'https://admin.example', Authorization: 'Bearer secret' })).status, 200);
+});
+
+test('同じ場所からの送りすぎは、少しあとで送り直す答え（503）で止める。データベースには触らない', async () => {
+  const keys = [];
+  const e = Object.assign(env(), { PER_ADDRESS: { limit: async ({ key }) => ({ success: keys.push(key) <= 2 }) } });
+  const send = (n) => call(e, 'POST', '/v1/report', { uid: uid(n), kind: 'spoiler', value: 'ヴァルド', action: 'add' }, { 'CF-Connecting-IP': '203.0.113.7' });
+  assert.equal((await send(1)).status, 200);
+  assert.equal((await send(2)).status, 200);
+  const before = e.DB.prepare;
+  e.DB.prepare = () => assert.fail('止めるときは、データベースを読まない');
+  const r = await send(3);
+  assert.deepEqual([r.status, r.data.error], [503, 'busy']);
+  assert.equal((await call(e, 'POST', '/v1/metrics', { uid: uid(4), metrics: {} })).status, 503);
+  e.DB.prepare = before;
+  assert.deepEqual(keys, ['203.0.113.7', '203.0.113.7', '203.0.113.7', 'none']);
+});
+
+test('遠隔設定: 終わりの日に昔の日付、閉じていない目印は受け付けない', async () => {
+  const e = env();
+  const admin = (config) => call(e, 'POST', '/v1/admin/config', { config }, { Authorization: 'Bearer secret' });
+  const day = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
+  assert.deepEqual((await admin({ endDate: day(-30) })).data.fields, ['endDate']);
+  assert.equal((await admin({ endDate: day(-0.5) })).status, 200, 'いま終えることはできる');
+  assert.equal((await admin({ endDate: day(60) })).status, 200);
+  for (const s of ['article[data-testid="tweet', 'article /*', 'article) , (b', 'article { }', 'a[b', "a:is(b", 'a\\']) {
+    assert.deepEqual((await admin({ selectors: { article: s } })).data.fields, ['selectors.article'], s);
+  }
+  assert.equal((await admin({ selectors: { article: 'article[data-testid="(x"]:not(:is(a, b) c)', me: 'nav a[href]' } })).status, 200);
+});
+
+test('知らない種類・もとから物にある名前の操作は受け付けない', async () => {
+  const e = env();
+  for (const action of ['constructor', 'toString', '__proto__', '', null, 1]) assert.equal((await report(e, 1, 'ヴァルド', action)).status, 400, String(action));
+  for (const kind of ['constructor', 'words', null]) assert.equal((await report(e, 1, 'ヴァルド', 'add', kind)).status, 400, String(kind));
 });
 
 test('入口のファイルは数・文字列を export しない（Workers が起動しなくなる）', async () => {

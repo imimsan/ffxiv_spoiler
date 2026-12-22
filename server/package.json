@@ -11,6 +11,6 @@
     "seed:remote": "wrangler d1 execute ffxiv-spoiler --remote --file=seed.sql"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.36.0"
   }
 }

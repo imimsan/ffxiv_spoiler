@@ -60,9 +60,21 @@
 
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : undefined);
 
-  // セレクターとして使えるか（DOM がない環境では長さだけ見る）
+  // 目印が閉じているか。「[a="b」や「a /*」は querySelector を通るのに、続けて書いた CSS（content.js の applyDynamicCss）をまるごと飲み込む
+  function closed(s) {
+    const rest = s.replace(/\\[^]/g, '').replace(/"[^"\n]*"|'[^'\n]*'/g, '');
+    if (/["'{}\\]|\/\*/.test(rest)) return false;
+    const open = [];
+    for (const c of rest) {
+      if (c === '(' || c === '[') open.push(c);
+      else if ((c === ')' || c === ']') && open.pop() !== (c === ')' ? '(' : '[')) return false;
+    }
+    return !open.length;
+  }
+
+  // セレクターとして使えるか（DOM がない環境では、長さと閉じ忘れだけ見る）
   function validSelector(s) {
-    if (typeof s !== 'string' || !s || s.length > 500) return false;
+    if (typeof s !== 'string' || !s || s.length > 500 || !closed(s)) return false;
     if (typeof document === 'undefined') return true;
     try {
       document.createDocumentFragment().querySelector(s);
