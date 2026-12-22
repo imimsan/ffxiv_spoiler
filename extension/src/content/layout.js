@@ -36,7 +36,7 @@
   // 場所が見つからないときは、これまでどおり操作の行の下（attachBar）
   function placeBar(article, bar, handle, sel, where) {
     const hc = headCol(article, handle, sel);
-    let anchor = hc && hc.col !== article ? hc.row : null;
+    let anchor = hc && hc.row; // 投稿を開いたページでは、名前の行や本文が、投稿のすぐ下にじかに並ぶこともある
     if (anchor && where === 'media') {
       const mine = [...article.querySelectorAll(sel.media)].filter(ownOf(article, sel));
       const m = mine.filter((n) => !SF.inQuote(n, article)).pop() || mine.pop(); // 引用の画像より、投稿の画像を先に

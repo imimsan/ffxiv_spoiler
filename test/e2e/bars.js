@@ -154,12 +154,14 @@ async function checkBar(p, tag, id, { under, aboveText, out = false }) {
     }
 
     // 投稿を開いたページ（2026-12-21 報告「開いた状態で 5 秒だけ見るを押すと帯が出ない」）。
-    // 操作の行が高さの決まった横並びの箱に入っている作りでも、引用つきでも、切れずに同じところに出る
+    // 操作の行が高さの決まった横並びの箱に入っている作りでも、引用つきでも、切れずに同じところに出る。
+    // 名前の行や本文が、列の箱なしで投稿のすぐ下に並ぶ作り（flat でない形）でも同じ（帯がボタンの行の下、画面の外に出ていた）
     await h.setLevel(1);
     for (const newX of [false, true]) {
-      for (const [actWrap, quote] of [[true, true], [true, false], [false, true], [false, false]]) {
-        const tag = `${newX ? '新' : '旧'} X・詳細${actWrap ? '・操作の行が横並びの箱の中' : ''}${quote ? '・引用つき' : ''}`;
-        const focal = { id: '971', handle: 'focal_b', name: 'せんとう', text: '詳細ページの投稿', reply: true, flat: true, actWrap };
+      for (const [actWrap, quote, flat] of [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [true, true, false], [false, false, false]]) {
+        const tag = `${newX ? '新' : '旧'} X・詳細${flat ? '' : '・列の箱がない'}${actWrap ? '・操作の行が横並びの箱の中' : ''}${quote ? '・引用つき' : ''}`;
+        const focal = { id: '971', handle: 'focal_b', name: 'せんとう', text: '詳細ページの投稿', reply: true, flat, actWrap };
+        const under = flat ? '.focal-col > .row' : ':scope > .row';
         if (quote) focal.quote = { id: '700', handle: 'q_user', name: 'いんよう', text: '引用の本文', media: '#333, #777' };
         h.setFixture({ theme: 'dark', newX, tweets: [focal, ...TWEETS.slice(1)] });
         const p = await h.ctx.newPage();
@@ -169,12 +171,23 @@ async function checkBar(p, tag, id, { under, aboveText, out = false }) {
         await a.locator('.sf-ph button:has-text("5 秒だけ見る")').click();
         await p.waitForTimeout(300);
         if (actWrap && quote) await p.screenshot({ path: `/tmp/shots/detail-bar-${newX ? 'new' : 'old'}.png`, fullPage: true }).catch(() => {});
-        await checkBar(p, `${tag}・5 秒だけ見る`, '971', { under: '.focal-col > .row', aboveText: true });
+        await checkBar(p, `${tag}・5 秒だけ見る`, '971', { under, aboveText: true });
         assert.match(await p.textContent('.sf-revealbar .sf-count'), /^[1-5]$/);
         await p.locator('.sf-revealbar button:has-text("このまま表示")').click();
-        await checkBar(p, `${tag}・表示したあと`, '971', { under: '.focal-col > .row', aboveText: true });
+        await checkBar(p, `${tag}・表示したあと`, '971', { under, aboveText: true });
         await p.close();
       }
+      // 列の箱がない作りで、画像だけを隠していたときは、画像のすぐ下
+      const tag = `${newX ? '新' : '旧'} X・詳細・列の箱がない・画像を表示したあと`;
+      await h.setLevel(5);
+      h.setFixture({ theme: 'dark', newX, tweets: [{ id: '972', handle: 'focal_c', name: 'がぞう', text: '景色の写真', media: '#fb8500, #ffb703', reply: true }, ...TWEETS.slice(1)] });
+      const q = await h.ctx.newPage();
+      await q.goto('https://x.com/home');
+      await ready(q);
+      await q.locator('article[data-sf-key="972"] .sf-mcover button:has-text("表示する")').click();
+      await checkBar(q, tag, '972', { under: MEDIA, aboveText: false });
+      await q.close();
+      await h.setLevel(1);
     }
 
     console.log('OK: 帯はカバーのあったところ（名前の行のすぐ下・画像のすぐ下）に、画像の操作は画像の枠の中に出る。ボタンの行・次の投稿と重ならず、切れない（旧 X・新 X、ライト・ダーク、ボタンの行が貼り付く作り、開いたページ、引用つき）');
