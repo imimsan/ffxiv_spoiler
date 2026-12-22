@@ -14,12 +14,12 @@
 cd server
 npm install                         # wrangler を、同じ場所からの送りすぎを止めるしくみに対応した版にそろえる
 npx wrangler secret list            # ADMIN_TOKEN と REPORTER_SALT の 2 つが出れば OK（なければ deploy-cloudflare.md の 5）
-npm run migrate:remote              # 0004_held.sql が「✅」になれば OK。必ず deploy より先に（逆にすると、一覧が配れなくなります）
-npx wrangler deploy
+npm run deploy                      # データベースの更新（0004_held.sql が「✅」になれば OK。確認を聞かれたら y）→ サーバーの公開、の順に進む
 curl https://ffxiv-spoiler-api.spoiler-umbrella.workers.dev/v1/version
 ```
 
-- 公開し直しが要る理由は 2 つです。
+- 公開は、必ず `npm run deploy` でします（`npx wrangler deploy` だけだと、データベースの更新がまだのときに、一覧が配れなくなります）。
+- 公開し直しが要る理由は 3 つです。
   - 遠隔設定の検証に、新しい項目（発売日、見直しの日、X の画面の見つけ方など）を足しました。公開し直さないと、この項目を遠隔で変えようとしたときに、サーバーが受け付けません。
   - 語の決まりを変えました。公開し直した時点から、次のとおりに動きます。
     - 「この語は間違い」で外れるのは、5 人以上、**かつ** 登録した人の半分以上が報告したときです（多くの人が登録した語を、少人数では消せません）。登録がそろう前の語への報告は、数えません。

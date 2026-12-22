@@ -93,7 +93,8 @@ function json(data, status = 200, headers = {}) {
 function obfuscate(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  // 1 文字ずつつなぐと 3 倍かかる（無料プランで 1 回に使える計算時間は 10 ミリ秒）
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(bin);
 }
 
@@ -359,8 +360,14 @@ async function getEntries(request, env, ctx) {
 // 429 だと拡張機能は「今日はここまで」と受け取るので、少しあとで送り直す 503 を返す。設定を消したときと、ローカルのテストでは止めない
 async function underLimit(request, env) {
   if (!env.PER_ADDRESS) return true;
-  const { success } = await env.PER_ADDRESS.limit({ key: request.headers.get('CF-Connecting-IP') || 'none' });
+  const { success } = await env.PER_ADDRESS.limit({ key: network(request.headers.get('CF-Connecting-IP') || 'none') });
   return success;
+}
+// IPv6 では、ひとつの回線がうしろの 4 組を自由に変えられるので、前の 4 組（/64）だけを見る
+export function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::').map((s) => (s ? s.split(':') : []));
+  return (tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head).slice(0, 4).join(':');
 }
 
 async function postReport(request, env) {
@@ -453,7 +460,12 @@ async function postReport(request, env) {
     .bind(kind, value)
     .first();
   const published = isPublished(after, t, kind);
-  if (published !== isPublished(before, t, kind)) await rebuildSnapshot(env, request.url);
+  if (published !== isPublished(before, t, kind)) {
+    // 作り直しの途中で失敗すると、票だけが残って、次に語が増えるまで配られない。先に「古い」と印を付けておけば、
+    // 次に版番号を聞かれたときに作り直す（currentSnapshot）
+    await db.prepare("UPDATE snapshot SET thresholds = '' WHERE id = 1").run();
+    await rebuildSnapshot(env, request.url);
+  }
 
   // 返すのは件数だけ（語の一覧は返さない。仕様 2.5）
   return json({ ok: true, reporters: after ? after.adds : 0, published });

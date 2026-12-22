@@ -452,6 +452,26 @@ test('運営が消した語は、配布リストの dropped で知らせる', as
   assert.deepEqual(decode(data.dropped), ['オシラセ']);
 });
 
+test('配布リストの作り直しに一度失敗しても、次に版番号を聞かれたときに作り直す', async () => {
+  const e = env();
+  await report(e, 1, 'ヴァルド');
+  const real = e.DB.prepare;
+  let fails = 1;
+  e.DB.prepare = (sql) => {
+    if (/INSERT INTO snapshot/.test(sql) && fails-- > 0) throw new Error('D1_ERROR');
+    return real(sql);
+  };
+  const quiet = console.error;
+  console.error = () => {}; // 失敗の記録は、ここでは出さない
+  const r = await report(e, 2, 'ヴァルド').finally(() => (console.error = quiet));
+  assert.equal(r.status, 500, 'まねた失敗が起きている');
+  assert.equal(fails, 0);
+  // 拡張機能は、同じ報告を送り直す。票はもう入っているので、これだけでは作り直しにならない
+  assert.deepEqual((await report(e, 2, 'ヴァルド')).data, { ok: true, reporters: 2, published: true });
+  assert.ok((await call(e, 'GET', '/v1/version')).data.list > 0);
+  assert.deepEqual(decode((await call(e, 'GET', '/v1/list')).data.spoiler), ['ヴァルド']);
+});
+
 test('ありふれた言葉は、登録がそろっても配らない。運営が入れたら配る。拡張機能と同じ見分け方', async () => {
   const e = env();
   const { isEveryday } = await import('../server/src/everyday.js');
@@ -555,6 +575,16 @@ test('同じ場所からの送りすぎは、少しあとで送り直す答え�
   assert.equal((await call(e, 'POST', '/v1/metrics', { uid: uid(4), metrics: {} })).status, 503);
   e.DB.prepare = before;
   assert.deepEqual(keys, ['203.0.113.7', '203.0.113.7', '203.0.113.7', 'none']);
+  // IPv6 は、同じ回線（前の 4 組）なら同じ場所とみる
+  const { network } = await import('../server/src/index.js');
+  for (const ip of ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::9', '2001:db8:1:2:ffff::']) assert.equal(network(ip), '2001:db8:1:2', ip);
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0');
+  assert.equal(network('::1'), '0:0:0:0');
+});
+
+test('サーバーを出すときは、先にデータベースの列を足す（足す前に新しいコードを出すと、語の一覧を配れなくなる）', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(__dirname, '../server/package.json'), 'utf8'));
+  assert.match(scripts.deploy, /migrate:remote.*&&.*wrangler deploy/);
 });
 
 test('遠隔設定: 終わりの日に昔の日付、閉じていない目印は受け付けない', async () => {
