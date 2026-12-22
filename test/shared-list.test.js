@@ -183,3 +183,16 @@ test('ありふれた言葉は、このパソコンだけに登録する（取�
   assert.equal(h.reports().length, 1);
   assert.ok(!h.SF.isEveryday('ヴァルド') && !h.SF.isEveryday('白銀の塔'));
 });
+
+test('登録ページから: ありふれた言葉を「みんなにも登録する」にできるのは、1 語ずつ選んだときだけ', async () => {
+  const h = open({ server: serve({ version: 0, head: { list: 0, config: 0 } }) });
+  await h.settle();
+  const site = (msg, origin = h.SF.CONFIG.SITE_ORIGINS[0]) => new Promise((done) => h.listeners.external[0](msg, { origin }, done));
+  const all = await site({ type: 'addWords', words: ['ました', 'ヴァルドの話'], kind: 'spoiler', share: true });
+  assert.ok(all.results[0].common, 'まとめて渡された語には付けない');
+  assert.deepEqual(h.reports().map((r) => r.value), [h.SF.normalize('ヴァルドの話')]);
+  const one = await site({ type: 'addWords', words: ['ました'], kind: 'spoiler', share: true });
+  assert.ok(one.results[0].ok && !one.results[0].common);
+  assert.equal(h.reports().length, 2);
+  assert.equal((await site({ type: 'addWords', words: ['ヴァルド'] }, 'https://example.com')).error, 'forbidden');
+});

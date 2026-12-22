@@ -105,6 +105,22 @@ const visibleState = (p) =>
     await p.click('#mine li:first-child button');
     await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
 
+    // ふだんの投稿にもよく出る言葉は、このパソコンだけ。「みんなにも登録する」を押すと、みんなにも送る
+    await p.fill('#words', 'おめでとう');
+    await p.click('#submit');
+    await p.waitForFunction(() => /このパソコンだけで使います/.test(document.getElementById('results').textContent));
+    const stateOf = () => p.$$eval('#mine li', (lis) => lis.filter((l) => l.querySelector('b').textContent === 'おめでとう').map((l) => l.querySelector('.state').textContent));
+    await p.waitForFunction(() => document.getElementById('mine-count').textContent === '2');
+    assert.deepEqual(await stateOf(), ['このパソコンだけ']);
+    await snap(p, 'register-common.png');
+    await p.getByRole('button', { name: 'みんなにも登録する' }).click();
+    await p.waitForFunction(() => !/このパソコンだけで使います/.test(document.getElementById('results').textContent));
+    assert.match(await p.textContent('#results li'), /「おめでとう」を登録しました/);
+    assert.equal(await p.locator('#results button').count(), 0, '送ったあとは、もう聞かない');
+    await p.waitForFunction(() => ![...document.querySelectorAll('#mine .state')].some((s) => s.textContent === 'このパソコンだけ'));
+    await p.click('#mine li:first-child button');
+    await p.waitForFunction(() => document.getElementById('mine-count').textContent === '1');
+
     // 次からは確認を省き、#ext なしでもつながる（覚えた ID を使う）
     await p.goto(`${SITE}/register.html`);
     await p.waitForSelector('#st-form:not(.hidden)');
@@ -112,7 +128,7 @@ const visibleState = (p) =>
     // トップの帯も覚えた ID でつながる
     await p.goto(`${SITE}/`);
     await p.waitForSelector('#connected:not(.hidden)');
-    console.log('OK: 登録ページの 4 つの状態、ポップアップからのリンク、下見、登録と取り消し');
+    console.log('OK: 登録ページの 4 つの状態、ポップアップからのリンク、下見、登録と取り消し、ありふれた言葉を「みんなにも登録する」');
   } finally {
     await u.ctx.close();
   }

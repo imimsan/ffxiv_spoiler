@@ -597,11 +597,11 @@ async function addWord(raw, kind = 'spoiler', { hold = false, share = false, def
 
 // 登録サイトから、まとめて登録する。1 件でもサーバーに届かなければ、残りは控えるだけにする
 // （答えないサーバーを 1 語ごとに 10 秒ずつ待つと、100 語で 16 分かかる）
-async function addWords(words, kind) {
+async function addWords(words, kind, share) {
   const results = [];
   let defer = false;
   for (const w of words) {
-    const r = await addWord(w, kind, { defer });
+    const r = await addWord(w, kind, { defer, share });
     if (r.queued && r.error === 'offline') defer = true;
     results.push(r);
   }
@@ -1118,7 +1118,8 @@ const externalHandlers = {
   },
   addWords: async (m) => {
     const words = Array.isArray(m.words) ? m.words.slice(0, 100) : [];
-    return { ok: true, results: await addWords(words, m.kind === 'related' ? 'related' : 'spoiler') };
+    // 「みんなにも登録する」は、1 語ずつ選んだときだけ（まとめて渡された語には付けない）
+    return { ok: true, results: await addWords(words, m.kind === 'related' ? 'related' : 'spoiler', m.share === true && words.length === 1) };
   },
   // 自分が登録した語の一覧（本人が入力したものだけ。共有リストは返さない）。状態は配布中か確認待ちだけ
   listMyWords: () => handlers.listMyWords(),
