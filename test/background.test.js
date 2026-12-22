@@ -1,0 +1,170 @@
+// 背景（background.js）の保存と送信の試験。サーバーと時計はまねたもの（test/background-harness.js）
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { open } = require('./background-harness.js');
+
+const OK = { status: 200, body: { ok: true, reporters: 1, published: false } };
+// background.js は別の世界（vm）で動くので、その値は比べる前に写す
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const words = (h, key) => plain(h.SF.decode(h.data[key], []));
+
+test('匿名 ID は、同時に何度呼ばれても 1 つしか作らない', async () => {
+  const h = open({ server: () => OK });
+  const ids = await Promise.all([h.call('getUid'), h.call('getUid'), h.call('getUid')]);
+  assert.equal(new Set(ids).size, 1);
+  assert.equal(ids[0], h.data.uid);
+  await Promise.all([h.send({ type: 'addWord', value: 'ヴァルド' }), h.send({ type: 'setAuthor', handle: 'someone', isFF14: true })]);
+  assert.deepEqual([...new Set(h.reports().map((r) => r.uid))], [h.data.uid]);
+});
+
+test('サーバーの設定が消えたら、同梱の初期値に戻り、同期も最後まで進む', async () => {
+  const h = open({
+    data: { shared: { version: 5 }, remoteConfig: { version: 3, body: { defaultLevel: 1 } } },
+    server: (p) => (p === '/v1/version' ? { status: 200, body: { list: 5, config: 0 } } : OK),
+  });
+  const r = await h.send({ type: 'syncNow' });
+  assert.equal(r.syncResult.ok, true, '「サーバーにつながらない」と出さない');
+  assert.equal('remoteConfig' in h.data, false);
+  assert.ok(h.data.syncInfo.checkedAt);
+});
+
+test('自動で FF14 勢になる回数を遠隔設定で増やしても、その回数まで数える', async () => {
+  const h = open({ data: { remoteConfig: { version: 1, body: { autoRelatedPosts: 5 } } } });
+  for (let i = 1; i <= 7; i++) await h.send({ type: 'relatedPost', handle: 'someone', id: String(i) });
+  await h.advance(4000);
+  assert.deepEqual(plain(h.data.authorStats), { someone: ['1', '2', '3', '4', '5'] });
+});
+
+test('FF14 勢の登録を取り消したら、みんなのリストへの票も取り下げる', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'setAuthor', handle: '@SomeOne', isFF14: true });
+  await h.send({ type: 'setAuthor', handle: 'someone', isFF14: null });
+  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [
+    ['author', 'someone', 'add'],
+    ['author', 'someone', 'retract'],
+  ]);
+  assert.deepEqual(plain(h.data.manualAuthors), {});
+  // もともと登録していない人の取り消しは、何も送らない
+  await h.send({ type: 'setAuthor', handle: 'another', isFF14: null });
+  assert.equal(h.reports().length, 2);
+});
+
+test('1 日の上限に当たった取り消しは捨てずに、日付が変わってから送り直す', async () => {
+  let limited = true;
+  const h = open({
+    now: Date.parse('2026-12-22T20:00:00Z'),
+    server: (p) => (p === '/v1/report' && limited ? { status: 429, body: { ok: false, error: 'rate_limited' } } : p === '/v1/version' ? { status: 200, body: { list: 1, config: 0 } } : OK),
+    data: { shared: { version: 1 } },
+  });
+  h.data.myWords = h.SF.encode([
+    { v: 'ヴァルド', raw: 'ヴァルド', kind: 'spoiler', t: 1 },
+    { v: 'ミルシェ', raw: 'ミルシェ', kind: 'spoiler', t: 1 },
+  ]);
+  await h.send({ type: 'clearMyWords' });
+  assert.equal(words(h, 'myWords').length, 0, '手元からはすぐ消える');
+  assert.equal(words(h, 'pending').length, 2, '送り直すために控える');
+  const before = h.reports().length;
+  await h.advance(60 * 60 * 1000);
+  await h.send({ type: 'syncNow' });
+  assert.equal(h.reports().length, before, '同じ日のうちは送り直さない');
+  limited = false;
+  await h.advance(4 * 60 * 60 * 1000);
+  await h.send({ type: 'syncNow' });
+  assert.deepEqual(h.reports().slice(before).map((r) => [r.value, r.action]), [['ヴァルド', 'retract'], ['ミルシェ', 'retract']]);
+  assert.equal(words(h, 'pending').length, 0);
+});
+
+test('控えを送り直している途中で上限に当たったら、残りはまとめて翌日に回す', async () => {
+  let left = 1;
+  const h = open({
+    server: (p) => {
+      if (p === '/v1/version') return { status: 200, body: { list: 1, config: 0 } };
+      return left-- > 0 ? OK : { status: 429, body: { ok: false, error: 'rate_limited' } };
+    },
+    data: { shared: { version: 1 } },
+  });
+  h.data.pending = h.SF.encode(['あああ', 'いいい', 'ううう', 'えええ'].map((v) => ({ kind: 'spoiler', value: v, action: 'retract' })));
+  await h.send({ type: 'syncNow' });
+  assert.equal(h.reports().length, 2, '上限に当たったら、そのあとは送らない');
+  const rest = words(h, 'pending');
+  assert.deepEqual(rest.map((p) => p.value), ['いいい', 'ううう', 'えええ']);
+  assert.ok(rest.every((p) => p.dueAt > h.now()));
+});
+
+test('サーバーが答えないときの報告は控えて、つながったら送る', async () => {
+  let up = false;
+  const h = open({
+    server: (p) => {
+      if (!up) throw new Error('offline');
+      return p === '/v1/version' ? { status: 200, body: { list: 1, config: 0 } } : OK;
+    },
+    data: { shared: { version: 1 } },
+  });
+  const r = await h.send({ type: 'addWord', value: 'ヴァルド' });
+  assert.equal(r.queued, true);
+  up = true;
+  await h.send({ type: 'syncNow' });
+  assert.equal(words(h, 'pending').length, 0);
+  assert.deepEqual(h.reports().slice(-1).map((x) => [x.value, x.action]), [['ヴァルド', 'add']]);
+});
+
+test('すべて消すと、設定だけを残して消え、匿名 ID も作り直す', async () => {
+  const h = open({ server: () => OK, data: { settings: { level: 5, levelChosen: true, sendMetrics: false }, uid: '00000000-0000-4000-8000-000000000001' } });
+  await h.send({ type: 'addWord', value: 'ヴァルド' });
+  // 数えかけの記録が、消したあとに書き戻されない
+  await h.send({ type: 'relatedPost', handle: 'someone', id: '1' });
+  await h.send({ type: 'resetAll' });
+  await h.advance(5000);
+  assert.deepEqual(plain(h.data.settings), { level: 5, levelChosen: true, sendMetrics: false });
+  assert.equal(h.data.myWords, undefined);
+  assert.equal(h.data.authorStats, undefined);
+  assert.notEqual(h.data.uid, '00000000-0000-4000-8000-000000000001');
+});
+
+test('「この語は間違い」は、確認なしですぐ効き、取り消すと元どおりになる', async () => {
+  const h = open({ server: () => OK });
+  h.data.ignoredWords = h.SF.encode(['マエノ語']);
+  await h.send({ type: 'reportWrong', words: ['ヴァルド', 'マエノ語'] });
+  assert.deepEqual(words(h, 'ignoredWords'), ['マエノ語', 'ヴァルド']);
+  await h.send({ type: 'undoWrong' });
+  assert.deepEqual(words(h, 'ignoredWords'), ['マエノ語'], '前から外していた語は外したまま');
+  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [
+    ['spoiler', 'ヴァルド', 'wrong'],
+    ['spoiler', 'マエノ語', 'wrong'],
+    ['spoiler', 'ヴァルド', 'retract'],
+    ['spoiler', 'マエノ語', 'retract'],
+  ]);
+  assert.equal(h.data.metrics.reports.wrongWord, 0);
+  // 2 度目は何もしない
+  assert.equal((await h.send({ type: 'undoWrong' })).ok, false);
+});
+
+test('自分で登録した語を「間違い」にして取り消すと、登録も票も戻る', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWord', value: 'ヴァルド' });
+  const mine = words(h, 'myWords');
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  assert.deepEqual(words(h, 'myWords'), []);
+  await h.send({ type: 'undoWrong' });
+  assert.deepEqual(words(h, 'myWords'), mine);
+  assert.deepEqual(h.reports().map((r) => r.action), ['add', 'wrong', 'add']);
+});
+
+test('「ネタバレが見えた」を取り消すと、手元も票も元に戻る', async () => {
+  const h = open({ server: () => OK, data: { manualHidden: ['5'] } });
+  await h.send({ type: 'hidePost', id: '901' });
+  assert.deepEqual(plain(h.data.manualHidden), ['5', '901']);
+  await h.send({ type: 'unhidePost', id: '901' });
+  assert.deepEqual(plain(h.data.manualHidden), ['5']);
+  assert.deepEqual(h.reports().map((r) => [r.kind, r.value, r.action]), [['post', '901', 'add'], ['post', '901', 'retract']]);
+  assert.equal((await h.send({ type: 'unhidePost', id: '999' })).ok, false);
+});
+
+test('「この語を外す」は、まとめて戻せる', async () => {
+  const h = open();
+  await h.send({ type: 'markKnown', words: ['ヴァルド', 'ミルシェ', 'ホカノ語'] });
+  await h.send({ type: 'unmarkKnown', value: ['ヴァルド', 'ミルシェ'] });
+  assert.deepEqual(words(h, 'knownWords').map((w) => w.v), ['ホカノ語']);
+  await h.send({ type: 'unmarkKnown', value: 'ホカノ語' });
+  assert.deepEqual(words(h, 'knownWords'), []);
+});

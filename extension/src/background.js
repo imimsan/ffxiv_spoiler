@@ -21,6 +21,9 @@ const store = {
   async set(obj) {
     return chrome.storage.local.set(obj);
   },
+  async remove(keys) {
+    return chrome.storage.local.remove(keys);
+  },
 };
 
 // 直列化して書き込みの取り合いを防ぐ
@@ -31,12 +34,22 @@ function serial(fn) {
   return run;
 }
 
+// 匿名 ID。まだないときに続けて呼ばれても 2 つ作らないよう、作る処理は 1 つにまとめる
+// （2 つできると、最初の報告だけ別の人のものとして数えられ、あとから取り消せなくなる）
+let uidMaking = null;
 async function getUid() {
   const { uid } = await store.get('uid');
   if (uid) return uid;
-  const id = crypto.randomUUID();
-  await store.set({ uid: id });
-  return id;
+  if (!uidMaking) {
+    uidMaking = (async () => {
+      const again = (await store.get('uid')).uid;
+      if (again) return again;
+      const id = crypto.randomUUID();
+      await store.set({ uid: id });
+      return id;
+    })().finally(() => (uidMaking = null));
+  }
+  return uidMaking;
 }
 
 function today() {
@@ -204,6 +217,13 @@ async function check() {
   return { ok: true };
 }
 
+// サーバーの 1 日の上限（日付は UTC で変わる）に当たった報告を、送り直してよくなる時刻。
+// みんなが同じ瞬間に送り直さないよう、日付が変わってから 30 分までのあいだに散らす
+function nextDay() {
+  const DAY = 24 * 60 * 60 * 1000;
+  return (Math.floor(Date.now() / DAY) + 1) * DAY + Math.floor(Math.random() * 30 * 60 * 1000);
+}
+
 // 送れなかった報告は取っておき、次の同期で送り直す
 async function report(kind, value, action) {
   const uid = await getUid();
@@ -217,14 +237,18 @@ async function report(kind, value, action) {
   try {
     return await api('/v1/report', { uid, kind, value, action });
   } catch (e) {
-    if (e.status && e.status < 500) return { ok: false, error: e.message };
+    // 上限に当たった「取り消し」「間違い」は、日付が変わってから送り直す（以前は捨てていたので、
+    // 語をまとめて取り消すと 50 件より先が、みんなのリストに残ったままになっていた）。
+    // 「登録」は、この端末だけに登録したと画面で伝えるので、送り直さない
+    const later = e.status === 429 && action !== 'add';
+    if (e.status && e.status < 500 && !later) return { ok: false, error: e.message };
     await serial(async () => {
       const { pending } = await store.get('pending');
       const list = SF.decode(pending, []);
-      list.push({ kind, value, action });
+      list.push(later ? { kind, value, action, dueAt: nextDay() } : { kind, value, action });
       await store.set({ pending: SF.encode(list.slice(-MAX_PENDING)) });
     });
-    return { ok: false, error: 'offline', queued: true };
+    return { ok: false, error: later ? 'rate_limited' : 'offline', queued: true };
   }
 }
 
@@ -233,28 +257,41 @@ async function flushPending() {
   const list = SF.decode(pending, []);
   if (!list.length) return;
   const uid = await getUid();
-  const rest = [];
+  const key = (p) => `${p.kind}\u0000${p.value}\u0000${p.action}\u0000${p.dueAt || ''}`;
+  const rest = new Map(); // まだ残すもの（鍵 → 残す形）。送れたものは入れない
   const now = Date.now();
+  let limited = false;
   for (const item of list) {
     // 登録直後の 8 秒は送らずに待つ（その間は手元で取り消せる。仕様 2.16）
     if (item.dueAt && item.dueAt > now) {
-      rest.push(item);
+      rest.set(key(item), item);
       continue;
     }
-    try {
-      const { kind, value, action } = item;
-      await api('/v1/report', { uid, kind, value, action });
-    } catch (e) {
-      if (!e.status || e.status >= 500) rest.push(item);
+    const { kind, value, action } = item;
+    if (!limited) {
+      try {
+        await api('/v1/report', { uid, kind, value, action });
+        continue;
+      } catch (e) {
+        // 上限に当たったら、残りも今日は通らない。まとめて翌日に回す
+        if (e.status === 429) limited = true;
+        else {
+          if (!e.status || e.status >= 500) rest.set(key(item), item);
+          continue;
+        }
+      }
     }
+    rest.set(key(item), { kind, value, action, dueAt: nextDay() });
   }
   // 送っている間に増えた・取り消された分を反映してから書き戻す
   await serial(async () => {
     const cur = SF.decode((await store.get('pending')).pending, []);
-    const key = (p) => `${p.kind}\u0000${p.value}\u0000${p.action}\u0000${p.dueAt || ''}`;
     const before = new Set(list.map(key));
-    const keep = new Set(rest.map(key));
-    const next = cur.filter((p) => !before.has(key(p)) || keep.has(key(p)));
+    const next = [];
+    for (const p of cur) {
+      if (!before.has(key(p))) next.push(p);
+      else if (rest.has(key(p))) next.push(rest.get(key(p)));
+    }
     await store.set({ pending: SF.encode(next) });
   });
 }
@@ -381,22 +418,47 @@ async function clearMyWords() {
   return { ok: true, removed: list.length };
 }
 
-// 「間違った語」報告。手元ではすぐに無視し、サーバーには「間違い」票を送る
+// 「間違った語」報告。手元ではすぐに無視し、サーバーには「間違い」票を送る。
+// 押し間違えたときに元へ戻せるよう、変えたものを控えておく（undoWrong。ブラウザーを閉じるまで）
 async function reportWrong(words) {
-  const values = (words || []).map((w) => SF.normalize(w)).filter(Boolean);
+  const values = [...new Set((words || []).map((w) => SF.normalize(w)).filter(Boolean))];
   await serial(async () => {
     const { ignoredWords, myWords } = await store.get(['ignoredWords', 'myWords']);
-    const ignored = new Set(SF.decode(ignoredWords, []));
-    values.forEach((v) => ignored.add(v));
-    const mine = SF.decode(myWords, []).filter((w) => !values.includes(w.v));
-    await store.set({ ignoredWords: SF.encode([...ignored]), myWords: SF.encode(mine) });
+    const ignored = SF.decode(ignoredWords, []);
+    const mine = SF.decode(myWords, []);
+    // 前から外していた語は、取り消しても外したままにする
+    const added = values.filter((v) => !ignored.includes(v));
+    await store.set({
+      ignoredWords: SF.encode(ignored.concat(added)),
+      myWords: SF.encode(mine.filter((w) => !values.includes(w.v))),
+    });
+    await chrome.storage.session.set({ wrongUndo: { values, added, mine: mine.filter((w) => values.includes(w.v)) } });
   });
   await addMetrics({ reports: { wrongWord: 1 } });
-  for (const v of values) {
-    if (await takeDailyQuota()) {
-      await report('spoiler', v, 'wrong');
-      await report('related', v, 'wrong');
-    }
+  // 票を入れるのはネタバレ語だけ。FF14の話題の語は運営のリストだけなので、票を送っても何も変わらない
+  for (const v of values) if (await takeDailyQuota()) await report('spoiler', v, 'wrong');
+  return { ok: true };
+}
+
+// 直前の「間違った語」報告を取り消す。自分で登録していた語は、登録も票も元に戻す
+async function undoWrong() {
+  let undo = null;
+  await serial(async () => {
+    undo = (await chrome.storage.session.get('wrongUndo')).wrongUndo;
+    if (!undo) return;
+    await chrome.storage.session.remove('wrongUndo');
+    const { ignoredWords, myWords } = await store.get(['ignoredWords', 'myWords']);
+    const back = (w) => undo.mine.some((m) => m.v === w.v && m.kind === w.kind);
+    await store.set({
+      ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((v) => !undo.added.includes(v))),
+      myWords: SF.encode(SF.decode(myWords, []).filter((w) => !back(w)).concat(undo.mine)),
+    });
+  });
+  if (!undo) return { ok: false };
+  await addMetrics({ reports: { wrongWord: -1 } });
+  for (const v of undo.values) {
+    const mine = undo.mine.some((m) => m.v === v && m.kind === 'spoiler');
+    await report('spoiler', v, mine ? 'add' : 'retract');
   }
   return { ok: true };
 }
@@ -413,10 +475,12 @@ async function markKnown(words) {
   return { ok: true, count: values.length };
 }
 
+// value: 戻す語（いくつかまとめてもよい）。null ならすべて戻す
 async function unmarkKnown(value) {
+  const back = value === null ? null : new Set([].concat(value).map((v) => SF.normalize(v)));
   await serial(async () => {
     const { knownWords } = await store.get('knownWords');
-    const list = SF.decode(knownWords, []).filter((w) => (value === null ? false : w.v !== value));
+    const list = SF.decode(knownWords, []).filter((w) => (back ? !back.has(w.v) : false));
     await store.set({ knownWords: SF.encode(list) });
   });
   return { ok: true };
@@ -427,9 +491,11 @@ async function unmarkKnown(value) {
 async function setAuthor(handle, isFF14) {
   const h = String(handle || '').replace(/^@/, '').toLowerCase();
   if (!/^[a-z0-9_]{1,15}$/.test(h)) return { ok: false, error: 'bad_handle' };
+  let had = false;
   await serial(async () => {
     const { manualAuthors } = await store.get('manualAuthors');
     const m = Object.assign({}, manualAuthors);
+    had = h in m;
     if (isFF14 === null || isFF14 === undefined) delete m[h];
     else m[h] = !!isFF14;
     await store.set({ manualAuthors: m });
@@ -439,6 +505,9 @@ async function setAuthor(handle, isFF14) {
       const res = await report('author', h, isFF14 ? 'add' : 'wrong');
       return { ok: true, reporters: res.reporters };
     }
+  } else if (had) {
+    // 取り消したら、前に送った票も取り下げる（以前は手元だけ戻り、みんなのリストには票が残っていた）
+    await report('author', h, 'retract');
   }
   return { ok: true };
 }
@@ -460,6 +529,9 @@ async function flushRelated() {
   if (!relatedBuffer.size) return;
   const batch = [...relatedBuffer];
   relatedBuffer.clear();
+  // 何件まで控えるかは、自動判定の回数（遠隔設定）に合わせる。
+  // 以前は 3 件で固定だったので、遠隔設定で回数を増やすと、だれも自動判定に届かなくなっていた
+  const need = (await currentConfig()).autoRelatedPosts;
   await serial(async () => {
     const { authorStats } = await store.get('authorStats');
     const s = Object.assign({}, authorStats);
@@ -467,26 +539,25 @@ async function flushRelated() {
     for (const [handle, ids] of batch) {
       let list = s[handle] || [];
       for (const id of ids) {
-        if (list.includes(id) || list.length >= SF_AUTO_LIMIT) continue;
+        if (list.includes(id) || list.length >= need) continue;
         list = list.concat(id);
         changed = true;
       }
       s[handle] = list;
     }
-    if (changed) await store.set({ authorStats: capAuthorStats(s) });
+    if (changed) await store.set({ authorStats: capAuthorStats(s, need) });
   });
 }
-const SF_AUTO_LIMIT = 3;
 // 長く使っても保存が増え続けないよう、数えている人の数に上限を置く（仕様 2.23）。
-// 超えたら、まだ候補になっていない（3 件に届いていない）人から古い順に外す
+// 超えたら、まだ候補になっていない（自動判定の回数に届いていない）人から古い順に外す
 const MAX_AUTHOR_STATS = 3000;
-function capAuthorStats(s) {
+function capAuthorStats(s, need) {
   const keys = Object.keys(s);
   let over = keys.length - MAX_AUTHOR_STATS;
   if (over <= 0) return s;
   for (const k of keys) {
     if (over <= 0) break;
-    if (s[k].length < SF_AUTO_LIMIT) {
+    if (s[k].length < need) {
       delete s[k];
       over--;
     }
@@ -516,6 +587,21 @@ async function hidePost(id) {
   }
   await addMetrics({ reports: { leak: 1 } });
   return { ok: true, reporters: res && res.reporters, published: res && res.published, queued: res && res.queued };
+}
+
+// 「ネタバレが見えた」を取り消す。手元で元に戻し、送った票も取り下げる
+async function unhidePost(id) {
+  let had = false;
+  await serial(async () => {
+    const { manualHidden } = await store.get('manualHidden');
+    const list = Array.isArray(manualHidden) ? manualHidden : [];
+    had = list.includes(id);
+    if (had) await store.set({ manualHidden: list.filter((x) => x !== id) });
+  });
+  if (!had) return { ok: false };
+  await addMetrics({ reports: { leak: -1 } });
+  if (/^[0-9]{1,25}$/.test(String(id))) await report('post', String(id), 'retract');
+  return { ok: true };
 }
 
 // ---------- 計測 ----------
@@ -647,8 +733,10 @@ const handlers = {
   removeMyWord: (m) => removeMyWord(m.value, m.kind),
   clearMyWords: () => clearMyWords(),
   reportWrong: (m) => reportWrong(m.words),
+  undoWrong: () => undoWrong(),
   setAuthor: (m) => setAuthor(m.handle, m.isFF14),
   hidePost: (m) => hidePost(m.id),
+  unhidePost: (m) => unhidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),
   reportPostWrong: async (m) => {
     if (!/^[0-9]{1,25}$/.test(String(m.id || '')) || !(await takeDailyQuota())) return { ok: false };
@@ -702,9 +790,13 @@ const handlers = {
   clearIgnored: () => store.set({ ignoredWords: SF.encode([]) }).then(() => ({ ok: true })),
   // この端末のデータをすべて消す（匿名 ID も作り直す）
   resetAll: async () => {
-    const { settings } = await store.get('settings');
-    await chrome.storage.local.clear();
-    await store.set({ settings: Object.assign({ sendMetrics: false }, settings) });
+    // 途中の書き込みが、消したあとに古い内容を書き戻さないよう、順番待ちに入れて消す
+    relatedBuffer.clear();
+    await serial(async () => {
+      const { settings } = await store.get('settings');
+      await chrome.storage.local.clear();
+      await store.set({ settings: Object.assign({ sendMetrics: false }, settings) });
+    });
     await getUid();
     sync();
     return { ok: true };
