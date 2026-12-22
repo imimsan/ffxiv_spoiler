@@ -44,7 +44,7 @@
 
     <section class="card" id="sec-authors">
       <h2>FF14 勢の手動登録 <span class="count" id="author-count"></span></h2>
-      <p class="sub">ここに登録した人の投稿は、どの強さでも隠します（傘を閉じているあいだを除く）。登録した人のアカウント ID はサーバーに送り、ほかの人の登録もそろうと、みんなのリストに入ります。</p>
+      <p class="sub">ここに登録した人の投稿は、どの強さでも隠します（傘を閉じているあいだを除く）。<span data-until-end>登録した人のアカウント ID はサーバーに送り、ほかの人の登録もそろうと、みんなのリストに入ります。</span></p>
       <ul id="authors" class="list"></ul>
       <form id="author-form" class="form">
         <input type="text" id="author-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="FF14 勢に登録するアカウント ID" />
@@ -68,7 +68,7 @@
 
     <section class="card" id="sec-words">
       <h2>自分が登録したネタバレ語 <span class="count" id="word-count"></span></h2>
-      <p class="sub">語は伏せています。目のボタンで 1 語ずつ表示できます（ネタバレ注意）。「みんなに配布中」はもう配られている語、「確認待ち」はほかの人の登録か、開発者の確認を待っている語です。</p>
+      <p class="sub">語は伏せています。目のボタンで 1 語ずつ表示できます（ネタバレ注意）。<span data-until-end>「みんなに配布中」はもう配られている語、「確認待ち」はほかの人の登録か、開発者の確認を待っている語です。</span></p>
       <ul id="words" class="list"></ul>
       <h3>ネタバレ語を登録する</h3>
       <form id="word-form" class="form">
@@ -111,7 +111,7 @@
       <h2>このパソコンのデータ</h2>
       <ul class="list">
         <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn">隠した投稿を元に戻す</button></li>
-        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn">外した語を元に戻す</button></li>
+        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件<span class="sub hidden" id="ignored-note">自分で登録していた語は戻りません。もう一度登録してください。</span></span><button id="clear-ignored" type="button" class="btn">外した語を元に戻す</button></li>
       </ul>
       <details class="metrics">
         <summary>計測（このパソコンのみ）</summary>

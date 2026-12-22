@@ -103,3 +103,18 @@ test('保存: 隠さない人にしても、サーバーには何も送らない
   assert.deepEqual([plain(h.data.manualAuthors), plain(h.data.trustedAuthors)], [{}, {}]);
   assert.deepEqual(h.reports().map((r) => r.action), ['add', 'retract', 'wrong', 'retract']);
 });
+
+test('保存: 「隠さない」の取り消しは、押す前に戻す（前に選んだ日付も、「FF14 をしていない人」の報告も残す）', async () => {
+  const at = Date.parse('2027-02-20T03:00:00Z');
+  const before = at - 9 * 24 * 60 * 60 * 1000;
+  const h = open({ now: at, data: { trustedAuthors: { friend: before }, manualAuthors: { friend: false, other: false } }, server: () => ({ status: 200, body: { ok: true, reporters: 1, published: false } }) });
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  await h.send({ type: 'setTrusted', handle: 'friend', on: true });
+  assert.deepEqual(plain(h.data.trustedAuthors), { friend: at });
+  await h.send({ type: 'setTrusted', handle: 'friend', on: false, undo: { since: before } });
+  await h.send({ type: 'setTrusted', handle: 'other', on: true });
+  await h.send({ type: 'setTrusted', handle: 'other', on: false, undo: { since: 0 } });
+  assert.deepEqual([plain(h.data.trustedAuthors), plain(h.data.manualAuthors)], [{ friend: before }, { friend: false, other: false }]);
+  await h.advance(9000);
+  assert.equal(h.reports().length, 0);
+});

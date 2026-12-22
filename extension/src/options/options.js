@@ -27,10 +27,11 @@
     b.addEventListener('click', onClick);
     return b;
   }
-  // more: 文のうしろに出すボタン
+  // more: 文のうしろに出すボタン。一覧が伸びて画面の外へ下がっていたら、見えるところまで送る
   function msg(id, text, ok, ...more) {
     $(id).replaceChildren(text, ...more);
     $(id).className = 'msg ' + (ok ? 'ok' : 'ng');
+    $(id).scrollIntoView({ block: 'nearest' });
   }
   // 戻せない操作は、同じ場所でもう一度だけ聞く。1 回目で言葉が変わり、「やめる」が出る（8 秒で元に戻る）
   function askTwice(button, sure, run) {
@@ -212,6 +213,7 @@
       const r = await send(Object.assign({ handle }, message));
       if (!r || !r.ok) return msg(msgId, 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
       $(inputId).value = '';
+      await drawPeople(); // 上の一覧が 1 行伸びてから知らせる
       msg(msgId, done(handle.toLowerCase()), true);
     });
   }
@@ -220,6 +222,7 @@
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
   async function drawWords() {
     const [{ words }, { ended }] = await Promise.all([send({ type: 'listMyWords' }), SF.getSettings()]);
+    document.querySelectorAll('[data-until-end]').forEach((e) => e.classList.toggle('hidden', ended)); // 送ることと、待つことの説明
     $('word-count').textContent = `${words.length} 語`;
     refill($('words'), orNone(words.sort((a, b) => b.t - a.t).map((w) => {
       const [word, eye] = maskedWord(w.label || w.value);
@@ -247,7 +250,8 @@
     e.preventDefault();
     const value = $('word-input').value.trim();
     if (!value) return;
-    if (await addWord({ value })) $('word-input').value = '';
+    // 答えを待っているあいだに次の語を打っていたら、消さない
+    if ((await addWord({ value })) && $('word-input').value.trim() === value) $('word-input').value = '';
   });
   // 言葉は X の上・ポップアップと同じ（texts.js）。取り消しは、下の一覧でいつでもできる
   async function addWord(m) {
@@ -255,6 +259,8 @@
     const r = await send(Object.assign({ type: 'addWord', kind: 'spoiler' }, m));
     const ok = !!r && r.ok;
     const share = ok && r.common ? [btn(T.share, () => addWord({ value: r.word, share: true }))] : [];
+    // 上の一覧が 1 行伸びてから知らせる。保存のすぐあとに描いた一覧は、明日に回したことをまだ知らない
+    if (ok) await drawWords();
     msg('word-msg', ok ? T.say(r, SF.CONFIG.DAILY_LIMIT) : T.failed(r && r.error), ok, ...share);
     return ok;
   }
@@ -299,6 +305,7 @@
     const st = await send({ type: 'getStatus' });
     $('n-hidden').textContent = st.manualHidden;
     $('n-ignored').textContent = st.ignored;
+    $('ignored-note').classList.toggle('hidden', !st.ignored);
     drawMetrics(st.metrics);
   }
   const drawSend = async () => ($('send-metrics').checked = !!(await SF.getSettings()).sendMetrics);
@@ -364,9 +371,10 @@
       drawFeatures();
       drawSend();
     }
-    // 「FF14 をしていない人だと報告」は、みんなのリストにいる人だけに出す
-    if (ch.manualAuthors || ch.trustedAuthors || ch.shared) drawPeople();
-    if (ch.myWords || ch.shared) drawWords();
+    // 「FF14 をしていない人だと報告」は、みんなのリストにいる人だけに出す。配布が終わる日（remoteConfig）が変わったら、
+    // そのボタンも、送る・待っているという説明も変わる
+    if (ch.manualAuthors || ch.trustedAuthors || ch.shared || ch.remoteConfig) drawPeople();
+    if (ch.myWords || ch.pending || ch.shared || ch.remoteConfig) drawWords(); // pending: 「明日から送ります」になるかどうか
     if (ch.knownWords) drawKnown();
     if (ch.manualHidden || ch.ignoredWords) drawData();
   });

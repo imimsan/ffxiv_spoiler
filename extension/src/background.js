@@ -632,7 +632,7 @@ async function removeMyWord(raw, kind) {
   await serial(async () => {
     const { myWords } = await store.get('myWords');
     const list = SF.decode(myWords, []);
-    removed = list.filter((w) => w.v === value && (!kind || w.kind === kind));
+    removed = list.filter((w) => SF.normalize(w.v) === value && (!kind || w.kind === kind)); // 前の版は、「ウ゛」を「ヴ」にそろえずに控えていた
     await store.set(Object.assign({ myWords: SF.encode(list.filter((w) => !removed.includes(w))) }, await reignore(removed)));
   });
   for (const w of removed) if (!w.local) await report(w.kind, w.v, 'retract');
@@ -653,10 +653,13 @@ async function reportWrong(words) {
     // 前から外していた語は、取り消しても外したままにする
     const added = values.filter((v) => !ignored.includes(v));
     await store.set({ ignoredWords: SF.encode(ignored.concat(added)), myWords: SF.encode(all.filter((w) => !mine.includes(w))) });
+    // 同じ語で隠れていた別の投稿で、もう一度押したとき（もう外してあって、何も変わらない）は、はじめに押したときの控えを残す
     const { wrongUndo = [] } = await chrome.storage.session.get('wrongUndo');
-    await chrome.storage.session.set({
-      wrongUndo: wrongUndo.filter((u) => !values.includes(u.v)).concat(values.map((v) => ({ v, added: added.includes(v), mine: mine.filter((w) => w.v === v) }))),
+    const note = values.map((v) => {
+      const now = { v, added: added.includes(v), mine: mine.filter((w) => w.v === v) };
+      return (!now.added && !now.mine.length && wrongUndo.find((u) => u.v === v)) || now;
     });
+    await chrome.storage.session.set({ wrongUndo: wrongUndo.filter((u) => !values.includes(u.v)).concat(note) });
   });
   await addMetrics({ reports: { wrongWord: 1 } });
   // 票を入れるのはネタバレ語だけ。FF14の話題の語は運営のリストだけなので、票を送っても何も変わらない
@@ -669,6 +672,7 @@ const isShared = (w) => w.kind === 'spoiler' && !w.local; // 自分で登録し�
 async function undoWrong(words) {
   const values = cleanWords(words);
   let undo = [];
+  let own = [];
   await serial(async () => {
     const { wrongUndo = [] } = await chrome.storage.session.get('wrongUndo');
     undo = wrongUndo.filter((u) => values.includes(u.v));
@@ -677,14 +681,16 @@ async function undoWrong(words) {
     const { ignoredWords, myWords } = await store.get(['ignoredWords', 'myWords']);
     const mine = undo.flatMap((u) => u.mine);
     const back = (w) => mine.some((m) => m.v === w.v && m.kind === w.kind);
+    const list = SF.decode(myWords, []).filter((w) => !back(w)).concat(mine);
+    own = list.filter(isShared).map((w) => w.v); // 報告したあとで登録し直した語も、登録したままにする
     await store.set({
       ignoredWords: SF.encode(SF.decode(ignoredWords, []).filter((v) => !undo.some((u) => u.v === v && u.added))),
-      myWords: SF.encode(SF.decode(myWords, []).filter((w) => !back(w)).concat(mine)),
+      myWords: SF.encode(list),
     });
   });
   if (!undo.length) return { ok: false };
   await addMetrics({ reports: { wrongWord: -1 } });
-  for (const u of undo) await report('spoiler', u.v, u.mine.some(isShared) ? 'add' : 'retract');
+  for (const u of undo) await report('spoiler', u.v, own.includes(u.v) ? 'add' : 'retract');
   return { ok: true };
 }
 
@@ -748,7 +754,7 @@ async function setAuthor(handle, isFF14) {
 }
 
 // 「この人は隠さない」（自分だけ）。このパソコンに控えるだけで、サーバーには何も送らない。選んだ時刻も控える（judge.js の trustOf）
-async function setTrusted(handle, on) {
+async function setTrusted(handle, on, undo) {
   const h = cleanHandle(handle);
   if (!h) return { ok: false, error: 'bad_handle' };
   let had = false;
@@ -757,9 +763,10 @@ async function setTrusted(handle, on) {
     const t = Object.assign({}, trustedAuthors);
     const m = Object.assign({}, manualAuthors);
     if (on) t[h] = Date.now();
+    else if (undo && undo.since > 0) t[h] = undo.since; // 選び直しの取り消し。前に選んだ日付へ戻す
     else delete t[h];
     // 隠さない人にしたら、自分でした「FF14 勢に登録」は終わり。隠すように戻したら、「FF14 をしていない人」の報告も終わり
-    had = m[h] === !!on;
+    had = !undo && Object.hasOwn(m, h) && m[h] === !!on;
     if (had) delete m[h];
     await store.set({ trustedAuthors: t, manualAuthors: m });
   });
@@ -1013,7 +1020,7 @@ const handlers = {
   reportWrong: (m) => reportWrong(m.words),
   undoWrong: (m) => undoWrong(m.words),
   setAuthor: (m) => setAuthor(m.handle, m.isFF14),
-  setTrusted: (m) => setTrusted(m.handle, m.on),
+  setTrusted: (m) => setTrusted(m.handle, m.on, m.undo),
   hidePost: (m) => hidePost(m.id),
   unhidePost: (m) => unhidePost(m.id),
   reportOverhide: () => addMetrics({ reports: { overhide: 1 } }).then(() => ({ ok: true })),

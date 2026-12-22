@@ -247,6 +247,39 @@ test('自分で登録した語を「間違い」にして取り消すと、登�
   assert.deepEqual(h.reports().map((r) => r.action), ['add', 'wrong', 'add']);
 });
 
+test('同じ語で隠れていた別の投稿でも「間違い」を押してから取り消すと、その語でまた隠す（登録も票も戻る）', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWord', value: 'ヴァルド' });
+  const mine = words(h, 'myWords');
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  await h.send({ type: 'undoWrong', words: ['ヴァルド'] });
+  assert.deepEqual([words(h, 'ignoredWords'), words(h, 'myWords')], [[], mine]);
+  assert.equal(h.reports().at(-1).action, 'add');
+});
+
+test('「間違い」のあとで登録し直した語は、取り消しを押しても、登録も票も残す', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'reportWrong', words: ['ヴァルド'] });
+  await h.send({ type: 'addWord', value: 'ヴァルド' });
+  await h.send({ type: 'undoWrong', words: ['ヴァルド'] });
+  assert.deepEqual(words(h, 'myWords').map((w) => w.v), ['ヴァルド']);
+  assert.equal(h.reports().at(-1).action, 'add');
+});
+
+test('濁点を別の字で書いた語（ウ゛）も、登録・「この語を外す」・取り消しができる。以前の版が残した形も消せる', async () => {
+  const h = open({ server: () => OK });
+  await h.send({ type: 'addWord', value: 'ウ゛ァルド' });
+  assert.deepEqual(words(h, 'myWords').map((w) => w.v), ['ヴァルド']);
+  assert.equal((await h.send({ type: 'removeMyWord', value: 'ウ゛ァルド' })).removed, 1);
+  assert.deepEqual(h.reports().map((r) => [r.value, r.action]), [['ヴァルド', 'add'], ['ヴァルド', 'retract']]);
+  // 0.2.5 は、「ウ」と濁点に分かれたまま保存していた
+  const old = { v: 'ヴァルド'.normalize('NFD'), kind: 'spoiler', t: 1 };
+  h.data.myWords = h.SF.encode([old]);
+  assert.equal((await h.send({ type: 'removeMyWord', value: old.v })).removed, 1);
+  assert.deepEqual(words(h, 'myWords'), []);
+});
+
 test('「ネタバレが見えた」は 8 秒待ってから送る。待っているあいだに取り消せば、票は出ない', async () => {
   const h = open({ server: () => OK, data: { manualHidden: ['5'] } });
   await h.send({ type: 'hidePost', id: '901' });

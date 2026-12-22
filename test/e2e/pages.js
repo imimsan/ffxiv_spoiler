@@ -102,7 +102,44 @@ const { launch } = require('./harness.js');
     await until(async () => (await buttons()) === '隠すように戻す', '隠さない人');
     await h.sw.evaluate(() => chrome.storage.local.set({ shared: { version: 3, spoiler: SF.encode([]), related: SF.encode([]), authors: SF.encode(['tomo_ff']), posts: SF.encode([]), counts: {}, fetchedAt: Date.now() } }));
     await until(async () => (await buttons()) === 'FF14 をしていない人だと報告・隠すように戻す', '報告のボタンが出る');
-    await h.sw.evaluate(() => chrome.storage.local.remove(['trustedAuthors', 'shared']));
+    // 語の登録: 答えを待っているあいだに打った次の語は消さない。知らせが出たときには、一覧にも入っている
+    await opt.evaluate(() => {
+      const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = async (m) => {
+        const r = await real(m);
+        if (m.type === 'addWord') await new Promise((done) => setTimeout(done, 500));
+        return r;
+      };
+    });
+    await opt.fill('#word-input', 'ヴァルドの塔');
+    await opt.press('#word-input', 'Enter');
+    await opt.fill('#word-input', 'ミルシェの城');
+    await until(async () => /ヴァルドの塔/.test(await opt.textContent('#word-msg')), '登録の知らせ');
+    assert.equal(await opt.inputValue('#word-input'), 'ミルシェの城');
+    assert.equal(await opt.$$eval('#words li button', (a) => a.filter((b) => b.textContent === '取り消す').length), 1);
+    await opt.press('#word-input', 'Enter');
+    await until(async () => (await opt.inputValue('#word-input')) === '', '送った語は、欄から消える');
+    // 今日の分を超えて明日に回したかどうかは、語を保存したあとで決まる。ほかの画面で登録したときも、一覧に映る
+    const states = () => opt.$$eval('#words .badge', (a) => a.map((b) => b.textContent).join('・'));
+    assert.equal(await states(), '確認待ち・確認待ち');
+    await h.sw.evaluate(async () => {
+      const { pending } = await chrome.storage.local.get('pending');
+      await chrome.storage.local.set({ pending: SF.encode(SF.decode(pending, []).map((p) => Object.assign(p, { dueAt: Date.now() + 86400000 }))) });
+    });
+    await until(async () => (await states()) === '明日から送ります・明日から送ります', '明日に回したこと');
+    // 「間違い」と報告した自分の語は、「外した語を元に戻す」では戻らない。押す前に、そう書いておく
+    assert.ok(await opt.isHidden('#ignored-note'));
+    await h.sw.evaluate(() => reportWrong(['ミルシェの城']));
+    await until(() => opt.isVisible('#ignored-note'), '戻らないものの説明');
+    await opt.click('#clear-ignored');
+    await until(() => opt.isHidden('#ignored-note'), '説明が消える');
+    // 語の配布が終わったら、「みんなに送る」「確認待ち」の説明も、報告のボタンも出さない
+    const promises = () => opt.$$eval('[data-until-end]', (a) => a.filter((e) => e.checkVisibility()).length);
+    assert.ok(await promises());
+    await h.sw.evaluate(() => chrome.storage.local.set({ remoteConfig: { version: 'x', body: { earlyAccessDate: '2020-01-01', releaseDate: '2020-01-05', endDate: new Date(Date.now() - 86400000).toISOString() } } }));
+    await until(async () => (await promises()) === 0, '終わったあとの説明');
+    await until(async () => (await buttons()) === '隠すように戻す', '終わったあとの報告のボタン');
+    await h.sw.evaluate(() => chrome.storage.local.remove(['remoteConfig', 'myWords', 'ignoredWords', 'trustedAuthors', 'shared']));
     // メニューで選んだ欄に印が付く（画面の上まで送れない、終わりのほうの欄でも）
     const marked = () => opt.textContent('.toc [aria-current]');
     for (const name of ['クリアしたら読む', 'データ']) {
