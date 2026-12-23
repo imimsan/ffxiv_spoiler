@@ -9,7 +9,7 @@
 
   // host: { ctx(), sel(), own（自分の部品の目印）, isOpen(id), fresh(article), resultOf(id), reveal(id, 案内した理由), peek(id, 案内した理由) }
   SF.makeGuard = function makeGuard(host) {
-    const { el, button, icon, cover: ticket } = SF.dom;
+    const { FIELD, el, button, icon, cover: ticket } = SF.dom;
     const T = SF.TEXT;
     const { HIDE, SHOW } = SF.ACTION;
     const html = document.documentElement;
@@ -25,7 +25,7 @@
     const opened = new Set(); // 「表示する」を押した行（X が描き直しても、隠し直さない）
     // 見にいかないところ: 投稿（content.js が見る）・自分で書く欄・左のメニュー・自分の部品
     const skip = () =>
-      `${host.sel().article}, input, textarea, [contenteditable="true"], [role="textbox"], head, script, style, noscript, nav, header[role="banner"], ${host.own}`;
+      `${host.sel().article}, ${FIELD}, head, script, style, noscript, nav, header[role="banner"], ${host.own}`;
     // 見にいかないページ: 自分の設定と下書き、知っている人とのやりとり、ログイン
     const MINE = /^\/(settings|messages|i\/chat|i\/flow|login|logout|compose\/post\/unsent)(\/|$)/;
     const mine = () => MINE.test(location.pathname);
@@ -63,6 +63,13 @@
       return line && !line.querySelector(S) ? line : n;
     }
     const keyOf = (n, S) => SF.normalize(textOf(n, S)).slice(0, 400);
+    // 自分がいま書いている文か。X は、入力欄に打った文字を、入力欄の外の面にも描く。そこを隠すと、自分の文が読めなくなる。
+    // 面には、高さをそろえるための空白や見えない字が足されていることがあるので、文字と数字だけで比べる
+    const bare = (x) => SF.normalize(x).replace(/[^\p{L}\p{N}]+/gu, '');
+    function typing(n, S) {
+      const t = bare(textOf(n, S));
+      return !!t && [...document.querySelectorAll(FIELD)].some((f) => f.type !== 'password' && bare(typeof f.value === 'string' ? f.value : f.textContent).includes(t));
+    }
     function cover(n, S) {
       const u = lineOf(n, S);
       // 投稿や入力欄ごと消すことはしない
@@ -71,7 +78,7 @@
       // X が文字を入れ直すと、足したボタンが消えることがある。そのときは付け直す
       if (outer && (outer !== u || u.querySelector(':scope > .sf-stray'))) return;
       const key = keyOf(u, S);
-      if (opened.has(key)) return;
+      if (opened.has(key) || typing(u, S)) return;
       u.dataset.sfStray = 'hide';
       const b = el('button', key.length > 160 ? 'sf-stray sf-long' : 'sf-stray');
       b.type = 'button';
@@ -94,7 +101,7 @@
       const top = was || n;
       if (top.closest(S)) return;
       const t = textOf(top, S);
-      if (was && !words(t)) uncover(was);
+      if (was && (!words(t) || typing(was, S))) uncover(was);
       shots(n);
       if (t.length > 2 && words(t)) find(top, S);
     }
@@ -272,6 +279,13 @@
       dirty.add(html);
       recheck();
     }
+    // 入力欄に文字を打った: 書いている文を先に隠していたら、もどす
+    function typed() {
+      const list = document.querySelectorAll('[data-sf-stray]');
+      if (!list.length) return;
+      const S = skip();
+      list.forEach((u) => typing(u, S) && uncover(u));
+    }
     // その投稿の出し方が変わった。開いている投稿なら、題名と拡大表示も合わせる（ほかの投稿では何もしない）
     function sync(id) {
       if (id !== realOf && !location.pathname.includes(id)) return;
@@ -311,7 +325,7 @@
       }
     };
     // touch: 投稿の外で足された・変わった要素（監視から）
-    const api = { url, title, late, touch: (n) => dirty.add(n), run, recheck, refresh, sync, changed, stop };
+    const api = { url, title, late, mine, touch: (n) => dirty.add(n), run, recheck, refresh, typed, sync, changed, stop };
     return Object.fromEntries(Object.entries(api).map(([k, fn]) => [k, safe(k, fn)]));
   };
 })(globalThis);

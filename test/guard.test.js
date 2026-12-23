@@ -49,6 +49,32 @@ test('投稿の外: 投稿と同じ行にある文字も隠す（投稿だけの
   assert.equal(d.querySelectorAll('.sf-stray').length, 1);
 });
 
+// 新しい X の投稿欄は、文字の見えない textarea と、同じ文字を描いた面の組。面は入力欄ではないので、書いている文が 1 行のカバーで隠れていた（2026-12-23 の報告）
+test('投稿の外: 自分がいま書いている文は、入力欄の外に描かれていても隠さない。ほかの人の文は隠す', async () => {
+  const h = await open({
+    html: html('ホーム / X', `<div role="dialog"><div><div id="m" dir="auto" aria-hidden="true"></div><textarea id="t" aria-label="いまどうしてる？"></textarea></div><button>ポスト</button></div>
+      <div id="p" contenteditable="plaintext-only"><div>ヴァルドだった</div></div><div dir="auto" id="o">ヴァルドがよかったと言う人が続出</div>`),
+  });
+  const $ = (s) => h.w.document.querySelector(s);
+  const type = (v) => {
+    $('#t').value = v;
+    $('#m').textContent = `${v}\u200b`; // 高さをそろえるための、見えない字が付く
+    $('#t').dispatchEvent(new h.w.Event('input', { bubbles: true }));
+  };
+  assert.ok(await wait(() => $('#o').dataset.sfStray), 'ほかの人の文は隠す');
+  type('ヴァルドがよかった');
+  await sleep(600);
+  assert.equal($('#m').dataset.sfStray, undefined, '書いている文は隠さない');
+  assert.equal($('#p').querySelector('[data-sf-stray]'), null, '文字だけを書ける欄も入力欄');
+  assert.equal($('#o').dataset.sfStray, 'hide', '書いた語が入っていても、ほかの人の文は隠れたまま');
+  // 面のほうが先に描かれて隠したときも、打った文字が欄に入ったらもどす
+  $('#t').value = '';
+  $('#m').textContent = 'ヴァルドの続き';
+  assert.ok(await wait(() => $('#m').dataset.sfStray), '欄にない文なら隠す');
+  type('ヴァルドの続き');
+  assert.ok(await wait(() => !$('#m').dataset.sfStray && !$('#m').querySelector('.sf-stray')), 'もどす');
+});
+
 test('投稿の外: 設定・メッセージの画面には手を付けない', async () => {
   for (const url of ['https://x.com/settings/muted_keywords', 'https://x.com/messages/1-2', 'https://x.com/i/chat/1']) {
     const h = await open({ url, html: html('X', `<div dir="auto" id="a">ヴァルド</div>${post('1', 'neko', 'ヴァルドの話')}`) });

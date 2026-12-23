@@ -26,6 +26,13 @@
     return b;
   }
 
+  // ---------- 文字を書く欄 ----------
+  // 新しい X の投稿欄は、文字の見えない textarea と、その上に同じ文字を描いた面の組。面のほうは、入力欄の目印を持たない
+  const LONG = 'textarea, [contenteditable]:not([contenteditable="false"])'; // 長い文を書く欄
+  const FIELD = `${LONG}, input, [role="textbox"]`;
+  // 書いてある文字。textarea と input は、画面の文字（textContent）ではなく value にある
+  const written = (f) => (typeof f.value === 'string' ? f.value : f.innerText || f.textContent || '');
+
   // 投稿のクリックで詳細ページに飛ばないようにする
   function stopClicks(node) {
     node.addEventListener('click', (ev) => {
@@ -140,5 +147,5 @@
     return box;
   }
 
-  SF.dom = { el, button, stopClicks, icon, disc, words, row, cover, mediaCover, openBar, withFix };
+  SF.dom = { LONG, FIELD, written, el, button, stopClicks, icon, disc, words, row, cover, mediaCover, openBar, withFix };
 })(globalThis);

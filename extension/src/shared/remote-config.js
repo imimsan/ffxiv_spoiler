@@ -39,9 +39,9 @@
         'section:is(aside *):has(a[href^="/i/trending/"], a[href*="src=trend_click"]), li[data-index] [role="link"]:is([data-href^="/i/trending/"], [data-href^="/search?"])',
       // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）
       homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
-      // 投稿を書く欄（仕様 2.21）
+      // 投稿を書く欄（仕様 2.21）。新しい X では、目印のない textarea。ここに当たらなくても、「ポストする」のボタンと組になっている欄は、content.js が見つける
       compose:
-        '[data-testid^="tweetTextarea_"][contenteditable="true"], [contenteditable="true"][aria-label="いまどうしてる？"], [contenteditable="true"][aria-label="What\'s happening?"]',
+        '[data-testid^="tweetTextarea_"][contenteditable="true"], :is(textarea, [contenteditable="true"]):is([aria-label="いまどうしてる？"], [placeholder="いまどうしてる？"], [aria-label="返信をポスト"], [placeholder="返信をポスト"], [aria-label^="What"][aria-label$="s happening?"], [aria-label="Post your reply"])',
       // 判定の届かない「おすすめユーザー」などの枠。ホームと話題を検索でだけ隠す（仕様 2.21）
       recommend:
         '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',

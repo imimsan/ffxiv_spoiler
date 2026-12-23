@@ -879,6 +879,13 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
 }
+/* 新しい X の投稿欄: 書く欄とボタンの段のあいだに、箱の幅いっぱいで置く */
+.sf-compose.sf-wide {
+  flex: none;
+  align-self: stretch;
+  grid-column: 1 / -1;
+  margin: 4px 12px 8px;
+}
 .sf-compose .sf-btn.sf-small {
   min-height: 36px;
 }

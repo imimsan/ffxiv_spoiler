@@ -2028,7 +2028,7 @@
     const len = [...SF.normalize(text)].length;
     if (len < SF.MIN_USER_WORD_LENGTH || len > SF.MAX_WORD_LENGTH) return null;
     const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
-    if (!node || node.closest(`${OWN}, input, textarea, [contenteditable="true"]`)) return null;
+    if (!node || node.closest(`${OWN}, ${D.FIELD}`)) return null;
     return { text, rect: sel.getRangeAt(0).getBoundingClientRect() };
   }
 
@@ -2219,10 +2219,13 @@
   const composeOk = new WeakMap(); // 入力欄 → 「このままでいい」と答えた語
   listen(document, 'input',
     (ev) => {
-      const box = ev.target instanceof Element && sel.compose ? ev.target.closest(sel.compose) : null;
+      const box = ev.target instanceof Element && ev.target.closest(sel.compose ? `${sel.compose}, ${D.LONG}` : D.LONG);
       if (!box) return;
       clearTimeout(composeTimer);
-      composeTimer = setTimeout(() => checkCompose(box), 350);
+      composeTimer = setTimeout(() => {
+        guard.typed();
+        checkCompose(box);
+      }, 350);
     },
     true
   );
@@ -2231,58 +2234,83 @@
   const composing = new Map(); // 案内を出した入力欄 → その案内
   function tidyCompose() {
     for (const [box, n] of composing) {
-      if (!stopped && features.compose && box.isConnected && (box.textContent || '').trim()) continue;
+      if (!stopped && features.compose && box.isConnected && D.written(box).trim()) continue;
       n.remove();
       composeOk.delete(box);
       composing.delete(box);
     }
   }
-  function composeNotice(box) {
-    const host = box.closest('[data-testid$="_label"]') || box.parentElement;
-    let n = host.nextElementSibling;
-    if (n && n.classList.contains('sf-compose')) return n;
-    n = stopClicks(el('div', 'sf-compose'));
-    n.setAttribute('role', 'status');
-    host.insertAdjacentElement('afterend', n);
-    return n;
+  // 投稿を書く欄なら、その欄と「ポストする」をまとめている箱。メッセージや検索の欄なら null。
+  // 新しい X の投稿欄には目印がないので、いちばん近い「ポストする」「返信」のボタンで見分ける
+  const SEND = /^(?:(?:すべて)?ポスト(?:する)?|返信(?:する)?|予約(?:設定|する)?|post(?: all)?|reply|schedule)$/i;
+  function composerOf(box) {
+    const send = (b) => (SEND.test(b.textContent.trim()) || SEND.test(b.getAttribute('aria-label') || '')) && !b.closest(`nav, header, a, [role="tablist"], ${OWN}`);
+    for (const b of document.querySelectorAll('button, [role="button"]')) {
+      if (!send(b)) continue;
+      let p = b.parentElement;
+      while (p && !p.querySelector(D.LONG)) p = p.parentElement;
+      // 投稿の中のボタンは、その投稿の中の欄（返信の欄）とだけ組にする。画面ぜんたいに届いたら、その「ポストする」は別の欄のもの
+      const post = b.closest(sel.article);
+      if (p && p.contains(box) && !(post && !post.contains(p)) && !p.matches('body, html') && !p.querySelector('nav, main, [role="main"], [role="banner"]')) return p;
+    }
+    return null;
+  }
+  // 案内を、書く欄のすぐ下に置く。横並びの箱の中などで、欄の下に広く置けないときは、外側へ 1 つずつずらす
+  function placeNotice(n, box, area) {
+    const label = box.closest('[data-testid$="_label"]');
+    let host = label || box.parentElement;
+    if (!label && area) {
+      n.classList.add('sf-wide');
+      while (host.parentElement !== area && area.contains(host.parentElement)) host = host.parentElement;
+    }
+    for (let i = 0; host && host !== document.body && i < 4; i++, host = host.parentElement) {
+      host.insertAdjacentElement('afterend', n);
+      const at = n.getBoundingClientRect();
+      if (!at.width || (at.width >= 220 && at.top >= box.getBoundingClientRect().bottom - 8)) return; // 大きさが読めない画面では、はじめの場所のまま
+    }
   }
   function checkCompose(box) {
-    const old = (() => {
-      const host = box.closest('[data-testid$="_label"]') || box.parentElement;
-      const n = host && host.nextElementSibling;
-      return n && n.classList.contains('sf-compose') ? n : null;
-    })();
-    const text = SF.normalize(box.innerText || '');
+    const area = composerOf(box);
+    const known = (sel.compose && box.matches(sel.compose)) || (location.pathname.startsWith('/compose/post') && box.closest('[role="dialog"]'));
+    if ((!area && !known) || guard.mine()) return;
+    const raw = D.written(box);
+    let old = composing.get(box);
+    if (old && !old.isConnected) old = null; // X が描き直して、消えた
+    const text = SF.normalize(raw);
     let hit = null;
     let words = [];
-    if (ctx && !stopped && features.compose && text && !SF.hasCare(box.innerText || '', text)) {
+    if (ctx && !stopped && features.compose && text && !SF.hasCare(raw, text)) {
       if ((words = SF.matchWords(text, ctx.spoilerWords, ctx.ignoredWords)).length) hit = 'ネタバレ語';
-      else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords, box.innerText)).length) hit = 'FF14の話題の語';
+      else if ((words = SF.matchWords(text, ctx.relatedWords, ctx.ignoredWords, raw)).length) hit = 'FF14の話題の語';
     }
     // 「このままでいい」は、そのとき入っていた語で覚える（1 文字打つたびに聞き直さない）。書き終えて空になったら忘れる
     if (!text) composeOk.delete(box);
     const ok = composeOk.get(box);
     if (!hit || (ok && words.every((w) => ok.has(w)))) {
-      if (old) old.remove();
+      if (old) old.remove(); // 欄は覚えておく（送って空になったら、「このままでいい」を忘れるため）
       return;
     }
     if (old && old.dataset.sfHit === hit) return; // 同じ案内を出しているあいだは、作り直さない（読み上げのくり返しを防ぐ）
-    const n = composeNotice(box);
+    const n = old || stopClicks(el('div', 'sf-compose'));
+    n.setAttribute('role', 'status');
     n.dataset.sfHit = hit;
     n.textContent = '';
     // 押したときに入っている語（案内を出したあとに、別の語を書き足しているかもしれない）
     const foundNow = () => {
-      const now = SF.normalize(box.innerText || '');
-      return SF.matchWords(now, ctx.spoilerWords, ctx.ignoredWords).concat(SF.matchWords(now, ctx.relatedWords, ctx.ignoredWords, box.innerText));
+      const now = D.written(box);
+      return SF.matchWords(SF.normalize(now), ctx.spoilerWords, ctx.ignoredWords).concat(SF.matchWords(SF.normalize(now), ctx.relatedWords, ctx.ignoredWords, now));
     };
     const add = button('タグを付ける', () => {
       box.focus();
-      const r = document.createRange();
-      r.selectNodeContents(box);
-      r.collapse(false);
-      const s = getSelection();
-      s.removeAllRanges();
-      s.addRange(r);
+      if (typeof box.value === 'string') box.setSelectionRange(box.value.length, box.value.length);
+      else {
+        const r = document.createRange();
+        r.selectNodeContents(box);
+        r.collapse(false);
+        const s = getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      }
       document.execCommand('insertText', false, ' #ネタバレ注意');
       n.remove();
     }, 'primary');
@@ -2293,6 +2321,7 @@
       box.focus(); // 続けて書けるように（焦点がページに落ちると、打った字が X のショートカットになる）
     }, 'small');
     n.append(D.disc(icon('logo')), D.words(`${hit}が入っています`, '「#ネタバレ注意」を付けますか？'), D.row([keep, add]));
+    if (!old) placeNotice(n, box, area);
     composing.set(box, n);
   }
 
