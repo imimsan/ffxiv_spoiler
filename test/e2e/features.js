@@ -79,7 +79,7 @@ async function main() {
     // 1 クリック登録 → 8 秒後にネタバレ語として送られる（種類の切り替えはない。2026-12-20）
     await select(p, 0, W1);
     await p.click('.sf-sel-icon');
-    await p.waitForSelector('.sf-toast');
+    await p.waitForSelector('.sf-toast:has-text("登録しました")'); // はじめてのお知らせが、まだ出ていることがある
     console.log('通知:', await p.textContent('.sf-toast'));
     st = await u.storage();
     assert.ok(SF_decode(st.pending).some((x) => x.dueAt && x.kind === 'spoiler'));
@@ -103,7 +103,7 @@ async function main() {
     // 表示する → この語を外す（自分だけ） → 再読み込みしても隠れない
     await p.click(`${second} >> .sf-ph button:has-text("表示する")`);
     // 開いたあとの帯の理由は、作る側の呼び名（確定語）ではなく、何が起きたかを言う文（2026-12-20）
-    assert.match(await p.textContent(`${second} >> .sf-revealbar`), /^ネタバレとして登録された語が入っていたため、隠していました/);
+    assert.match(await p.textContent(`${second} >> .sf-revealbar`), /^(色を付けた|ネタバレ)語で隠していました/);
     await p.click(`${second} >> .sf-revealbar button:has-text("この語を外す")`);
     await p.waitForTimeout(500);
     st = await u.storage();

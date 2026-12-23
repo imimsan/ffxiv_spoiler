@@ -1,9 +1,11 @@
 // 使い方ガイド（site/guide.html）の画面写真を作る: node test/e2e/guide-shots.js
 // 本物の拡張機能を、X をまねたページで動かして撮る。語・人の名前はすべて架空（ネタバレ語の例は「ヴァルド」）。
 // 拡張機能の見た目を変えたら、これを実行して写真を撮り直す。
+process.env.TZ = 'Asia/Tokyo'; // 海外のサーバーで撮っても、日付が日本とずれないように
 const fs = require('node:fs');
 const path = require('node:path');
 const { launch, serveSite } = require('./harness.js');
+const A = require('./art.js');
 
 const OUT = path.join(__dirname, '../../site/guide');
 const SITE = 'http://localhost:8788';
@@ -11,7 +13,7 @@ const TWEETS = [
   { id: '201', handle: 'neko_gohan', name: 'ねこごはん', text: '今日のお昼はオムライスにしました。卵がうまく巻けた🍳' },
   { id: '202', handle: 'sora_mog', name: 'そら', text: 'クリアした！ヴァルドのところで泣いた', time: '5分' },
   { id: '203', handle: 'hikaru_tiamat', name: 'ひかる@Tiamat', text: '今日のスクショ', media: '#3a6ea5, #c0d6df' },
-  { id: '204', handle: 'kumo_photo', name: 'くも@写真', text: '朝の空がきれいだった', media: '#ffb703, #fb8500' },
+  { id: '204', handle: 'kumo_photo', name: 'くも@写真', text: '朝の空がきれいだった', media: '#86a8dc, #cdd3ec 42%, #f5dccf 72%, #ffcf9e', art: ' ' },
   { id: '205', handle: 'gil_choja', name: 'ギル長者', text: '新ジョブ楽しい！ #FF14' },
   { id: '206', handle: 'yasashii_hito', name: 'やさしい人', text: '今夜の感想まとめ #ネタバレ注意' },
 ];
@@ -23,6 +25,18 @@ async function main() {
   const newPage = async (w, ht) => {
     const p = await h.ctx.newPage();
     await p.setViewportSize({ width: w, height: ht });
+    return p;
+  };
+  // 文字はサイトの書体にそろえる（撮るパソコンに入っている書体で見た目が変わらないように）。
+  // 検証用ページの絵文字のボタンの行は、本物の X と見た目が違うので写さない
+  const openX = async (w, ht) => {
+    const p = await newPage(w, ht);
+    await p.goto('https://x.com/home');
+    await p.addStyleTag({
+      content: `${A.FONTS}*{font-family:"Inter","Zen",sans-serif!important}
+      .actions,.head-btns .hb:first-child{display:none!important}article{padding-block:14px!important}
+      [data-testid="tweetTextarea_0"]{outline:none!important;border:0!important;font-size:20px!important;padding:14px 16px!important}`,
+    });
     return p;
   };
   try {
@@ -45,15 +59,15 @@ async function main() {
     await save(wel.locator('.pin-steps'), 'pin.jpg');
     await wel.close();
 
-    // 2. ポップアップ
+    // 2. ポップアップ（数は、しばらく使った人の画面にする）
+    await h.sw.evaluate(() => chrome.storage.local.set({ hits: 128 }));
     const pop = await newPage(380, 600);
     await pop.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
     await pop.waitForTimeout(600);
     await save(pop, 'popup.jpg', { fullPage: true });
 
     // 3. 隠れた投稿と画像（レベル 3）
-    const x = await newPage(1100, 1300);
-    await x.goto('https://x.com/home');
+    const x = await openX(1100, 1300);
     await x.waitForTimeout(2000);
     const main = await x.locator('main').boundingBox();
     const first = await x.locator('article').first().boundingBox();
@@ -75,22 +89,23 @@ async function main() {
     await x.keyboard.press('Escape');
     await x.click('.head');
 
-    // 5. 書くときの注意
-    await x.goto('https://x.com/home');
-    await x.waitForTimeout(1500);
-    await x.click('[data-testid="tweetTextarea_0"]');
-    await x.keyboard.type('クリアした！ヴァルドのところで泣いた');
-    await x.waitForSelector('.sf-compose');
-    await x.waitForTimeout(300);
-    const box = await x.locator('[data-testid="tweetTextarea_0"]').boundingBox();
-    const note = await x.locator('.sf-compose').boundingBox();
-    await save(x, 'compose.jpg', { clip: { x: main.x, y: box.y - 10, width: main.width, height: note.y + note.height - box.y + 20 } });
     await x.close();
+
+    // 5. 書くときの注意
+    const xc = await openX(1100, 1300);
+    await xc.waitForTimeout(1500);
+    await xc.click('[data-testid="tweetTextarea_0"]');
+    await xc.keyboard.type('クリアした！ヴァルドのところで泣いた');
+    await xc.waitForSelector('.sf-compose');
+    await xc.waitForTimeout(300);
+    const box = await xc.locator('[data-testid="tweetTextarea_0"]').boundingBox();
+    const note = await xc.locator('.sf-compose').boundingBox();
+    await save(xc, 'compose.jpg', { clip: { x: main.x, y: box.y - 4, width: main.width, height: note.y + note.height - box.y + 18 } });
+    await xc.close();
 
     // 6. X で文字を選んで登録（クリア済み・オフ）
     await h.setLevel(0);
-    const xs = await newPage(1100, 900);
-    await xs.goto('https://x.com/home');
+    const xs = await openX(1100, 900);
     await xs.waitForTimeout(1500);
     await xs.evaluate(() => {
       const t = [...document.querySelectorAll('[data-testid="tweetText"]')].find((n) => n.textContent.includes('ヴァルド'));
@@ -110,15 +125,23 @@ async function main() {
     await save(xs, 'select.jpg', { clip: { x: m2.x, y: Math.max(0, icon.y - 70), width: m2.width, height: 200 } });
     await xs.close();
 
-    // 7. ポップアップ（オフ・クリアしたら読む）
-    await h.sw.evaluate(() =>
-      chrome.storage.local.set({ readLater: [{ id: '206', handle: 'yasashii_hito', reason: 'care', t: Date.now() }] })
-    );
+    // 7. ポップアップ（「ストーリーをクリアした」を選んだあと）。この画面は始まる前には出ないので、発売から 6 日目の設定で撮る
+    await h.sw.evaluate(async () => {
+      const at = (days) => new Date(Date.now() + days * 864e5).toISOString();
+      const { settings } = await chrome.storage.local.get('settings');
+      const readLater = Array.from({ length: 24 }, (_, i) => ({ id: String(300 + i), h: 'yasashii_hito', r: 'care', t: Date.now() }));
+      await chrome.storage.local.set({
+        remoteConfig: { version: 1, body: { earlyAccessDate: at(-9), releaseDate: at(-5), endDate: at(23) } },
+        readLater,
+        settings: { ...settings, level: 0, clearedAt: Date.now(), offUntil: null },
+      });
+    });
     const pop2 = await newPage(380, 600);
     await pop2.goto(`chrome-extension://${h.extId}/src/popup/popup.html`);
     await pop2.waitForTimeout(600);
     await save(pop2, 'popup-off.jpg', { fullPage: true });
     await pop2.close();
+    await h.sw.evaluate(() => chrome.storage.local.remove('remoteConfig'));
 
     // 8. 設定ページの「自分が登録したネタバレ語」
     const opt = await newPage(1000, 900);

@@ -76,11 +76,12 @@
       const pong = await send(id, { type: 'ping' });
       if (pong && pong.ok) {
         activeId = id;
+        if (window.SF_STATE) SF_STATE.setConnected();
         return { state: 'connected', pong };
       }
     }
     const ua = navigator.userAgent;
-    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.userAgentData && navigator.userAgentData.mobile);
+    const mobile = window.SF_STATE ? SF_STATE.phone : /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
     const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands) || /Chrome\//.test(ua);
     if (mobile || !chromium) return { state: 'unsupported' };
     // chrome.runtime がページに見えているのは、このサイトに話しかけてよいと書いた拡張機能が入っているとき
@@ -91,7 +92,7 @@
   window.SF_EXT = {
     detect,
     call,
-    // ストアのページがまだないとき（公開前）は false
-    storeReady: ID_RE.test(cfg.EXTENSION_ID),
+    // ストアから入れられるようになる前（ID が決まっていない・審査中）は false
+    storeReady: !!(window.SF_STATE && SF_STATE.storeReady),
   };
 })();

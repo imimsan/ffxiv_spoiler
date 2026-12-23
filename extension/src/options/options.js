@@ -1,4 +1,4 @@
-// 設定ページ: レベル、FF14 勢の手動登録、自分の語、端末のデータ（デザイン案 A・仕様 2.16）
+// 設定ページ: 守りの強さ、FF14 勢の手動登録、隠さない人、自分の語、このパソコンのデータ（仕様 2.16）
 (async function () {
   const SF = globalThis.SF;
   const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@
     e.textContent = text;
     return e;
   }
-  function btn(text, onClick, cls = 'btn mini') {
+  function btn(text, onClick, cls = 'btn') {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = cls;
@@ -27,9 +27,75 @@
     b.addEventListener('click', onClick);
     return b;
   }
-  function msg(id, text, ok) {
-    $(id).textContent = text;
+  // more: 文のうしろに出すボタン。一覧が伸びて画面の外へ下がっていたら、見えるところまで送る
+  function msg(id, text, ok, ...more) {
+    $(id).replaceChildren(text, ...more);
     $(id).className = 'msg ' + (ok ? 'ok' : 'ng');
+    $(id).scrollIntoView({ block: 'nearest' });
+  }
+  // 戻せない操作は、同じ場所でもう一度だけ聞く。1 回目で言葉が変わり、「やめる」が出る（8 秒で元に戻る）
+  function askTwice(button, sure, run) {
+    const label = button.textContent;
+    let since = 0;
+    let timer = null;
+    const back = () => {
+      clearTimeout(timer);
+      since = 0;
+      button.textContent = label;
+      no.remove();
+    };
+    const no = btn('やめる', () => {
+      back();
+      button.focus();
+    });
+    button.addEventListener('click', async () => {
+      if (!since) {
+        since = Date.now();
+        button.textContent = sure;
+        button.before(no);
+        timer = setTimeout(back, 8000);
+      } else if (Date.now() - since > 600) { // 続けて 2 回押してしまっただけなら、消さない
+        back();
+        await run();
+      }
+    });
+  }
+
+  // 一覧を入れ替える。行のボタンを押して消えたときは、同じ場所に来た行の同じボタンへフォーカスを移す（なくなったら、その欄の入力か見出しへ）
+  function refill(ul, rows) {
+    const buttons = (row) => (row ? [...row.querySelectorAll('a, button')].reverse() : []); // 行によって左のボタンの数がちがうので、右から数える
+    const at = [...ul.children].findIndex((row) => row.contains(document.activeElement));
+    const nth = buttons(ul.children[at]).indexOf(document.activeElement);
+    ul.replaceChildren(...rows);
+    fold(ul);
+    if (at < 0) return;
+    const next = buttons(ul.children[Math.min(at, ul.children.length - 1)]);
+    const card = ul.closest('.card');
+    const head = card.querySelector('h2');
+    head.tabIndex = -1;
+    (next[nth] || next[0] || card.querySelector('input') || head).focus();
+  }
+
+  // 長い一覧は、はじめの 8 行だけ出し、押すたびに 100 行ずつ足す（クリアした人の「読む」一覧は 2,000 行になる）。
+  // 1 度開いたら、描き直しても開いたまま
+  const SHOWN = 8;
+  const STEP = 100;
+  const opened = new Map(); // 一覧 → 出してある行の数
+  function fold(ul) {
+    const at = opened.get(ul) || SHOWN;
+    const rest = [...ul.children].slice(at);
+    if (rest.length < 3) return; // 残りが 1・2 行なら、そのまま出す
+    rest.forEach((e) => e.classList.add('hidden'));
+    const some = rest.length > STEP;
+    const more = li(btn(some ? `次の ${STEP} 件を見る（残り ${rest.length.toLocaleString('ja-JP')} 件）` : `残り ${rest.length} 件を見る`, () => {
+      opened.set(ul, some ? at + STEP : Infinity);
+      more.remove();
+      rest.forEach((e) => e.classList.remove('hidden'));
+      fold(ul);
+      rest[0].querySelector('a, button').focus({ preventScroll: true });
+    }, 'link'));
+    more.className = 'more';
+    ul.appendChild(more);
   }
 
   // 語を伏せて出し、目のボタンで 1 語ずつ表示する（長さもわからないよう、伏せ字の数は同じ）
@@ -62,126 +128,156 @@
     });
     return [label, b];
   }
-  function empty(ul) {
+  // 1 件もないときの行
+  function orNone(rows) {
+    if (rows.length) return rows;
     const e = li(span('まだありません'));
-    e.classList.add('empty');
-    ul.appendChild(e);
+    e.className = 'empty';
+    return [e];
   }
 
-  // ---- レベル ----
-  async function drawLevels(level) {
-    const choose = async (v) => drawLevels((await SF.saveSettings({ level: v })).level);
-    SF.renderLevelPresets($('presets'), level, choose);
-    SF.renderLevelSegment($('levels'), level, choose);
-  }
-  drawLevels((await SF.getSettings()).level);
+  // ---- 強さ ----
+  let turn = null;
+  async function drawLevels() {
+    const s = await SF.getSettings();
+    // 開いたままでも、閉じた傘がひらく・予約の日が来る時刻に描き直す
+    clearTimeout(turn);
+    const next = SF.nextTurn(s, s.config);
+    if (next) turn = setTimeout(drawLevels, Math.min(next - Date.now() + 200, 2 ** 31 - 1));
+    const save = (patch) => SF.saveSettings(patch).then(drawLevels);
+    SF.renderLevelPresets($('presets'), s.level, (v) => save({ level: v }));
+    SF.renderLevelSegment($('levels'), s.level, (v) => save({ level: v }));
 
-  // ---- FF14 勢（登録した人）と、FF14 勢から外す人。保存は同じ manualAuthors（true / false） ----
-  async function drawAuthors() {
-    const { authors } = await send({ type: 'listManualAuthors' });
-    const entries = Object.entries(authors).sort((a, b) => a[0].localeCompare(b[0]));
-    for (const [listId, countId, yes] of [['authors', 'author-count', true], ['excludes', 'exclude-count', false]]) {
-      const ul = $(listId);
-      ul.textContent = '';
-      const mine = entries.filter(([, v]) => v === yes);
-      $(countId).textContent = `${mine.length} 人`;
-      if (!mine.length) empty(ul);
-      for (const [handle] of mine) {
-        const a = document.createElement('a');
-        a.href = `https://x.com/${handle}`;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        a.textContent = '@' + handle;
-        const grow = document.createElement('span');
-        grow.className = 'grow';
-        grow.appendChild(a);
-        ul.appendChild(
-          li(
-            grow,
-            btn(yes ? '登録を取り消す' : '外すのをやめる', async () => {
-              await send({ type: 'setAuthor', handle, isFF14: null });
-              drawAuthors();
-            })
-          )
-        );
-      }
-    }
+    $('closed').classList.toggle('hidden', s.state === 'on');
+    $('reopen').classList.toggle('hidden', s.state === 'stopped');
+    $('reopen').onclick = () => save({ level: SF.reopenLevel(s, s.config) });
+    const at = SF.reopenTime(s, s.config);
+    const say = {
+      off: `いまは傘を閉じています。${at ? `${SF.timeText(at)} に、自動でひらきます。` : ''}`,
+      cleared: 'クリアおめでとうございます。いまは何も隠していません。',
+      stopped: s.stop ? SF.STOP_TEXT[s.stop.reason] + (s.stop.message ? ` ${s.stop.message}` : '') : '',
+    }[s.state] || '';
+    if ($('closed-text').textContent !== say) $('closed-text').textContent = say; // 同じ文を書き直すと、読み上げがまた鳴る
+
+    // 予約。ポップアップで「ふつう」を予約した人には「ふつう」、ほかの人には「がっちり」を出す
+    // いまの強さ以下の予約（ゆるめの人が「ふつう」を予約したあと、自分で「ふつう」にした）は、もう意味がないので「がっちり」を出す
+    const level = s.level || SF.reopenLevel(s, s.config);
+    const target = s.startLevel > level ? s.startLevel : 5;
+    const start = SF.startTime(s.config);
+    $('book').classList.toggle('hidden', Date.now() >= start || level >= target);
+    $('book-text').textContent = `${SF.dateText(start)} のアーリーアクセスから「${SF.levelName(target)}」に上げる`;
+    $('book-on').checked = s.startLevel === target;
+    // 「ずっと」閉じたまま予約を入れた人は、その日にひらいてほしい人。ひらかないと、入れた予約が何も起こさない
+    $('book-on').onchange = (e) =>
+      save(Object.assign({ startLevel: e.target.checked ? target : null }, e.target.checked && s.state === 'off' && !s.offUntil ? { offUntil: 'start' } : {}));
   }
-  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は「登録」か「外す」のどちらか）
-  for (const [formId, inputId, msgId, yes] of [['author-form', 'author-handle', 'author-msg', true], ['exclude-form', 'exclude-handle', 'exclude-msg', false]]) {
+  drawLevels();
+  // 眠っていたあいだに時間がきていることもあるので、この画面に戻ってきたときも描き直す
+  document.addEventListener('visibilitychange', () => document.hidden || drawLevels());
+
+  // ---- FF14 勢（登録した人）と、隠さない人（自分だけ） ----
+  function personRow(handle, ...buttons) {
+    const a = document.createElement('a');
+    a.href = `https://x.com/${handle}`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = '@' + handle;
+    const grow = span('', 'grow');
+    grow.appendChild(a);
+    return li(grow, ...buttons);
+  }
+  function drawList(id, count, rows) {
+    $(count).textContent = `${rows.length} 人`;
+    refill($(id), orNone(rows));
+  }
+  async function drawPeople() {
+    const { authors, trusted, listed } = await send({ type: 'listManualAuthors' });
+    const change = (text, message) => btn(text, () => send(message));
+    const mine = Object.keys(authors).filter((h) => authors[h] === true).sort();
+    drawList('authors', 'author-count', mine.map((handle) => personRow(handle, change('登録を取り消す', { type: 'setAuthor', handle, isFF14: null }))));
+    // 隠さない人。「FF14 をしていない人」と報告した人も、ここに入る（X の上の判定も同じ。content.js の trustedAuthors）
+    const T = SF.TEXT.notFF14;
+    const free = [...new Set([...Object.keys(trusted), ...Object.keys(authors).filter((h) => authors[h] === false)])].sort();
+    drawList('trusted', 'trust-count', free.map((handle) =>
+      personRow(
+        handle,
+        // みんなのリストに FF14 勢として入っている人だけ、まちがいを報告できる
+        ...(authors[handle] === false ? [span(T.badge, 'badge no')] : listed.includes(handle) ? [change(T.label, { type: 'setAuthor', handle, isFF14: false })] : []),
+        change('隠すように戻す', { type: 'setTrusted', handle, on: false })
+      )
+    ));
+  }
+  // 同じ人をもう一方の欄に入れたら、そちらへ移る（1 人は、どちらか 1 つ）
+  for (const [formId, inputId, msgId, message, done] of [
+    ['author-form', 'author-handle', 'author-msg', { type: 'setAuthor', isFF14: true }, (h) => `@${h} を FF14 勢に登録しました`],
+    ['trust-form', 'trust-handle', 'trust-msg', { type: 'setTrusted', on: true }, (h) => `@${h} を「隠さない人」に追加しました`],
+  ]) {
     $(formId).addEventListener('submit', async (e) => {
       e.preventDefault();
       const handle = $(inputId).value.trim().replace(/^@/, '');
-      const r = await send({ type: 'setAuthor', handle, isFF14: yes });
+      const r = await send(Object.assign({ handle }, message));
       if (!r || !r.ok) return msg(msgId, 'アカウント ID は英数字と _ の 15 文字以内で入力してください', false);
       $(inputId).value = '';
-      msg(msgId, yes ? `@${handle.toLowerCase()} を FF14 勢に登録しました` : `@${handle.toLowerCase()} を FF14 勢から外しました`, true);
-      drawAuthors();
+      await drawPeople(); // 上の一覧が 1 行伸びてから知らせる
+      msg(msgId, done(handle.toLowerCase()), true);
     });
   }
-  drawAuthors();
+  const lists = [drawPeople()]; // 開いた直後に描く一覧。そろうまで待つのは、いちばん下
 
   // ---- 自分の語（伏せて出す。状態は配布中か確認待ちだけ） ----
+  let drawn = '';
   async function drawWords() {
-    const { words } = await send({ type: 'listMyWords' });
+    const [{ words }, { ended }] = await Promise.all([send({ type: 'listMyWords' }), SF.getSettings()]);
+    // 送る控え（pending）は、語と関係なくても変わる。見えるものが同じなら、描き直さない（目のボタンで出した語が、ひとりでに伏せられる）
+    const now = JSON.stringify([words, ended]);
+    if (now === drawn) return;
+    drawn = now;
+    document.querySelectorAll('[data-until-end]').forEach((e) => e.classList.toggle('hidden', ended)); // 送ることと、待つことの説明
     $('word-count').textContent = `${words.length} 語`;
-    const ul = $('words');
-    ul.textContent = '';
-    if (!words.length) empty(ul);
-    for (const w of words.sort((a, b) => b.t - a.t)) {
+    refill($('words'), orNone(words.sort((a, b) => b.t - a.t).map((w) => {
       const [word, eye] = maskedWord(w.label || w.value);
-      ul.appendChild(
-        li(
-          word,
-          // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
-          ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
-          span(w.published ? '配布中' : '確認待ち', 'badge ' + (w.published ? 'ok' : 'wait')),
-          eye,
-          btn('取り消す', async () => {
-            await send({ type: 'removeMyWord', value: w.value, kind: w.kind });
-            drawWords();
-          })
-        )
+      const local = w.local || (ended && !w.published); // 語の配布が終わったあとは、もう送らないし、待ってもいない
+      return li(
+        word,
+        // 種類の札は、以前の版で登録した「FF14の話題の語」のときだけ出す（いま登録できるのはネタバレ語だけ）
+        ...(w.kind === 'related' ? [span('FF14の話題の語', 'badge no')] : []),
+        span(...(local ? ['このパソコンだけ', 'badge no'] : w.published ? ['みんなに配布中', 'badge ok'] : [w.later ? '明日から送ります' : '確認待ち', 'badge wait'])),
+        eye,
+        btn('取り消す', () => send({ type: 'removeMyWord', value: w.value, kind: w.kind }))
       );
-    }
+    })));
   }
   async function drawKnown() {
     const { words } = await send({ type: 'listKnown' });
     $('known-count').textContent = `${words.length} 語`;
-    const ul = $('known');
-    ul.textContent = '';
-    if (!words.length) empty(ul);
-    for (const w of words.sort((a, b) => b.t - a.t)) {
+    refill($('known'), orNone(words.sort((a, b) => b.t - a.t).map((w) => {
       const [word, eye] = maskedWord(w.v);
-      ul.appendChild(
-        li(
-          word,
-          eye,
-          btn('戻す', async () => {
-            await send({ type: 'unmarkKnown', value: w.v });
-            drawKnown();
-          })
-        )
-      );
-    }
+      return li(word, eye, btn('戻す', () => send({ type: 'unmarkKnown', value: w.v })));
+    })));
   }
-  drawKnown();
+  lists.push(drawKnown());
   $('word-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const value = $('word-input').value.trim();
     if (!value) return;
-    const r = await send({ type: 'addWord', value, kind: 'spoiler' });
-    if (!r || !r.ok) {
-      const text = { too_short: '3 文字以上にしてください', too_long: '長すぎます' }[r && r.error] || '登録できませんでした';
-      return msg('word-msg', text, false);
-    }
-    $('word-input').value = '';
-    msg('word-msg', '登録しました', true);
-    drawWords();
+    // 答えを待っているあいだに次の語を打っていたら、消さない
+    if ((await addWord({ value })) && $('word-input').value.trim() === value) $('word-input').value = '';
   });
-  drawWords();
+  // 言葉は X の上・ポップアップと同じ（texts.js）。取り消しは、下の一覧でいつでもできる
+  async function addWord(m) {
+    const T = SF.TEXT.added;
+    const r = await send(Object.assign({ type: 'addWord', kind: 'spoiler' }, m));
+    const ok = !!r && r.ok;
+    const share = ok && r.common ? [btn(T.share, () => addWord({ value: r.word, share: true }))] : [];
+    // 上の一覧が 1 行伸びてから知らせる。保存のすぐあとに描いた一覧は、明日に回したことをまだ知らない
+    if (ok) await drawWords();
+    msg('word-msg', ok ? T.say(r, SF.CONFIG.DAILY_LIMIT) : T.failed(r && r.error), ok, ...share);
+    if (document.activeElement === document.body) $('word-input').focus(); // 押した「みんなにも登録する」は、文といっしょに消えた
+    return ok;
+  }
+  lists.push(drawWords());
 
-  // ---- 端末のデータ ----
+  // ---- このパソコンのデータ ----
   function row(table, label, value) {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
@@ -209,7 +305,7 @@
       row(t, label, `決定 ${decided} / 次へ ${Math.max(remain, 0)}`);
     }
     const a = m.actions || {};
-    row(t, '隠した / ぼかした / 表示', `${a.hide || 0} / ${a.blurMedia || 0} / ${a.show || 0}`);
+    row(t, '投稿を隠した / 画像を隠した / 表示', `${a.hide || 0} / ${a.blurMedia || 0} / ${a.show || 0}`);
     const avg = m.judged ? (m.totalMs / m.judged).toFixed(2) : '0';
     row(t, '処理時間（平均 / 最大）', `${avg} ms / ${(m.maxMs || 0).toFixed(2)} ms`);
     const r = m.reports || {};
@@ -220,26 +316,20 @@
     const st = await send({ type: 'getStatus' });
     $('n-hidden').textContent = st.manualHidden;
     $('n-ignored').textContent = st.ignored;
-    $('send-metrics').checked = !!(st.settings && st.settings.sendMetrics);
+    $('ignored-note').classList.toggle('hidden', !st.ignored);
     drawMetrics(st.metrics);
   }
+  const drawSend = async () => ($('send-metrics').checked = !!(await SF.getSettings()).sendMetrics);
   $('send-metrics').addEventListener('change', (e) => SF.saveSettings({ sendMetrics: e.target.checked }));
   $('reset-metrics').addEventListener('click', async () => {
     await send({ type: 'resetMetrics' });
     drawData();
   });
-  $('clear-hidden').addEventListener('click', async () => {
-    await send({ type: 'clearManualHidden' });
-    drawData();
-  });
-  $('clear-ignored').addEventListener('click', async () => {
-    await send({ type: 'clearIgnored' });
-    drawData();
-  });
-  $('reset-all').addEventListener('click', async () => {
-    if (!confirm('この端末に保存した登録・計測・隠した投稿をすべて消します。よろしいですか？')) return;
+  $('clear-hidden').addEventListener('click', () => send({ type: 'clearManualHidden' }));
+  $('clear-ignored').addEventListener('click', () => send({ type: 'clearIgnored' }));
+  askTwice($('reset-all'), '本当にすべて消す', async () => {
     await send({ type: 'resetAll' });
-    drawAuthors();
+    drawPeople();
     drawWords();
     drawKnown();
     drawData();
@@ -259,26 +349,20 @@
   );
 
   // ---- クリアしたら読む。クリアするまでは件数だけ出し、投稿は開けないようにする ----
-  // 理由は、隠した投稿のカバーと同じ言い方にそろえる（短く。2026-12-20）
-  const REASON = { spoiler: 'ネタバレとして登録された語', related: 'FF14の話題の語', author: 'FF14をプレイしている人の投稿', quote: '引用元', care: 'ネタバレ注意のタグ' };
   async function drawLater() {
     const s = await SF.getSettings();
     const { items } = await send({ type: 'listReadLater' });
-    const ul = $('later');
-    ul.textContent = '';
-    $('later-count').textContent = `${items.length} 件`;
+    const cleared = s.state === 'cleared';
+    $('later-count').textContent = `${items.length.toLocaleString('ja-JP')} 件`;
     $('later-clear').classList.toggle('hidden', !items.length);
-    const cleared = s.level === 0;
-    if (!items.length) {
-      $('later-note').textContent = '隠した投稿は、ここに控えておきます。ストーリーをクリアしたら、まとめて読めます。';
-      return;
-    }
-    if (!cleared) {
-      $('later-note').textContent = 'ストーリーをクリアして「オフ」にすると、ここから読めます（それまでは開けません）。';
-      return;
-    }
-    $('later-note').textContent = 'クリアおめでとうございます。押すと X でその投稿を開きます。';
-    for (const it of items) {
+    $('later-note').textContent = !items.length
+      ? (s.features || {}).readLater === false
+        ? 'いまは控えていません。「便利機能」でオンにすると、隠した投稿をここに控えて、クリアしたあとにまとめて読めます。'
+        : '隠した投稿は、ここに控えておきます。ストーリーをクリアしたら、まとめて読めます。'
+      : cleared
+        ? 'クリアおめでとうございます。押すと X でその投稿を開きます。'
+        : 'ストーリーをクリアしたら、傘を閉じたあとの画面で「ストーリーをクリアした」を選ぶと、ここから読めます（それまでは開けません）。';
+    refill($('later'), !cleared ? [] : items.map((it) => {
       const a = document.createElement('a');
       a.href = `https://x.com/${encodeURIComponent(it.h)}/status/${encodeURIComponent(it.id)}`;
       a.target = '_blank';
@@ -286,38 +370,65 @@
       a.className = 'grow';
       a.textContent = `@${it.h} の投稿`;
       const when = span(new Date(it.t).toLocaleDateString('ja-JP'), 'sub');
-      ul.appendChild(li(a, span(REASON[it.r] || '', 'tag'), when, btn('消す', async () => {
-        await send({ type: 'removeReadLater', id: it.id });
-        drawLater();
-      })));
-    }
+      return li(a, span(SF.TEXT.later[it.r] || '', 'tag'), when, btn('消す', () => send({ type: 'removeReadLater', id: it.id })));
+    }));
   }
-  $('later-clear').addEventListener('click', async () => {
-    if (!confirm('「クリアしたら読む」に控えた投稿をすべて消します。よろしいですか？')) return;
-    await send({ type: 'removeReadLater' });
-    drawLater();
-  });
+  askTwice($('later-clear'), '本当にすべて消す', () => send({ type: 'removeReadLater' }));
+  // 一覧は、保存が変わったら描き直す（この画面で押したときも、X の上やポップアップで変えたときも）
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.readLater || ch.settings) drawLater();
+    if (ch.readLater || ch.readLaterOld || ch.settings) drawLater();
+    if (ch.settings || ch.remoteConfig) drawLevels();
+    if (ch.settings) {
+      drawFeatures();
+      drawSend();
+    }
+    // 「FF14 をしていない人だと報告」は、みんなのリストにいる人だけに出す。配布が終わる日（remoteConfig）が変わったら、
+    // そのボタンも、送る・待っているという説明も変わる
+    if (ch.manualAuthors || ch.trustedAuthors || ch.shared || ch.remoteConfig) drawPeople();
+    if (ch.myWords || ch.pending || ch.shared || ch.remoteConfig) drawWords(); // pending: 「明日から送ります」になるかどうか
+    if (ch.knownWords) drawKnown();
+    if (ch.manualHidden || ch.ignoredWords) drawData();
   });
 
   SF.renderPalettePicker($('palette'));
 
   // 左のメニュー: いま見ている項目に印を付ける（仕様 2.23）
   const links = [...document.querySelectorAll('.toc a')];
-  const mark = (id) => links.forEach((a) => (a.getAttribute('href') === `#${id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  const mark = (id) => links.forEach((a) => {
+    const on = a.getAttribute('href') === `#${id}`;
+    if (on === a.hasAttribute('aria-current')) return;
+    if (!on) return a.removeAttribute('aria-current');
+    a.setAttribute('aria-current', 'true');
+    a.closest('.toc').scrollTo({ left: a.offsetLeft - 24 }); // 狭い画面では横に並ぶので、いまの項目が見えるところまで送る
+  });
+  // メニューや「まとめて読む」で選んだ欄は、自分で動かすまで印を付けたままにする（終わりのほうの欄は画面の上まで送れず、別の欄に印が付くため）。
+  // 自分で動かしたかは、操作で見る（位置で見ると、ブラウザーが欄まで送っている途中を「動かした」と取りちがえる）
+  let picked = location.hash.slice(1);
+  let moved = false;
+  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+    addEventListener(ev, () => {
+      moved = true;
+      picked = '';
+    }, { capture: true, passive: true });
+  }
+  for (const a of links) a.addEventListener('click', () => mark((picked = a.hash.slice(1))));
   const seen = new Map();
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) seen.set(e.target.id, e.isIntersecting);
-      const first = links.map((a) => a.getAttribute('href').slice(1)).find((id) => seen.get(id));
-      if (first) mark(first);
+      const now = picked || links.map((a) => a.hash.slice(1)).find((id) => seen.get(id));
+      if (now) mark(now);
     },
     { rootMargin: '-10% 0px -55% 0px' }
   );
   document.querySelectorAll('main .card[id]').forEach((c) => io.observe(c));
-  mark((location.hash || '#sec-level').slice(1));
+  mark(picked || 'sec-level');
 
-  // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
-  Promise.all([drawFeatures(), drawLater(), drawData()]).then(() => performance.mark('sf-ready'));
+  Promise.all([...lists, drawFeatures(), drawSend(), drawLater(), drawData()]).then(() => {
+    // 「まとめて読む」など、欄を指定して開いたとき: 上の一覧が伸びたぶんだけずれるので、出そろってから合わせ直す（自分で動かしていたら触らない）
+    const to = location.hash && document.getElementById(location.hash.slice(1));
+    if (to && !moved) to.scrollIntoView();
+    document.documentElement.classList.add('smooth');
+    performance.mark('sf-ready'); // 速さの試験で使う印（開いてから、全部の欄が出そろった時刻）
+  });
 })();

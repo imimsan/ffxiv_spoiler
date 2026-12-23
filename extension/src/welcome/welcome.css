@@ -10,28 +10,39 @@
 .step h1:focus { outline: none; }
 .choices { display: grid; gap: 10px; }
 .choice {
-  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left;
-  font: inherit; color: var(--fg); background: var(--track); border: 1px solid var(--edge);
-  border-radius: 16px; padding: 14px 16px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 12px 16px;
+  font: inherit; color: var(--fg); background: var(--track); border: 1px solid var(--edge); border-radius: 16px; cursor: pointer;
 }
 .choice:hover { background: var(--hover); }
-.choice b { font-size: 20px; font-weight: 300; }
+.choice b { font-size: 18px; font-weight: 400; line-height: 1.4; }
 .choice b em { font-style: normal; font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
-.choice span { font-size: 13px; grid-column: 1; }
-.choice small { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 12px; }
+.choice span { font-size: 12px; word-break: auto-phrase; }
 .choice.on, .choice.on:hover { background: var(--selbg); color: var(--selfg); }
 #fine summary { cursor: pointer; font-size: 13px; text-decoration: underline; color: var(--soft); border-radius: 4px; }
 .fine-levels { margin-top: 10px; }
-.wiz-nav { display: flex; align-items: center; gap: 10px; }
+/* 背の低い画面（1366x768 など）でも「次へ」が見えるように、下に貼り付ける */
+.wiz-nav { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 12px; z-index: 2; pointer-events: none; }
+/* 最後の画面は「戻る」だけなので、浮かせない（カードのふちや文に重なるため） */
+.wiz-nav:has(#next.hidden) { position: static; }
+.wiz-nav button { pointer-events: auto; } /* ボタンのあいだは、下の画面を押せるように */
+.wiz-nav .link { padding: 11px 16px; border-radius: 999px; }
+/* 下の文に重なって浮くので、透けさせない */
+.wiz-nav .link, .wiz-nav .btn:not(.primary) { background: var(--base); }
 .wiz-nav .grow { flex: 1; }
 .wiz-nav .btn { border-radius: 999px; padding: 0 22px; }
-.demo-post { padding: 4px 2px; }
-.demo-post .who { font-weight: 600; }
-.demo-post .who span { color: var(--soft); font-weight: 400; }
-.demo-post p { margin: 4px 0 8px; }
-.demo .btn.small { cursor: pointer; }
-.demo-actions { flex: 1 1 100%; display: flex; gap: 8px; flex-wrap: wrap; }
-.demo-note { color: var(--soft); font-size: 12px; margin: 8px 0 0; }
+/* 2 画面目: 押して試せる見本。X の 1 件の投稿と同じ並び。カバーと帯は X の上と同じ部品（content.css） */
+/* X の投稿と同じくらいの幅にして、カバーが本物と同じ 1 段で見えるようにする */
+.wizard:has([data-step="2"]:not(.hidden)) { max-width: 700px; }
+.demo { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 2px 12px; align-content: start; min-height: 148px; padding: 14px 16px; border-radius: 18px; background: var(--glass); border: 1px solid var(--edge); }
+.demo .av { width: 40px; height: 40px; border-radius: 50%; grid-row: 1 / span 3; }
+.demo .who { min-height: 22px; padding-right: 40px; font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo .who span { color: var(--soft); font-weight: 400; }
+.demo > .txt { margin: 0; font-size: 15px; line-height: 1.5; }
+.demo mark { background: #ffd84d; color: #0f1419; text-decoration: underline 2px #e0245e; }
+.demo > .sf-ph, .demo > .sf-revealbar { margin: 6px 0 8px; min-width: 0; width: auto; }
+.demo-umb { position: absolute; top: 10px; right: 14px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+.demo-umb:hover { background: var(--hover); }
+.demo-umb svg { width: 20px; height: 20px; fill: currentColor; }
 
 /* 3 画面目: ピン留めの手順（Chrome のツールバーを簡単に描いた絵） */
 .pin-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: pin; }
@@ -53,7 +64,44 @@ img.hl { border-radius: 3px; box-shadow: 0 0 0 3px var(--track), 0 0 0 4px var(-
 .step h2.after { font-size: 16px; margin-top: 6px; }
 @media (max-width: 560px) { .pin-steps { grid-template-columns: 1fr; } }
 /* 見本: 投稿の傘のマーク（実際の X では右上） */
-.demo-menu { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--soft); }
-.demo-menu .demo-umb { flex: none; width: 36px; height: 36px; min-height: 0; border-radius: 50%; border: 1px solid var(--edge); background: var(--track); color: var(--fg); display: grid; place-items: center; cursor: pointer; padding: 0; }
-.demo-menu .demo-umb svg { width: 17px; height: 17px; fill: currentColor; }
-@media (prefers-reduced-motion: reduce) { .wiz-bar span { transition: none; } }
+/* 1 画面目: 左で強さを選ぶと、右の見本のタイムラインがその場で隠れる */
+.wizard:has(.step-try:not(.hidden)) { max-width: 1000px; }
+.step-try { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; }
+.try-ask { display: flex; flex-direction: column; gap: 14px; }
+.step-try h1 { font-size: 28px; }
+.try-head { margin: 0 4px 10px; display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; color: var(--soft); }
+.try-head b { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.try-head b i { font-style: normal; font-size: 28px; font-weight: 200; line-height: 1; margin: 0 5px 0 4px; }
+.try { list-style: none; margin: 0; padding: 4px 14px; border-radius: 18px; background: var(--glass); border: 1px solid var(--edge); }
+.try li { display: grid; grid-template-columns: 32px 1fr; gap: 2px 10px; padding: 9px 0; font-size: 13px; line-height: 1.5; }
+.try li + li { border-top: 1px solid var(--line); }
+.try .av { grid-row: 1 / span 3; width: 32px; height: 32px; border-radius: 50%; }
+.try .who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.try .who span { font-weight: 400; color: var(--soft); }
+/* 隠しても隠さなくても行の高さが同じになるようにする（強さを変えたとき、見本が上下に動かないように） */
+.try .txt { margin: 0; min-height: 34px; }
+.try .pic { position: relative; height: 60px; border-radius: 12px; overflow: hidden; }
+.try .cov {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: 12px; font-size: 12px; font-weight: 600;
+  /* X の上のカバーと同じ眺め（色は content.css の --sf-*） */
+  color: var(--sf-fg); border: 1px solid var(--sf-edge); animation: cov 0.22s ease-out;
+  background: var(--sf-frost), var(--sf-view) 100% 100% / 100% auto no-repeat, var(--sf-sky) var(--sf-base);
+}
+.try .cov.all { min-height: 94px; }
+.try .cov svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+.try .pic .cov { position: absolute; inset: 0; justify-content: center; border-radius: inherit; background: var(--sf-scene) 100% 100% / 100% auto no-repeat, var(--sf-sky) var(--sf-base); }
+.try .pic .cov::before { content: ""; position: absolute; inset: 11px calc(50% - 84px); border-radius: 12px; background: var(--sf-card); }
+.try .pic .cov > * { position: relative; }
+@keyframes cov { from { opacity: 0; transform: translateY(-6px); } }
+@media (max-width: 820px) { .step-try { grid-template-columns: 1fr; } }
+/* 背の低い画面（1366x768 のノートなど）: 見本を詰めて、浮いている「次へ」がカードに重ならないようにする */
+@media (max-height: 700px) and (min-width: 821px) {
+  .wizard { padding-top: 14px; gap: 10px; }
+  .try li { padding: 6px 0; }
+  .try .pic { height: 52px; }
+  .try .cov.all { min-height: 86px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wiz-bar span { transition: none; }
+  .try .cov { animation: none; }
+}

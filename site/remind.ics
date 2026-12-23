@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Spoiler Umbrella//JA
+BEGIN:VEVENT
+UID:remind-install@ffxiv-spoiler.pages.dev
+DTSTAMP:20261222T000000Z
+DTSTART;VALUE=DATE:20270218
+DTEND;VALUE=DATE:20270219
+SUMMARY:パソコンに「ネタバレよけ傘」を入れる
+DESCRIPTION:アーリーアクセスの前に。
+ パソコンの Chrome・Edge で開いてください。
+ https://ffxiv-spoiler.pages.dev/
+URL:https://ffxiv-spoiler.pages.dev/
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT19H
+DESCRIPTION:パソコンに「ネタバレよけ傘」を入れる
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -38,10 +38,8 @@
     if (area === 'local' && ch.settings) apply(ch.settings.newValue && ch.settings.newValue.palette);
   });
 
-  SF.savePalette = async function (p) {
-    const { settings } = await chrome.storage.local.get('settings');
-    await chrome.storage.local.set({ settings: Object.assign({}, settings, { palette: SF.normalizePalette(p) }) });
-  };
+  // 強さの保存と同じ列に並べる（ui/levels.js。別々に読んで書くと、続けて押したとき片方が消える）
+  SF.savePalette = (p) => SF.saveSettings({ palette: SF.normalizePalette(p) });
 
   // 色を選ぶボタン。mini はポップアップ用の小さな丸だけの形
   SF.renderPalettePicker = function (box, { mini = false } = {}) {

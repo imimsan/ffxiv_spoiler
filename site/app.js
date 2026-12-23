@@ -4,8 +4,7 @@
   const brand = window.SF_BRAND || {};
   document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
   document.querySelectorAll('[data-brand-en]').forEach((e) => (e.textContent = brand.nameEn || ''));
-  document.querySelectorAll('[data-store]').forEach((e) => (e.href = cfg.STORE_URL));
-  document.title = `ネタバレの雨は、傘の外で。 | ${brand.name}`;
+  document.title = `${brand.name} - FF14 8.0 のネタバレ防止（パソコンの X 用）`;
   const $ = (id) => document.getElementById(id);
 
   function el(tag, cls, text) {
@@ -18,20 +17,8 @@
     return el('span', 'tag' + (kind === 'related' ? ' related' : ''), kind === 'related' ? 'FF14の話題の語' : 'ネタバレ語');
   }
   function stateLabel(published, text) {
-    return el('span', 'state' + (published ? '' : ' wait'), text || (published ? '全員に配布中' : '確認待ち'));
+    return el('span', 'state' + (published ? '' : ' wait'), text || (published ? 'みんなに配布中' : '確認待ち'));
   }
-
-  // ---- スマホのメニュー ----
-  $('menu-btn').addEventListener('click', () => {
-    const open = $('nav').classList.toggle('open');
-    $('menu-btn').setAttribute('aria-expanded', String(open));
-  });
-  $('nav').addEventListener('click', (e) => {
-    if (e.target.closest('a')) {
-      $('nav').classList.remove('open');
-      $('menu-btn').setAttribute('aria-expanded', 'false');
-    }
-  });
 
   // ---- 拡張機能とつながっているか（上の帯）。登録は register.html で行う（仕様 2.22） ----
   function show(id, on) {
@@ -43,9 +30,9 @@
     if (r.state !== 'connected') return; // つながっていない: 「拡張機能を入れる」のまま
     const pong = r.pong;
     show('connected', true);
-    $('band-level').textContent = pong.stopped ? '停止中' : `守りの強さ: ${pong.level ? `レベル ${pong.level}` : 'オフ（傘をとじています）'}`;
-    document.querySelectorAll('.install-only').forEach((e) => e.classList.add('hidden'));
-    document.querySelectorAll('.connected-only').forEach((e) => e.classList.remove('hidden'));
+    // 強さの呼び方は拡張機能の画面とそろえる（番号では呼ばない）
+    const NAMES = ['', 'ゆるめ', 'ゆるめ＋', 'ふつう', 'ふつう＋', 'がっちり'];
+    $('band-level').textContent = pong.stopped ? '停止中' : pong.level ? `守りの強さは「${NAMES[pong.level]}」` : 'いまは傘を閉じています';
   }
 
   // ---- みんなが登録した語の一覧（語は返ってこない。件数と状態だけ） ----
@@ -68,7 +55,7 @@
       : stateLabel(false, `確認待ち（あと ${Math.max(1, (addThresholds[e.kind] || addThreshold) - e.reporters)} 人）`);
   }
   function countText(e) {
-    return e.dev && !e.reporters ? '運営' : String(e.reporters);
+    return e.dev && !e.reporters ? '開発者' : String(e.reporters);
   }
   function message(text) {
     $('rows').textContent = '';
@@ -124,6 +111,62 @@
     $('more').classList.toggle('hidden', list.length <= shown);
   }
 
+  // ---- みんなの傘: 1 語を 1 粒にして、傘の布に並べる（真ん中から外へ。語が増えるほど広がる） ----
+  const NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  }
+  const PANELS = [
+    'M85 14 A74 74 0 0 0 11 98 Q25.8 89 40.6 98 A44.4 74 0 0 1 85 14 Z',
+    'M85 14 A44.4 74 0 0 0 40.6 98 Q55.4 89 70.2 98 A14.8 74 0 0 1 85 14 Z',
+    'M85 14 A14.8 74 0 0 0 70.2 98 Q85 89 99.8 98 A14.8 74 0 0 0 85 14 Z',
+    'M85 14 A14.8 74 0 0 1 99.8 98 Q114.6 89 129.4 98 A44.4 74 0 0 0 85 14 Z',
+    'M85 14 A44.4 74 0 0 1 129.4 98 Q144.2 89 159 98 A74 74 0 0 0 85 14 Z',
+  ];
+  // 傘の布の中の置き場所。ふちの波にかからないよう、下は少しあける
+  function places(rows) {
+    const out = [];
+    for (let i = 0; i < rows; i++) {
+      const r = ((i + 0.75) / rows) * 0.93;
+      const n = Math.max(1, Math.round(Math.PI * r * rows * 0.86));
+      for (let k = 0; k < n; k++) {
+        const a = Math.PI + (Math.PI * (k + 0.5)) / n;
+        const y = 91 + Math.sin(a) * 74 * r;
+        if (y <= 89.5) out.push([85 + Math.cos(a) * 72 * r, y]);
+      }
+    }
+    return out;
+  }
+  function drawSky(on, wait) {
+    const box = $('sky-art');
+    box.textContent = '';
+    box.setAttribute('aria-label', `みんなの傘。ネタバレ語 ${on} 語をみんなに配布中、${wait} 語が登録待ちです`);
+    let rows = 5;
+    let spots = places(rows);
+    while (spots.length < (on + wait) * 1.12 && rows < 60) spots = places(++rows);
+    const size = Math.min(2.7, 25 / rows);
+    const svg = svgEl('svg', { viewBox: '0 0 170 150' });
+    const cloth = svgEl('g', { class: 'sky-cloth' });
+    for (const d of PANELS) cloth.appendChild(svgEl('path', { d }));
+    const drops = svgEl('g', { class: 'sky-drops' });
+    spots.forEach(([x, y], i) => {
+      const cls = i < on ? 'on' : i < on + wait ? 'wait' : 'none';
+      const c = svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: (cls === 'none' ? size * 0.42 : size).toFixed(2), class: cls });
+      c.style.transitionDelay = `${Math.round((i / spots.length) * 1200)}ms`; // 数が増えても 1.2 秒で灯りきる
+      drops.appendChild(c);
+    });
+    svg.append(cloth, svgEl('path', { class: 'sky-stick', d: 'M85 14V5M85 98V134a8 8 0 0 0 16 0' }), drops);
+    box.appendChild(svg);
+    // 見えたときに、真ん中から順に灯る
+    new IntersectionObserver((es, ob) => {
+      if (!es[0].isIntersecting) return;
+      box.classList.add('lit');
+      ob.disconnect();
+    }, { threshold: 0.3 }).observe(box);
+  }
+
   async function loadList() {
     try {
       const res = await fetch(`${cfg.API_BASE}/v1/entries`);
@@ -136,15 +179,19 @@
       $('n-spoiler').textContent = fmt(data.counts.spoiler);
       $('n-related').textContent = fmt(data.counts.related);
       $('n-pending').textContent = fmt(data.counts.pending);
-      const label = $('pending-label');
-      label.textContent = '確認待ち';
+      $('k-on').textContent = fmt(data.counts.spoiler);
       const ns = addThresholds.spoiler || addThreshold;
       document.querySelectorAll('[data-threshold]').forEach((x) => (x.textContent = String(ns)));
-      const nr = addThresholds.related || addThreshold;
-      label.appendChild(el('span', 'long', ns === nr ? `（${ns} 人目の登録で配布）` : `（ネタバレ語 ${ns} 人・FF14の話題の語 ${nr} 人で配布）`));
+      $('pending-label').textContent = ns === 2 ? 'あと 1 人の登録で加わる' : `${ns} 人がそろうのを待っている`;
+      if (!data.counts.spoiler) $('list-title').innerHTML = '傘は、<em>これから</em>。';
+      drawSky(data.counts.spoiler || 0, data.counts.pending || 0);
       drawRows();
     } catch (e) {
-      message('一覧を読み込めませんでした。しばらくしてから再読み込みしてください。');
+      message('一覧を読み込めませんでした。しばらくしてから、このページを読み込み直してください。');
+      $('list-title').innerHTML = 'みんなで広げる、<em>1 本の傘</em>。';
+      document.querySelector('.sky-key').hidden = true;
+      $('n-related').closest('p').hidden = true;
+      drawSky(0, 0);
     }
   }
 

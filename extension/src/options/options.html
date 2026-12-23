@@ -18,7 +18,7 @@
       <nav class="toc" aria-label="設定の項目">
         <a href="#sec-level">守りの強さ</a>
         <a href="#sec-authors">FF14 勢</a>
-        <a href="#sec-exclude">FF14 勢から外す人</a>
+        <a href="#sec-trust">隠さない人</a>
         <a href="#sec-words">自分の語</a>
         <a href="#sec-extra">便利機能</a>
         <a href="#sec-look">色</a>
@@ -32,14 +32,19 @@
 
     <section class="card" id="sec-level">
       <h2 id="level-h">守りの強さ</h2>
+      <!-- 傘を閉じている・クリアした・停止中のときだけ -->
+      <div id="closed" class="closed hidden" role="status"><p id="closed-text"></p><button id="reopen" type="button" class="btn">傘をひらく</button></div>
       <div id="presets" class="presets" role="radiogroup" aria-labelledby="level-h"></div>
-      <h3>細かく選ぶ（オフ・1〜5）</h3>
+      <h3>細かく選ぶ（1〜5）</h3>
       <div id="levels"></div>
+      <!-- アーリーアクセスの日から強くする予約（その日が来るまで） -->
+      <label id="book" class="check book hidden"><input type="checkbox" role="switch" id="book-on" /> <span><b id="book-text"></b><span class="sub">出てすぐの数日は、まだだれも登録していないネタバレが流れます。</span></span></label>
+      <p class="note">傘を閉じる（何も隠さない）ときは、ツールバーの傘のアイコンから。いつまで閉じるかを選べます。</p>
     </section>
 
     <section class="card" id="sec-authors">
       <h2>FF14 勢の手動登録 <span class="count" id="author-count"></span></h2>
-      <p class="sub">ここに登録した人の投稿は、どの強さでも隠します（オフのときを除く）。</p>
+      <p class="sub">ここに登録した人の投稿は、どの強さでも隠します（傘を閉じているあいだを除く）。<span data-until-end>登録した人のアカウント ID はサーバーに送り、ほかの人の登録もそろうと、みんなのリストに入ります。</span></p>
       <ul id="authors" class="list"></ul>
       <form id="author-form" class="form">
         <input type="text" id="author-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="FF14 勢に登録するアカウント ID" />
@@ -48,32 +53,32 @@
       <p class="msg" id="author-msg" aria-live="polite"></p>
     </section>
 
-    <!-- 「FF14 勢ではない」を、手動登録とは別の欄にした（2026-12-20 の決定。中身は同じ） -->
-    <section class="card" id="sec-exclude">
-      <h2>FF14 勢から外す人 <span class="count" id="exclude-count"></span></h2>
-      <p class="sub">自動判定やみんなの登録で FF14 勢になっても、ここにいる人は FF14 勢として扱いません（画像も投稿も、その人だからという理由では隠しません）。ネタバレ語・FF14の話題の語を含む投稿は、ほかの人と同じように隠します。「がっちり」では、だれの画像・動画も隠します。</p>
-      <p class="sub">外すと、みんなの登録に「この人は FF14 勢ではない」と知らせます。まちがって FF14 勢になった人を、みんなのリストから減らすためです。</p>
-      <ul id="excludes" class="list"></ul>
-      <form id="exclude-form" class="form">
-        <input type="text" id="exclude-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="FF14 勢から外すアカウント ID" />
-        <button type="submit" class="btn primary">外す</button>
+    <!-- 「FF14 勢から外す人」をまとめ直した。見たいだけの人が、みんなのリストに「まちがい」を送らなくて済むように、報告は別のボタン -->
+    <section class="card" id="sec-trust">
+      <h2>隠さない人 <span class="count" id="trust-count"></span></h2>
+      <p class="sub">ここにいる人の投稿は、FF14 の話題でも、FF14 をしている人だからという理由でも隠しません。ネタバレ語・断り書き・みんなの報告があれば、ほかの人と同じように隠します。このパソコンだけの設定で、ほかの人には影響しません。</p>
+      <p class="sub">画像と動画は、アーリーアクセスが始まるともう一度隠します（始まってから選び直せば、また出ます）。「がっちり」のあいだは、いつも隠します。</p>
+      <ul id="trusted" class="list"></ul>
+      <form id="trust-form" class="form">
+        <input type="text" id="trust-handle" placeholder="@アカウント ID" autocomplete="off" aria-label="隠さない人に追加するアカウント ID" />
+        <button type="submit" class="btn primary">追加</button>
       </form>
-      <p class="msg" id="exclude-msg" aria-live="polite"></p>
+      <p class="msg" id="trust-msg" aria-live="polite"></p>
     </section>
 
     <section class="card" id="sec-words">
       <h2>自分が登録したネタバレ語 <span class="count" id="word-count"></span></h2>
-      <p class="sub">語は伏せています。目のボタンで 1 語ずつ表示できます（ネタバレ注意）。「配布中」はみんなに配られている語、「確認待ち」は 2 人目の登録を待っている語です。</p>
+      <p class="sub">語は伏せています。目のボタンで 1 語ずつ表示できます（ネタバレ注意）。<span data-until-end>「みんなに配布中」はもう配られている語、「確認待ち」はほかの人の登録か、開発者の確認を待っている語です。</span></p>
       <ul id="words" class="list"></ul>
-      <h3>語を追加する</h3>
+      <h3>ネタバレ語を登録する</h3>
       <form id="word-form" class="form">
-        <input type="text" id="word-input" placeholder="3 文字以上" autocomplete="off" aria-label="追加する語" />
-        <button type="submit" class="btn primary">追加</button>
+        <input type="text" id="word-input" placeholder="3 文字以上" autocomplete="off" aria-label="登録するネタバレ語" />
+        <button type="submit" class="btn primary">登録</button>
       </form>
       <p class="msg" id="word-msg" aria-live="polite"></p>
 
       <h3>自分だけ外した語 <span class="count" id="known-count"></span></h3>
-      <p class="sub">この端末でだけ使わないようにしている語です。サーバーには送っていません。</p>
+      <p class="sub">このパソコンでだけ使わないようにしている語です。サーバーには送っていません。</p>
       <ul id="known" class="list"></ul>
     </section>
 
@@ -84,9 +89,9 @@
         <li><label class="check"><input type="checkbox" role="switch" data-feature="following" /> <span><b>ホームを「フォロー中」で開く</b><span class="sub">知らない人の投稿が多い「おすすめ」から、ネタバレが流れてくるのを減らします。</span></span></label></li>
         <li><label class="check"><input type="checkbox" role="switch" data-feature="recommend" /> <span><b>「おすすめユーザー」などの枠を隠す</b><span class="sub">判定の届かない枠に、FF14 の名前が出るのを防ぎます。</span></span></label></li>
         <li><label class="check"><input type="checkbox" role="switch" data-feature="compose" /> <span><b>投稿する前にネタバレを知らせる</b><span class="sub">書いている投稿にネタバレ語が入っていたら、「#ネタバレ注意」を付けるか聞きます。送るのを止めたり、勝手に書き換えたりはしません。</span></span></label></li>
-        <li><label class="check"><input type="checkbox" role="switch" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID と投稿者だけをこの端末に控えます（最大 300 件・サーバーには送りません）。</span></span></label></li>
+        <li><label class="check"><input type="checkbox" role="switch" data-feature="readLater" /> <span><b>隠した投稿を「クリアしたら読む」に控える</b><span class="sub">投稿の ID・投稿者・隠した理由・日時を、このパソコンに控えます（2,000 件まで。サーバーには送りません）。</span></span></label></li>
       </ul>
-      <p class="note">「#ネタバレ注意」「#ネタバレあり」などのタグが付いた投稿は、レベル 1 から隠します。</p>
+      <p class="note">「※ネタバレあり」「#ネタバレ注意」のような断り書きのある投稿は、どの強さでも隠します。</p>
     </section>
 
     <section class="card" id="sec-look">
@@ -99,23 +104,23 @@
       <h2>クリアしたら読む <span class="count" id="later-count"></span></h2>
       <p class="note" id="later-note"></p>
       <ul id="later" class="list"></ul>
-      <div class="btns"><button id="later-clear" type="button" class="btn mini">すべて消す</button></div>
+      <div class="btns"><button id="later-clear" type="button" class="btn">すべて消す</button></div>
     </section>
 
     <section class="card" id="sec-data">
-      <h2>この端末のデータ</h2>
+      <h2>このパソコンのデータ</h2>
       <ul class="list">
-        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn mini">隠した投稿を元に戻す</button></li>
-        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件</span><button id="clear-ignored" type="button" class="btn mini">外した語を元に戻す</button></li>
+        <li><span class="grow">「ネタバレが見えた」で隠した投稿 <b id="n-hidden">0</b> 件</span><button id="clear-hidden" type="button" class="btn">隠した投稿を元に戻す</button></li>
+        <li><span class="grow">「間違い」と報告して外した語 <b id="n-ignored">0</b> 件<span class="sub hidden" id="ignored-note">自分で登録していた語は戻りません。もう一度登録してください。</span></span><button id="clear-ignored" type="button" class="btn">外した語を元に戻す</button></li>
       </ul>
       <details class="metrics">
-        <summary>計測（この端末のみ）</summary>
+        <summary>計測（このパソコンのみ）</summary>
         <table class="kv" id="metrics"></table>
         <label class="check"><input type="checkbox" role="switch" id="send-metrics" /> 計測データを匿名で送る（1 日 1 回・投稿内容は送りません）</label>
-        <div class="btns"><button id="reset-metrics" type="button" class="btn mini">計測をリセット</button></div>
+        <div class="btns"><button id="reset-metrics" type="button" class="btn">計測をリセット</button></div>
       </details>
       <div class="danger-zone">
-        <div class="grow"><b>この端末のデータをすべて消す</b>
+        <div class="grow"><b>このパソコンのデータをすべて消す</b>
           <p class="note">設定（守りの強さ）は残ります。サーバーに送った登録は、一定期間後にサーバーごと削除されます。</p></div>
         <button id="reset-all" type="button" class="btn danger">すべて消す</button>
       </div>
@@ -129,6 +134,7 @@
   <script src="../shared/config.js"></script>
   <script src="../shared/remote-config.js"></script>
   <script src="../ui/levels.js"></script>
+  <script src="../content/texts.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

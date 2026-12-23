@@ -47,8 +47,8 @@ html[data-palette="dark"] {
   --img: url(/src/ui/img/scene-dark.webp);
   --base: #141833;
   --fg: #FFFFFF;
-  --soft: rgba(255, 255, 255, 0.84);
-  --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(18, 22, 52, 0.42) 45%, rgba(18, 22, 52, 0.52) 100%);
+  --soft: rgba(255, 255, 255, 0.9);
+  --glass: linear-gradient(160deg, rgba(74, 80, 132, 0.46) 0%, rgba(18, 22, 52, 0.42) 45%, rgba(18, 22, 52, 0.52) 100%); /* 上端も白でなく藍を重ねる（夕焼けの明るいところに重なっても、白い字が読めるように） */
   --pop-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(18, 22, 52, 0.22) 45%, rgba(18, 22, 52, 0.3) 100%);
   --edge: rgba(255, 255, 255, 0.26);
   --hi: rgba(255, 255, 255, 0.4);
@@ -71,6 +71,7 @@ html[data-palette="dark"] {
 body {
   margin: 0;
   font: 14px/1.65 var(--font);
+  word-break: auto-phrase; /* 語の途中で折り返さない */
   color: var(--fg);
   background-color: var(--base);
 }
@@ -101,25 +102,13 @@ a { color: inherit; }
   padding: 4px 0; text-decoration: underline;
 }
 
-/* レベル選択（説明つきの一覧） */
-.levels { display: grid; gap: 6px; }
-.level {
-  display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; align-items: start;
-  padding: 10px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--track); cursor: pointer;
-}
-.level input { margin: 4px 0 0; accent-color: var(--fg); grid-row: span 2; }
-.level .name { font-weight: 600; }
-.level .desc { color: var(--soft); font-size: 12px; grid-column: 2; }
-.level.on { background: var(--selbg); color: var(--selfg); }
-.level.on .desc { color: inherit; }
-.level .tag { font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; margin-left: 6px; }
-
-/* オフ・1〜5 のボタン */
+/* 1〜5 のボタン */
 .seg { display: flex; gap: 2px; padding: 4px; border-radius: 16px; background: var(--track); border: 1px solid var(--line); }
 .seg-btn {
   flex: 1; min-width: 0; height: 44px; border: none; border-radius: 12px; cursor: pointer;
   font: 600 14px/1 var(--font); color: var(--fg); background: transparent;
 }
+.seg-btn b { font: inherit; }
 .seg-btn:hover { background: var(--hover); }
 .seg-btn.on, .seg-btn.on:hover { background: var(--selbg); color: var(--selfg); }
 .seg-desc { margin: 14px 0 0; font-size: 13px; color: var(--soft); }
@@ -136,12 +125,12 @@ a { color: inherit; }
 .preset span { font-size: 12px; line-height: 1.5; }
 .preset[aria-checked="true"], .preset[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
 
-/* 色を選ぶ（設定ページ・ポップアップ） */
+/* 色を選ぶ（設定ページ・ポップアップ）。4 つ並ぶ幅がなければ 2 つずつ、それも無理なら 1 つずつ（3 つと 1 つに分かれないように） */
 .palette { display: flex; flex-wrap: wrap; gap: 10px; }
 .palette-opt {
-  flex: 1 1 150px; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px;
+  flex: 1 1 max(160px, (670px - 100%) * 999); max-width: max(50% - 5px, (330px - 100%) * 999); display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 10px;
   border-radius: 16px; border: 1px solid var(--edge); background: var(--track); color: var(--fg);
-  font: 600 14px/1.2 var(--font); cursor: pointer;
+  font: 600 14px/1.2 var(--font); white-space: nowrap; cursor: pointer;
 }
 .palette-opt:hover { background: var(--hover); }
 .palette-opt[aria-checked="true"], .palette-opt[aria-checked="true"]:hover { background: var(--selbg); color: var(--selfg); }
@@ -156,6 +145,13 @@ a { color: inherit; }
 .palette.mini .palette-opt, .palette.mini .palette-opt:hover { flex: none; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: none; }
 .palette.mini .swatch { border-color: var(--edge); }
 .palette.mini [aria-checked="true"] > .swatch { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--fg); }
+/* キーボードで選んだときの輪は、選んでいる色の輪と重ならないよう、その外側に出す */
+.palette.mini .palette-opt:focus-visible { outline-offset: 6px; }
+/* Windows のハイコントラスト: 背景の色は消されるので、色の見本だけ残し、選んでいる色は線で示す */
+@media (forced-colors: active) {
+  .swatch { forced-color-adjust: none; }
+  .palette-opt[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 
 /* スイッチ（便利機能・計測）。中身はふつうのチェックボックス */
 input[type="checkbox"][role="switch"] {

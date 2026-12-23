@@ -5,30 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>プライバシーポリシー</title>
+  <meta name="description" content="サーバーに送るもの・送らないもの、残しておく期間、消し方。" />
+  <link rel="canonical" href="https://ffxiv-spoiler.pages.dev/privacy" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="ネタバレよけ傘" />
+  <meta property="og:title" content="プライバシーポリシー | ネタバレよけ傘" />
+  <meta property="og:description" content="サーバーに送るもの・送らないもの、残しておく期間、消し方。" />
+  <meta property="og:url" content="https://ffxiv-spoiler.pages.dev/privacy" />
+  <meta property="og:image" content="https://ffxiv-spoiler.pages.dev/img/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="夜の山と雨の景色の前に、開いた傘。ネタバレの雨は、傘の外で。" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b0f2a" />
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="img/icon-180.png" />
   <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="state.js"></script>
 </head>
 <body>
   <!-- 文書ページ。ガラスのデザイン（2026-12-21） -->
   <header class="top">
     <a class="brand" href="./">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z" fill="currentColor" stroke="none" /><path d="M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
-      <span class="brand-name"><b data-brand></b></span>
+      <span class="brand-name"><b data-brand>ネタバレよけ傘</b></span>
     </a>
   </header>
   <main class="main">
   <div class="card doc">
   <h1>プライバシーポリシー</h1>
-  <p><span data-brand></span>（以下「本拡張機能」）の情報の扱いについて説明します。</p>
+  <p><span data-brand>ネタバレよけ傘</span>（以下「本拡張機能」）の情報の扱いについて説明します。</p>
 
   <h2>送信する情報</h2>
   <ul>
-    <li>あなたが登録したネタバレ語・FF14の話題の語（FF14の話題の語は、以前の版の拡張機能から登録した場合）、またはあなたが登録した X のアカウント ID</li>
-    <li>あなたが「ネタバレが見えた」を押した投稿の ID（数字だけ。本文・画像・投稿者の名前は送りません）。「隠す必要なかった」を押した、ほかの人の報告で隠れていた投稿の ID</li>
+    <li>あなたが登録したネタバレ語と、「この語は間違い（みんなに報告）」を押した語（以前の版の拡張機能では、FF14の話題の語も登録できました）。ふだんの投稿にもよく出る言葉は、「みんなにも登録する」を押したときだけ送ります</li>
+    <li>あなたが「FF14 勢に登録」「FF14 をしていない人だと報告」（以前の版では「FF14 勢から外す」）を押した相手の、X のアカウント ID（@ で始まる名前）</li>
+    <li>あなたが「ネタバレが見えた」を押した投稿の ID（数字だけ。本文・画像・投稿者の名前は送りません）。「隠しすぎ（みんなに報告）」を押した、ほかの人の報告で隠れていた投稿の ID</li>
     <li>登録の種類（ネタバレ語・FF14の話題の語・FF14 勢・「ネタバレが見えた」の投稿、登録・間違い・取り消し）</li>
     <li>拡張機能が作ったランダムな匿名 ID（サーバーではさらにハッシュにして保存します）</li>
-    <li>「計測データを匿名で送る」を選んだ場合だけ、判定した件数・処理時間・報告件数などの集計値（1 日 1 回）</li>
+    <li>「計測データを匿名で送る」を選んだ場合だけ、守りの強さと、判定した件数・処理時間・報告件数などの集計値、数えはじめた日時（1 日 1 回）</li>
   </ul>
+  <p>サーバーは、受け取った日時と、匿名 ID ごとの 1 日の件数も記録します（送りすぎを防ぐためです）。</p>
+  <p>このほかに、新しい語や設定が出ていないかを、X を表示しているあいだは 1 分ごと、そうでないときは 15 分ごとに、サーバーに確かめます。このときは、あなたの情報を何も送りません。</p>
 
   <h2>送信しない情報</h2>
   <ul>
@@ -36,23 +56,42 @@
     <li>あなたの X アカウント、名前、メールアドレスなどの個人情報</li>
   </ul>
 
-  <h2>この端末の中だけで使う情報</h2>
-  <p>フィルターの設定、判定結果のキャッシュ、手動で隠した投稿の ID、「クリアしたら読む」一覧（隠した投稿の ID とアカウント名）、計測データは、あなたのブラウザの中だけに保存します。</p>
+  <h2>このパソコンの中だけで使う情報</h2>
+  <p>次の情報は、あなたのブラウザの中だけに保存します。</p>
+  <ul>
+    <li>守りの強さ、傘を閉じる時刻や予約、色などの設定</li>
+    <li>自分だけ外した語、「隠さない人」にした人のアカウント ID、「ネタバレが見えた」で隠した投稿の控え、はじいた投稿の数</li>
+    <li>まだ送っていない登録と報告（1 日に送れる数を超えた分と、つながらなかった分。あとで自動で送ります）</li>
+    <li>「クリアしたら読む」一覧（隠した投稿の ID・アカウント ID・理由・日時。2,000 件まで）</li>
+    <li>FF14 をプレイしている人を見分けるための控え（FF14 の話題を投稿した人のアカウント ID と、その投稿の ID。3,000 人まで）</li>
+    <li>計測データ（送ることを選んだ場合だけ、上のとおり送ります）</li>
+  </ul>
+  <p>登録した語・人と匿名 ID も、送るほかに、このパソコンに控えを残します。シークレットウィンドウで使っているときは、「クリアしたら読む」一覧と、FF14 をプレイしている人を見分けるための控えは残しません。隠した投稿の数も数えません。</p>
+  <p>自分の投稿を隠さないように、X の画面から、自分のアカウント ID も読み取ります。保存も送信もしません。</p>
+  <p>このサイトは、拡張機能の ID と、「クリアした」の確認だけを、ブラウザの中に保存します。アクセス解析のしくみは入れていません。</p>
 
   <h2>利用目的</h2>
   <p>集まった語・アカウント ID・投稿 ID は、複数の人が登録したものだけを、本拡張機能の利用者全員に配布するために使います（投稿 ID は、その投稿をほかの人の画面でも隠すために使います）。</p>
 
   <h2>保存期間</h2>
-  <p>本拡張機能の提供は、一定期間後に終了します。サーバーに保存したデータは、一定期間後にサーバーごとすべて削除します。</p>
+  <p>語の配布は、発売から一定期間で終わります。終わったら、サーバーに保存したデータは、サーバーごとすべて削除します。</p>
+  <p>配布が終わったあとも、入れてある拡張機能は、最後に受け取った語で投稿を隠し続けます。登録・報告・計測データは、もう送りません。終わりの日が延びたときに気づけるよう、30 日のあいだだけ、1 日 1 回、新しい知らせがないかをサーバーに確かめます（あなたの情報は送りません）。そのあとは、サーバーと通信しません。</p>
 
   <h2>第三者への提供</h2>
-  <p>集めた情報を第三者に販売・提供することはありません。サーバーは Cloudflare のサービスを使っています。</p>
+  <p>集めた情報を第三者に販売・提供することはありません。サーバーとこのサイトは Cloudflare のサービスを使っていて、通信に必要な IP アドレスなどは Cloudflare が処理します。本拡張機能のサーバーが IP アドレスを保存することはありません。</p>
 
-  <p class="back"><a class="btn" href="index.html">登録ページに戻る</a></p>
+  <h2>消し方</h2>
+  <p>登録した語は、拡張機能の設定ページか登録ページの「取り消す」で、サーバーの登録も取り消せます。拡張機能をブラウザから外すと、拡張機能がこのパソコンに保存した情報はすべて消えます。匿名 ID も消えるため、そのあとはサーバーの登録を取り消せません。取り消したい登録は、外す前に取り消してください。</p>
+
+  <h2>連絡先</h2>
+  <p>【運営者の名前（ハンドル名でよい）と、連絡先（メールアドレスか問い合わせフォーム）をここに書く】</p>
+
+  <p class="back"><a class="btn" href="./">トップにもどる</a></p>
   </div>
   </main>
   <footer class="foot">
-    <span class="sub">FF14 8.0 用・一定期間後に終了します</span>
+    <span class="sub">FF14 8.0 用<span class="not-ended">・語の配布は、発売から一定期間で終わります</span></span>
+    <p class="sub unofficial">非公式の拡張機能です。株式会社スクウェア・エニックスおよび X Corp. とは関係ありません。</p>
   </footer>
   <script src="brand.js"></script>
   <script src="brand-apply.js"></script>

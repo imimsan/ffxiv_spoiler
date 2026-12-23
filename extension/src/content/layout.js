@@ -4,7 +4,7 @@
   const SF = root.SF || (root.SF = {});
 
   // 投稿の下に置き直した帯（投稿の中に置くと X の作りによってはボタンの行と重なったため）
-  const barsOutside = new WeakMap();
+  const barsOutside = new Map();
   // その投稿のもの（引用や返信として中に入っている、別の投稿のものではない）
   const ownOf = (article, sel) => (n) => n.closest(sel.article) === article;
 
@@ -31,6 +31,53 @@
       article.appendChild(bar);
     }
     requestAnimationFrame(() => fixBar(article, bar, group));
+  }
+  // 帯を、カバーのあった場所に置く: 投稿を隠していたなら名前の行のすぐ下、画像を隠していたなら画像のすぐ下。
+  // 場所が見つからないときは、これまでどおり操作の行の下（attachBar）
+  function placeBar(article, bar, handle, sel, where) {
+    const hc = headCol(article, handle, sel);
+    let anchor = hc && hc.row; // 投稿を開いたページでは、名前の行や本文が、投稿のすぐ下にじかに並ぶこともある
+    if (anchor && where === 'media') {
+      const mine = [...article.querySelectorAll(sel.media)].filter(ownOf(article, sel));
+      const m = mine.filter((n) => !SF.inQuote(n, article)).pop() || mine.pop(); // 引用の画像より、投稿の画像を先に
+      anchor = null;
+      if (m && hc.col.contains(m)) {
+        anchor = m;
+        while (anchor.parentElement !== hc.col) anchor = anchor.parentElement;
+      }
+    }
+    if (!anchor) return attachBar(article, bar, handle, sel);
+    article.dataset.sfBar = '1';
+    bar.classList.add('sf-in-col');
+    if (where !== 'media') bar.classList.add('sf-top');
+    anchor.after(bar);
+    const group = [...article.querySelectorAll('[role="group"]')].find(ownOf(article, sel));
+    requestAnimationFrame(() => fixBar(article, bar, group));
+  }
+  // カバーを 1 枚ずつ置く枠: 投稿の画像のまとまりと、引用の中の画像のまとまり。
+  // 画像が並ぶときは全部を囲むいちばん内側の箱（本文や名前を含まないときだけ）。見つからなければ 1 枚ずつ
+  // X は切り抜いた画像を、負の余白（margin）で枠より大きくして置く。その中に置くと札が枠の外に出て切れるので、外側の枠に置く
+  function frameOf(m, article) {
+    const p = m.parentElement;
+    const s = m.style;
+    const cropped = [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].some((v) => v.startsWith('-'));
+    return cropped && p !== article && [...p.children].every((n) => n === m || n.matches('.sf-mcover')) ? p : m;
+  }
+  function coverHosts(article, sel) {
+    const all = [...article.querySelectorAll(sel.media)].filter((m) => !m.parentElement.closest(sel.media));
+    const hosts = [];
+    for (const quoted of [false, true]) {
+      const media = all.filter((m) => SF.inQuote(m, article) === quoted);
+      if (media.length < 2) {
+        hosts.push(...media.map((m) => frameOf(m, article)));
+        continue;
+      }
+      let box = media[0].parentElement;
+      while (box && box !== article && !media.every((m) => box.contains(m))) box = box.parentElement;
+      if (box && box !== article && !box.querySelector(`${sel.text}, ${sel.user}, [role="group"]`)) hosts.push(box);
+      else hosts.push(...media.map((m) => frameOf(m, article)));
+    }
+    return hosts;
   }
   // 帯が、囲んでいる箱からはみ出して切れていないか（投稿の中の、はみ出しを隠す箱だけ見る）
   function clippedBar(article, bar, b) {
@@ -64,7 +111,7 @@
   // （2026-12-20 決定。名前にネタバレ語を入れている人の、その語は見える）。
   // 名前の行から親をたどり、本文などを含む列の直前まで上がった要素を「名前の行」とし、その後ろの兄弟に目印を付ける。
   // 見つからないとき（X の作りが変わったときなど）は false を返し、これまでどおり投稿をまるごと隠す
-  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar)(\s|$)/;
+  const OUR_PARTS_RE = /(^|\s)sf-(ph|menu-btn|menu|mediabar|revealbar|mcover)(\s|$)/;
   // 名前の行の手がかり。いつもの目印（sel.user）がないとき（新しい X の詳細ページは、名前と @ が 2 行に分かれ、
   // タイムラインの目印が付いていないらしい。2026-12-20 報告）は、投稿者のページへのリンク（アイコンの中のものは除く）、アイコンの順に探す
   function findHead(article, handle, sel) {
@@ -118,6 +165,9 @@
     return row;
   }
 
+  // 投稿の外に置き直した帯が、まだ画面にあるか
+  const hasOutsideBar = (article) => !!barsOutside.get(article) && barsOutside.get(article).isConnected;
+
   // 投稿の外に置き直した帯があれば外す（投稿を作り直すとき）
   function removeOutsideBar(article) {
     const out = barsOutside.get(article);
@@ -126,11 +176,16 @@
     barsOutside.delete(article);
   }
 
+  // X が投稿の要素ごと消す・作り直すと、外に置いた帯だけが残る。それも外す
+  function sweepBars() {
+    for (const article of barsOutside.keys()) if (!article.isConnected) removeOutsideBar(article);
+  }
+
   // 付けた目印（消す部分・名前の行）を外す
   function clearConceal(article) {
     article.querySelectorAll('[data-sf-conceal]').forEach((n) => delete n.dataset.sfConceal);
     article.querySelectorAll('[data-sf-headrow]').forEach((n) => delete n.dataset.sfHeadrow);
   }
 
-  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, removeOutsideBar };
+  SF.layout = { ownOf, findHead, headCol, concealBody, clearConceal, attachBar, placeBar, coverHosts, hasOutsideBar, removeOutsideBar, sweepBars };
 })(globalThis);

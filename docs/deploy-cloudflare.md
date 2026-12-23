@@ -69,7 +69,7 @@ database_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 npm run migrate:remote
 ```
 
-`0001_init.sql`・`0002_config.sql`・`0003_import.sql` の 3 つが「✅」になれば完了です（確認を聞かれたら `y`）。
+`0001_init.sql`・`0002_config.sql`・`0003_import.sql`・`0004_held.sql` の 4 つが「✅」になれば完了です（確認を聞かれたら `y`）。
 
 続けて、同梱の初期リスト（発売前に分かっている語・公式アカウント）を開発者登録として入れます。
 
@@ -132,6 +132,8 @@ curl "$API/v1/version"     # {"list":1,"config":0,"checkSeconds":60} のよう�
 API_BASE: 'https://ffxiv-spoiler-api.<サブドメイン>.workers.dev',
 ```
 
+`site/_headers` の `connect-src` も、同じ URL に直します（違う URL のままだと、ブラウザがサーバーへの通信を止めます）。
+
 `EXTENSION_ID` は 9 で入れます（いまは仮のままでかまいません）。
 
 Pages のプロジェクトを作って公開します（`server/` の中から実行します）。
@@ -182,8 +184,8 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 | サーバーが動いている | `curl "$API/v1/version"` | `list` と `config` の版番号が返る |
 | 初期リストが入っている | `curl -H "Authorization: Bearer <ADMIN_TOKEN>" "$API/v1/admin/summary"` | `entries` に初期リストの語が並ぶ |
 | 拡張機能がサーバーとつながる | ツールバーの傘のアイコン → ポップアップの「今すぐ更新」 | 「最終更新 たった今」になり、みんなの登録の件数が出る |
-| サイトと拡張機能がつながる | SITE を開く | 「クリアしましたか？」の確認が出る（「拡張機能を入れる」が出たら 9 の ID を見直す） |
-| 語一覧 | SITE の下の「みんなが登録したネタバレ語」 | 伏せ字の一覧と件数が出る |
+| サイトと拡張機能がつながる | SITE の `register.html` を開く | 「ストーリーはクリアしましたか？」の確認が出る（「拡張機能が見つかりません」と出たら 9 の ID を見直す） |
+| 語一覧 | SITE の「みんなの傘」→「1 語ずつの状態を見る」 | 伏せ字の一覧と件数が出る |
 | X で隠れる | X を開き、初期リストの語を含む投稿を探すか、自分で語を登録 | 折りたたまれて「ネタバレの可能性があります」と出る |
 
 開発者として語を足す・消す、遠隔設定や緊急停止を使う方法は README の「サーバー」の節にあります（`$API` と `ADMIN_TOKEN` を使います）。
@@ -192,27 +194,26 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 
 | 項目 | 無料枠 | このサービスでの目安 |
 |---|---|---|
-| Workers のリクエスト | 1 日 10 万回 | X を見ている間 60 秒に 1 回の確認で、1 人 1 日 2 時間なら約 800 人まで。人が増えたら遠隔設定の `checkSeconds` を延ばす（300 秒で約 4,000 人） |
+| Workers のリクエスト | 1 日 10 万回 | X を見ている間は 60 秒に 1 回、そのほかも Chrome を開いている間は 15 分に 1 回、確かめに来る。1 人が 1 日に X を 2 時間、Chrome を 8 時間開くなら、約 650 人まで。人が増えたら遠隔設定で間隔を延ばす（`checkSeconds` を 300、`idleSyncMinutes` を 60 にすると約 3,000 人。新しい語や緊急停止が届くまでは、長くて 5 分になる） |
 | D1 の読み取り | 1 日 500 万行 | 配布リストは 1 行で返すので余裕あり |
-| D1 の書き込み | 1 日 10 万行 | 登録 1 件で数行。1 人 1 日 50 件の上限あり |
+| D1 の書き込み | 1 日 10 万行 | 登録 1 件で数行。匿名 ID ごとに 1 日 50 件、同じ IP アドレスから 1 分に 60 件の上限あり |
 | Pages | 無制限（静的ファイル） | 問題なし |
 
-使用量はダッシュボードの **Workers & Pages → ffxiv-spoiler-api → Metrics**（または **Observability**）で見られます。無料枠を超えると、その日はエラーになるだけで請求はされません。
+使用量はダッシュボードの **Workers & Pages → ffxiv-spoiler-api → Metrics**（または **Observability**）で見られます。無料枠を超えると、日本時間の朝 9 時まではエラーになるだけで、請求はされません。そのあいだも、拡張機能はそれまでに届いた語で守り続けます（新しい語と登録は、9 時を過ぎてから届きます）。
 
 ## 困ったとき
 
 - `wrangler` が Node.js の版が古いと言う → Node.js を 22.19 以上にする（0 を参照）
 - `npm run migrate:remote` で `database_id` のエラー → 3 の ID の貼り付けを見直す
-- サイトで「拡張機能を入れる」と出続ける → `site/config.js` の `EXTENSION_ID` と、`manifest.json` の `externally_connectable` に SITE が入っているかを見直し、拡張機能を再読み込みする
+- 拡張機能を入れたのに、サイトで「ストアで公開準備中」や「拡張機能を入れる」と出続ける → `site/config.js` の `EXTENSION_ID` と、`manifest.json` の `externally_connectable` に SITE が入っているかを見直し、拡張機能を再読み込みする
 - ポップアップの件数が出ない → `extension/src/shared/config.js` の `API_BASE` を見直し、`chrome://extensions` で拡張機能を再読み込みする
 - 秘密の値を変えたい → `npx wrangler secret put ADMIN_TOKEN` をもう一度実行（`REPORTER_SALT` は公開後は変えない）
 
 ## 片付け（終了日のあと）
 
-仕様 5.7 のとおり、提供を終えたらサーバーとデータを消します（終了日は遠隔設定の `endDate`。初期値は発売から 1 か月後）。
+仕様 5.7 のとおり、語の配布を終えたらサーバーとデータを消します。入れてある拡張機能は、最後に受け取った語で守り続けます。登録サイト（Pages）は「雨は、あがりました。」の案内として残します（終了日は遠隔設定の `endDate`。初期値は発売から 1 か月後）。
 
 ```sh
 npx wrangler delete ffxiv-spoiler-api          # Worker を消す
 npx wrangler d1 delete ffxiv-spoiler           # データベースを消す（元に戻せない）
-npx wrangler pages project delete ffxiv-spoiler  # 登録サイトを消す
 ```

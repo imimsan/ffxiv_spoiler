@@ -1,8 +1,11 @@
 /* ちらつき対策: 判定済みの印がない投稿は、判定が終わるまで描かない（仕様 2.8）。
    以前はぼかし（filter: blur）だったが、遅い PC では新しい投稿が出るたびにぼかしの描画が重く、
    画面の描き直しの回数が半分ほどに減っていたので、描かないだけにした（場所はそのまま取る）。
-   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15） */
-html.sf-on article[data-testid="tweet"]:not([data-sf-done]) {
+   ここは同梱の目印。遠隔設定の目印の分は content.js が <style> で足す（仕様 2.15）。
+   新しい X の分は、設定を読むまで（data-sf-palette が付くまで）だけ。そのあとは <style> に任せる
+   （遠隔設定で目印を狭くしたとき、判定しない article を消したままにしないため） */
+html.sf-on article[data-testid="tweet"]:not([data-sf-done]),
+html.sf-on:not([data-sf-palette]) article:not([data-testid]):not(article article):not([data-sf-done]) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -46,6 +49,17 @@ html {
   --sf-icon: var(--sf-fg);
   /* 投稿の右上の傘の印。ガラスの面ではなく X の背景の上に直接出るので、X のテーマで決める（下の「傘の印」） */
   --sf-mark: #2f78bd;
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #add2fa 0%, #b6d8fa 30%);
+  --sf-view: var(--sf-scene);
+  --sf-scene: url("data:image/avif;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.68) 60%, rgba(255, 255, 255, 0.34) 100%);  /* 文字の下の白み */
+  --sf-veil: rgba(255, 255, 255, 0.5);   /* 開いた投稿の帯に敷く白み */
+  --sf-card: rgba(255, 255, 255, 0.76);
+  --sf-disc: rgba(255, 255, 255, 0.8);
+  --sf-pill: rgba(255, 255, 255, 0.92);
+  --sf-pill-line: rgba(18, 48, 94, 0.3);
+  --sf-soft: rgba(40, 90, 170, 0.24);
   /* 画像・動画のカバー */
   --sf-cover-bg: linear-gradient(160deg, #e9f3fe 0%, #d2e7fd 100%) #d2e7fd;
   --sf-cover-fg: #12305e;
@@ -67,6 +81,15 @@ html[data-sf-palette="pink"] {
   --sf-btn-line: rgba(74, 31, 61, 0.4);
   --sf-pri-bg: #4a1f3d;
   --sf-mark: #c2416f;
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #f8c0d3 0%, #fac8d7 30%);
+  --sf-scene: url("data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAK4QAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAC+AAAAdMAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBJAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAK6W1kYXQSAAoKOSYvfpNoCGg0gDLQFUYYgmMEw9AcU0gAAAYcAGgFJ2rpcC7c2ga4/LsirPLVKbD0VXAdwAwsMBoolHB3UQz9aCfFQW0Q8Cj17w5jsH6YwOmYQiWl12AOJ0lAv18EgJm7wfKvymc+AO6QoNuw6jVNXBa1MpYRXPGWirY/fwr+5I+591VaigkGDAF8lg13It/Cmgc+H4xDCv1n2o3jmk278s52eZ3gkxV17CDWJ6VjLaHhvPNdK1mVTD0kVwjShqhu0fU/cvJ/fEWv5P/sX+JIp3nbIz74BFjGiIAdo7epmZ1fNxZ5/2Aw0/IfiXH2PK8Tfi0gscRSKJ31bzJpMMVEJMrR7k/Ns2U48qNRZd4WUByBC/KbCTNxddG1GOJWbKvrBroacH+qqP26TGc0/05yJCMEgle1Fbz5ZQ1Gc0u5pLKXMrZtA2NvAnsispflm3huZKqdgIbAbJnjgjMbrCywBfBoPSMIQ5z62+98mby0oksZruXmLSmkykVgK5/zQFYgZo4/YZuyLwzdoSsa6J/W8Qh6mXh6pl9cu5yCiL4zfSTJLCqppKrJ+8WQ0s4UXWWTtXtx3BxZnON/dobD6FYcVkKPJa6oCxYIT3svIwd+l8VNfrhD+yt84/aXyqq3dKl3nT1jPboJuE35SFHNsfdZG46bD0bgnwuqR8aML/5IlyUVSLAEkQ6OAziReSgEAU610Z/U45DgpdAkV0yYgMOvl93j+M7FtUH/GTGEVOlSgTMDDSyByCzNsLKvVloTimYDWOknXFzq0UWvcKfiJyeK9heEltFZ1aIov7efO6AVr8fKhEfQL0KuJWnviWw+yNkU8sQ3NbE9VO3+GuJG53Xj8rPS2tgw3VRNGRK6kHs1ZQ1CdMWHg9anN7FLHGBnfxJizok4C/lf9467sZmxKXIhbk3G8P1/LAU6YFwqX/gF+RMsHQHWbWg73uwOKkckI+NpBsVspPkEjRE2DkSSsaZbQ6Sx+QgW/fGQuUIdTnDWsdAEOIIJs2I4axFAEw4zsyNcWYIsKeNXXOKBi8rJXNwVJqDalawbDM2MT6BDft2f1w8W4Qpm5SWpBgVZksXGbS+OBGUPOKDOu66QT1R40+0zKlc7/7CVAlyNhvN0Alj6TYQEbmTvefqQEsTh5vv4j9dUxkgaHpfthnng6FmEPJLA5cQ0anI6tMIcadRebr0v2NCBc1h5cg0CpAfW9yH0AtGpsOrtNR6vYCL9nzXkiigAmyxVW8HDey27WxhF8xIDPBVPsEmvjWWMkrM/2OLZecPOkpyXFrywduNYOey/ieaWuIxwsQUi0S//CASxPqsFDLSZVlGHNgxqwa5/ytcO+mVNupNSkS3ddJ75nZuE4mQV2wogc4Ze7nOAWFgF2zCdrwwl1bDHsidsqNcb3jDO4QKDo+nGBXilug0wNBQMCqj9oIEyCNitToz41X6X9/jW5zFBAkU2jxjLpbAN+wt1crsz4Q4bLY/xImgeDG3L5jY++Xv2qTe46yHmNe3J1xRMyipIMUN3LM/tgRfMh7LjjWWKgs0Pwxg/auGOS3Y3HahuDLUpY46VsqtrsHpFkpIda7C06WYSS98Ii35VsN94+IzlO/B79TyDKHJ0Mch6a/b0Al1bcWOZIfOplht8xuxtAqeSBseQZ/+54YT+OUkEjbBzFxY1gSobtV0dJjxByhPTEwQzRGOe6GkM+WmmvKlWqZtsg+XiA7KIvdOEqH/x5pSzszIOxUs0WZNAUkoUsjfS9G71d34Z0XBHsyQ52jjfuBoCUAwec3VvQNPdIsPHS+advxSc1+B8puRdeMaaJaQOBXB5GZrF9A4g6iTDeh7O8f0i/IoA+M0O46fG2RbvsaIhahPmZyHoGYx3BWHy9PdtROPOBsNi9IxMX6ZNjwP6xIXeOdjaxsJF0wmxEVcKpoyWLx9so3OLetfGrFHqgQg7bqDz2nF6cmxbbtiJ2LaUqhNMpLNvpGPFsY3I5M6+58TiNNLgAwOwSoguFTMr7gdQYKOEsJfLGNXCAts224kGisW94BIkbyzjvMJxl+FWx5FNv3oOc/a+MDCEZlWu3B7ndyMSlUJOs2ZAbM+ZKzM+oMOy/f0O7k02zlJot6v2Myu+Dbl6tpnvFtzdLQRFw7EFoQAdYzjUkoMqWbGiujSHvtsWY+UMX/vH/HVkkgrKCcXkBukzs5e7Cui8G3pmG1OB8Fhr3Uc6LD2lyzRoNUpCCjdAMXcw/JmD9eatCEBq4mncbHZ5IOMVGwD/Po4LFEMGAVaUD86vVfLKDb2jsGYXcifyugE7KFvV+C0tpVm/r2/F2zl/4iWpbiXIdwHvj8lc34u2Tf4WuUyaInRV9vT9UJftpPF0OGwJAfMm+6RZzMZ2WV7WQLc0UmwFbbr7F3hIE46M/Qd9kmpRswEIHoZZU0nW685ii/qs9Ph+4lI/VGrUks9gRvh4uiVPtaEei5KVY1481TLRx5axtfZv+vrmJsfcbEShizSs5loV9fEhgjT6bJKWPS+s8sBjZkAz77SZWwMYpfenVb/VChiF4UYbZBiUcW0L0buQDVw/H/4r3eZJoocLG4zdbEBG6ykAdzw3+m0XXeQOvC4or+FUgHYVV8zPM4s4Z3F56oia4eG17LJ+MLydf2fN3kjd9pznuGZt9D60CbhzSj2haKjsCV0ZSU4Gl2KIBFeYh5HSqZ9L58ePN+QPwDXJHADXJ76MAVgDFkV9Rjxi27M/9ry8PRgJ4kIsykUduaCh3lYwfMBaz7dm2PMlYPTd5WT1KOrsoT9gZDTTRECBlTsYc9O/s8IJ1rpBt3hC5jAyGC1LkweIHYElHmZYcSfSV959SH5YEMAmeNO6nBCSyQkNJm20D2XcrzX9FmHK8Z6+q2D5/j1crlmxux+R37zADVzr9Zp5WAP2jOjtLhovHJMuapFlxkYMzTep+lI1Yl9mOtpHkcYF0f3Wn21PRovgAUf08GHA2cob1A5oj4a8bxvybSbi0pFck4AU/I9QLSJIcdQBlLfFKqJeVL9ZOndEWYVMt5uQn0NPpcYanNsmt1hvCzwAv7VQnBqHp7e9uf78anfUZD1zdeaHXH4rPfAZBEz49ON8ncW8kC/Ca115R9YRfqZClJSLqTwfUMNTCVNkEwbmX41gRGZ+AgkGuPIOjfKFUc92/kprxgScARonnYQ/NMXU4YF6tQ/bnwrXXAygnMx2kKv+aj+jtLSm+tKjKn6rLvS7XKbh2ZQQmDl86Ej5nL8b+UmUKZp9LLgfZJTjZGXCqABe9RFFHAKeLAfnpqOhUFv9WOvdgThT2Y2eCfmK6OKBq5K1LizLIyVrfKoYX3TIn0zSBG/GjRfUXXDTLdTU1bLFRJ5njB/cGnHfVKaKWu15kti02CT/3I5kJpRafN7gbiJHHoB4DzP4UQSs1t1kzf3Hyl2IOMJpQPLiDFGlBs/GqxheUJSfEIWqLhztawO9N5p8EIqc0/KKIZ2k8rGVFjZfJkoPJnpMCneclQ/hPYZX4/IlvkKaoW2kuWQdY86gTpg1ekiLSX/TM3SXaroNWway1f8X5AG6sdU69pE2Mo8mq0fE8mbOf8hs4BdtbbbmAxrd38LauT1i/6dYf5I8O1wTnqZ8enIpKBVvbVNNQq5RawERH1K8QRGIrFgvGsYLo5RVG9VSvdb7AnDTV2WJ6nEAXWfh7cY2sQP5fIIEb5fa3Mvk5npNOkFQFrjC3TAQH/zA");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.68) 60%, rgba(255, 255, 255, 0.34) 100%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.76);
+  --sf-disc: rgba(255, 255, 255, 0.8);
+  --sf-pill: rgba(255, 255, 255, 0.92);
+  --sf-pill-line: rgba(74, 31, 61, 0.3);
+  --sf-soft: rgba(160, 70, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #feeff3 0%, #fcdde6 100%) #fcdde6;
   --sf-cover-fg: #4a1f3d;
   --sf-cover-line: rgba(74, 31, 61, 0.22);
@@ -86,6 +109,15 @@ html[data-sf-palette="light"] {
   --sf-btn-line: rgba(27, 35, 64, 0.4);
   --sf-pri-bg: #1b2340;
   --sf-mark: #536471;
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #e0e4f0 0%, #e5e8f2 30%);
+  --sf-scene: url("data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAJeAAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAC+AAAAdMAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBJAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAJgG1kYXQSAAoKOSYvfpNoCGg0gDLnEkYYgmMEw88YQ0gAAAIcANAEFgop8txZz5xPd0zYvdMZ3v2te5m9gZLH4UyQ4tUNt8fK2ANtnoRfFEEEASduvbHHWuQU91qnysdwEnw0Bb6hk3ITaxvr6GgtDJgw1eTUsJ0OPA4oLvHOl++EN8tSaBP50Ex9YRQWJrqiFh3XGsbtD3tRnyClQpuKPL0D1UXAhupnL5gKtwgihIz5m6v8VtFi6fp1vWqgcCuzp6KY0DIVvE+V25jag9VEG2bVW0mVqyNa8jCx4l5RF6ulB4+4fYGkdcOoEhUM/LMY7+HdudNHjWasbyZNc1yPU+KTAT2UO7A/evdXGYVw5L3ruvfonHpykg98WEeMGRtDI+hCrAdjOP8PcMA3bzWwhzBN7JdM7QZewhYC51HAoVbTFWvtn+JZMXbdN37cyxxoRO2Ha0g7ZoMTUt6SKY1pzbI2QvvzV2uPagi9nBiNWcBcPVHDSkJYQ/NzGSZjx0i3We9bb4pMad+EGiphjj6H8x2lCS3k57M/+A4infP/aNKOzuphlmt/dJUDuORAtso6a5bO4SvO34iJ+BN1XZ0BwyBb8ONJk+SIUKU2DpsSjC4qOHLKFszbNyEKCd3DNhzHHShontAxlLKHMahewQjAU60gFANrIejrPOosI+0zbmcdpbHba3uKcH3SBLuos9ex9GWpgkaug9+1+HIyuZyrXSFdgOZN+P0eurKb1bINQmfHB22fcINsKSTNeXJ6rP0RQ7VXgfjuJrVCZLVD+MZV0JsgwFqyH39FAkFlY4grXcu3lSKnW/RfAwc8P1vl0czCFVXd1+olcJILsNOU2wVhKNk8Cwriyjr96B0iyOpQOLdjrktxAd2MD58H1ZFcsU+oFPFco3daJaVbIlXEsRI/I+1NdCTHPrBm4BaJxdAv+r9INHUX25Sm5t9R4nWVVnPZMxIaYI1UkC/qry42Kw0ljbV5Pg0mnpCJoPgwerLb9IT8GVJy1LELgCVZLIK0lzfAb0O5k3Ob0+bzraG9zFQNt91RWnuPby+wk/bTe7vVu6n3oSRYDXoIZkk9R/SP99z19tOOHTW/zFEC80lqrh5AX60zWZveNRoIKGdnM8VPA1hqF8CuJJUEoG/UcFn/OnrqL5rBZ9xzuKNEkYyHgET5SLTBk51DV8yCmC1cPFjlTY8Ce98UfUoCoMm1ptpn1lIKjfezrPLDucflpySpkgUBnXi5a20KNHp3//E1gY8BYVAXKpefVtzJt6bZLAV662uiCDGQfCtNLt+wpTQOm7ftmu6FEl33X2xK9A03UacDD2MmNxtA/izZXQQ7kb5JonUGJmQ0JjJkylpxjOGtj7v8VcXANj7geyf2teJ1U53X+s8Fila7//G675afbIPfvXtseouJbXHghxBix/RludqYYB95aAZ+qLy2hUEXixGZUixom75Emh3ESOc3yP+mQZfJK9nFAvclQCJLbqtpbQTju/ulrPc958V4WZmlxN+Jv01HTRL9oFhgPsalh3llcMQ2pJlBM5LAcSNqMHoVwMA4IIMyK8hP6un/znVly4YeVrpWhzZwoGvu5iZSMK/8tuELcGU9SnKyRSL05h3A2M1GKS9iANKO4iN4Tb7IVBPfyHaUIkS/EVMqltGskGTpkvPWtAvTzl6PeahgVXFe5iR+X3I8SP28lNRAl+P4CG7zDzxdkYXMssL3VNeOFWT4qvFQL4SAX6M8Yb9kKdf5piBLod/mgKnSUoHlqFSELS5qu19v2LAOnZslR13B6Kl/xAXzq+/dIIm/G/JzftvZCh/vYBS/SPR3haqMD2Rxi6eG4OMkmicHRhTPz6FzQYOm61o0dLZhTsAGr2U6jPrScynMHzq7jupl4R5Tf0sr0Eo1sQPV7zg52EQJG9w1WKGpnvnsNxfK77XE0i2ksl1TZyemwppeM/C0YcL2LqUjPEs8IgnOS82Yp+znHI/sX+TLkXhc7qguwcd/u5YvcOb51QPQ3c8HeTWaL3bD7Poz+S+rRuLy0T6vAu3Suoqz/o4uzO5blClTAyendYjbcy/BHSu9ewgDO3J0eDrBB0q1ED50L9ciAGrhxE0J7Ij3kX7ZdL2yD0OduLHU7P/oefJBuvymwtZtx7s0UNjgOsuFCYzlNV/GWOgZpAKWIdx6iGzk6PKSJowHlcSbvnW57oyo/g+TdhMeyAmBUXzlWSRcttbpb/ioLR5QA3fsySTG12ORMwHLxHFoLNBlEVmd8tSyl2nlAJfMr+/neUbpU7D570wpAau9zP4/kpsulqZjhNdrBtONMfSJeIC5EqeU5SQVTTVFizV4GjZIY4gp3nGV5rH+KSG0vhX4vSwo51PQuK4HAgYFE6exivbWiowlvRmf4+dFvtKc98HSAAKhtRavzD6xW10CHcuczneiIjFs/7dKN944ojphznQkj2OFOO8YKcxGVhU59jJPGsNd/ZHAzx1GSv97toQLsYvk9Z2/mlwMHsIcHO30T2VmdjicotN2LR4vzmhEnshgA2Obrd7nySHATt9o/RKeolNgtycpGxmF4Yg+vman4EZ/x8+Ag50GXfZnZW6n43iDNzK0Jv1Ubg/n5DT+eQri5eWSUuAodgQOkCstHl1fc3xIGu4DwwTm8h4X8LCbBhOrBHGdaLVxI7ZF/pGtsZacT8vN5J03OS+uJdshTTa6t2uH749t7fqxgrPpmzL/huPyHQHSkigFz+sb0rOFlIi8EHa/PP3jN4NdHtxbcy1cE1bpiIsafVUdnSV5aPKyeUikfxJIIehKdvbU/mCYqxyy4usb53ibLRJH8cBoTdUMaJtGRr6g1GsKBHFQ2wSvJRYMUjllAjhrzoU+BKVF0N4pZ/lrxRA49Ub1ZggZ9J+nu8TNFJD2YyKzUynzaotZEviVBMV/LdsBAstmuuCALenVi8Bf57eGm9TRjr0T6vUFZY+BK5PboBcGGyfsJvUkX6AocbylN9X7HHgu5NUg5e/377m6UjAXTEOV5R4je2yWs+hfl8F5Miv/wvjQVLIYETodIGCS/ZYWeDX4fY6VjcpplB7HYuC0L2u2/qFNf1C/sZGsRohRlwgqeAghbU+qebAoi7p2sBo/oikJU1uLdoHXXxTBb9+eG8ALOPLxmQMIWiwrQQIHmUvda8cMC8LXBAZSYmvVxUj9GNZ5n4Oox3qIlCbU3kaDt+wAD+ub7xoGAlHSeBD+B+1CYlfDIGsYBK2XSyppDRm5GNw=");
+  --sf-frost: linear-gradient(90deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.62) 60%, rgba(255, 255, 255, 0.26) 100%);  /* 文字の下の白み */
+  --sf-card: rgba(255, 255, 255, 0.8);
+  --sf-disc: rgba(255, 255, 255, 0.84);
+  --sf-pill: rgba(255, 255, 255, 0.94);
+  --sf-pill-line: rgba(27, 35, 64, 0.3);
+  --sf-soft: rgba(60, 76, 120, 0.22);
   --sf-cover-bg: linear-gradient(160deg, #f7f8fb 0%, #eef1f8 100%) #eef1f8;
   --sf-cover-fg: #1b2340;
   --sf-cover-line: rgba(27, 35, 64, 0.22);
@@ -98,8 +130,8 @@ html[data-sf-palette="dark"] {
   --sf-line: rgba(255, 255, 255, 0.16);
   --sf-edge: rgba(255, 255, 255, 0.26);
   --sf-hi: rgba(255, 255, 255, 0.35);
-  --sf-base: #1c1d27;
-  --sf-glass: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%);
+  --sf-base: #1b1e3c;
+  --sf-glass: linear-gradient(160deg, #262a50 0%, #14173a 100%);
   --sf-hover: rgba(255, 255, 255, 0.12);
   --sf-warn: #ffb0b6;
   --sf-shadow: 0 16px 36px rgba(4, 6, 22, 0.5), 0 0 2px rgba(255, 255, 255, 0.3);
@@ -108,7 +140,17 @@ html[data-sf-palette="dark"] {
   --sf-pri-bg: #ffffff;
   --sf-pri-fg: #141833;
   --sf-mark: #536471;
-  --sf-cover-bg: linear-gradient(160deg, #2e2e2e 0%, #0f111c 100%) #1c1d27;
+  /* 情景（ポップアップの絵そのものの下のほうを、小さくして CSS の中に入れたもの。ファイルは読まない）: 空・絵・文字の下の白み・札・丸・ボタン */
+  --sf-sky: linear-gradient(180deg, #191d43 0%, #262a54 30%);
+  --sf-scene: url("data:image/avif;base64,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");
+  --sf-frost: linear-gradient(90deg, rgba(14, 17, 44, 0.84) 0%, rgba(14, 17, 44, 0.76) 60%, rgba(14, 17, 44, 0.46) 100%);  /* 文字の下の白み */
+  --sf-veil: rgba(14, 17, 44, 0.45);
+  --sf-card: rgba(18, 22, 52, 0.7);
+  --sf-disc: rgba(44, 49, 96, 0.92);
+  --sf-pill: rgba(34, 39, 82, 0.94);
+  --sf-pill-line: rgba(255, 255, 255, 0.42);
+  --sf-soft: rgba(4, 6, 22, 0.5);
+  --sf-cover-bg: linear-gradient(160deg, #262a50 0%, #14173a 100%) #1b1e3c;
   --sf-cover-fg: #ffffff;
   --sf-cover-line: rgba(255, 255, 255, 0.26);
   --sf-cover-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M2.5 12.5a9.5 9.5 0 0 1 19 0q-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0-2.4-1.9-4.75 0z'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' d='M12 12.5V19a2 2 0 0 0 4 0M12 1.8V3'/%3E%3C/svg%3E");
@@ -138,6 +180,10 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
 [data-sf-action="hide"][data-sf-head] [data-sf-conceal] {
   display: none !important;
 }
+/* 目印だけに頼らず、場所でも消す: 名前の行より後ろに、X があとから足したもの（コミュニティノートなど）や、作り直したもの（リンクのカードなど） */
+[data-sf-action="hide"][data-sf-head] [data-sf-headrow] ~ :not(.sf-ph):not(.sf-menu-btn):not(.sf-menu) {
+  display: none !important;
+}
 /* 名前の行の下に、本文の位置（アイコンの右）から 1 行ぶんの幅で置く */
 [data-sf-action="hide"][data-sf-head] > .sf-ph {
   margin: 2px 16px 12px 72px;
@@ -146,16 +192,20 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   align-self: flex-start;
 }
 
-/* ガラスの面: 傘の印と見出し・理由が 1 段目、ボタンが 2 段目 */
+/* 隠した投稿のカバー: 傘の印・見出しと理由・ボタンを 1 段に並べる。続けて隠れても、1 つが 62px で済む（2026-12-22）。
+   主なボタンは塗らない（どちらを押すかを急がせない）。列がせまいときは理由を 2 行に折り、もっとせまいときだけボタンを 2 段目に落とす */
 .sf-ph {
   font: 15px/1.5 var(--sf-font);
   color: var(--sf-fg);
   display: flex;
   align-items: center;
-  gap: 14px 10px;
+  gap: 8px;
   margin: 10px 16px;
-  padding: 18px;
-  border-radius: 20px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  /* 左は文字のための白み、右にいくほど眺めが見える。眺めの絵はいつも面いっぱいに広げ（cover）、裏に空（--sf-sky）は敷かない
+     （隠れて見えない面も、塗る手間は同じだけかかる。遅い PC で、描けるコマが 1 割ほど減っていた） */
+  --sf-glass: var(--sf-frost), var(--sf-view) var(--sf-at, 100% 100%) / var(--sf-zoom, cover) no-repeat;
   background: var(--sf-glass) var(--sf-base);
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
@@ -166,11 +216,14 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
 }
 .sf-ph-icon {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   color: var(--sf-fg);
   display: grid;
   place-items: center;
+  background: var(--sf-disc);
+  box-shadow: inset 0 0 0 1px var(--sf-hi), 0 1px 4px var(--sf-soft);
 }
 .sf-ph-icon svg,
 .sf-mediabar svg,
@@ -181,25 +234,79 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   fill: currentColor;
 }
 .sf-ph-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
+/* 見出し（14px × 13 文字 = 182px）はいつも 1 行。それも入らないほどせまいときは、ボタンを 2 段目に落とす。
+   丸・余白・ボタンの幅は、カバーの幅が 450px あれば 1 段に収まるように決めてある（いちばんせまいのは、新しい X で縦のスクロールバーが出たとき） */
 .sf-ph-body {
-  flex: 1 1 calc(100% - 40px);
-  min-width: 0;
+  flex: 1 1 182px;
+  min-width: 182px;
 }
 .sf-ph-title {
   font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
 }
 .sf-ph-reason {
   color: var(--sf-sub);
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 17px;
 }
 .sf-ph-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.sf-ph .sf-ph-actions .sf-btn.sf-small,
+.sf-mcover .sf-btn.sf-small {
+  min-height: 36px;
+}
+/* 「表示する」と、開いたあとの「隠す」は、同じ幅で同じ場所（右端）に出る。押しまちがえても、もう一度押せば戻る */
+.sf-ph .sf-ph-actions .sf-btn,
+.sf-revealbar .sf-ph-actions .sf-btn {
+  min-width: 82px;
+  padding: 0 12px;
+}
+.sf-ph .sf-btn,
+.sf-revealbar .sf-btn,
+.sf-mcover .sf-btn {
+  background: var(--sf-pill);
+  border-color: var(--sf-pill-line);
+  font-weight: 600;
+}
+.sf-ph .sf-btn:hover,
+.sf-revealbar .sf-btn:hover,
+.sf-mcover .sf-btn:hover {
+  background: var(--sf-pri-bg);
+  border-color: var(--sf-pri-bg);
+  color: var(--sf-pri-fg);
+}
+/* まちがいを直すボタン（見たあとだけ）。2 段目に、軽く */
+.sf-fix {
+  position: relative;
   flex: 1 1 100%;
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 1px 0 0 42px; /* 1 段目の文と左をそろえる（丸の幅＋余白。カバーは 34＋8、帯は 30＋12） */
+  padding-top: 7px;
+  border-top: 1px solid var(--sf-line); /* ポップアップの一覧と同じ細い線で分ける */
+}
+.sf-fix-label {
+  font-size: 12px;
+  color: var(--sf-sub);
+}
+.sf-fix .sf-btn.sf-small {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.sf-count {
+  font: 700 15px/1 var(--sf-font);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 画像・動画の「傘のカバー」 ----------
@@ -215,7 +322,7 @@ html:is([data-sf-theme="dim"], [data-sf-theme="dark"]):is([data-sf-palette="ligh
   overflow: hidden;
 }
 /* 元の画像・動画は描かない（大きさはそのまま残るので、縦横の比率は変わらない） */
-article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > * {
+article[data-sf-action="blurMedia"] :is([data-testid="tweetPhoto"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="card.layoutLarge.media"], [data-testid="card.layoutSmall.media"]) > :not(.sf-mcover) {
   visibility: hidden !important;
 }
 /* カバー（塗り・模様・細い枠） */
@@ -305,6 +412,113 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-revealbar svg {
   fill: currentColor;
 }
+/* 開いた投稿の帯: カバーのあった場所に、低い 1 段で */
+.sf-revealbar {
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border-radius: 16px;
+}
+.sf-revealbar .sf-ph-icon {
+  width: 30px;
+  height: 30px;
+}
+.sf-revealbar .sf-msg {
+  flex: 1 1 150px;
+  font-size: 13px;
+  line-height: 17px;
+}
+/* カバーと同じ高さから始める（下は本文との間） */
+.sf-revealbar {
+  /* カバーと同じ眺めをうすく敷く（カバーと帯が、同じ 1 枚の札に見えるように） */
+  --sf-glass: linear-gradient(var(--sf-veil), var(--sf-veil)), var(--sf-view) 100% 12% / cover no-repeat;
+  scroll-margin: 64px 0 12px; /* 上は X の見出し、下は窓のはし */
+}
+.sf-revealbar.sf-in-col.sf-top {
+  margin: 8px 0;
+}
+
+/* 画像のカバーの中の操作。画像の枠いっぱいの窓に情景を敷き、まんなかにすりガラス風の札を置く。
+   枠に位置の指定がないときだけ基準にする（:where。X の指定は上書きしない） */
+:where([data-sf-host]) {
+  position: relative;
+}
+.sf-mcover {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  box-sizing: border-box;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  font: 15px/1.5 var(--sf-font);
+  color: var(--sf-fg);
+  background: var(--sf-scene) var(--sf-at, 100% 100%) / var(--sf-zoom, 100%) no-repeat, var(--sf-sky) var(--sf-base);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+  cursor: default;
+  visibility: visible;
+}
+.sf-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 14px 20px 16px;
+  border-radius: 20px;
+  background: var(--sf-card);
+  box-shadow: inset 0 0 0 1px var(--sf-hi), 0 8px 24px var(--sf-soft);
+}
+.sf-card .sf-ph-body {
+  flex: none;
+  min-width: 0;
+}
+.sf-card .sf-ph-icon {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 6px;
+}
+.sf-card .sf-ph-icon svg {
+  width: 27px;
+  height: 27px;
+}
+.sf-card .sf-ph-actions {
+  margin: 10px 0 0;
+}
+.sf-mcover[data-sf-hint] .sf-btn {
+  border-color: var(--sf-accent);
+  box-shadow: 0 0 0 1px var(--sf-accent);
+}
+/* 眺めの 3 通り */
+.sf-ph { --sf-at: 100% 12%; }
+.sf-ph.sf-v1 { --sf-at: 100% 58%; --sf-zoom: max(112%, 460px); } /* 460px: せまい列でカバーが高くなっても（256×206 など）、絵が下まで届く大きさ */
+.sf-ph.sf-v2 { --sf-at: 100% 70%; }
+.sf-mcover.sf-v1 { --sf-at: 0% 100%; --sf-zoom: 115%; }
+.sf-mcover.sf-v2 { --sf-at: 78% 100%; --sf-zoom: 130%; }
+/* 横長で低い枠: 横並び */
+@container (min-width: 481px) and (max-height: 210px) {
+  .sf-card { flex-direction: row; text-align: left; gap: 12px; padding: 11px 12px; border-radius: 16px; }
+  .sf-card .sf-ph-icon { width: 38px; height: 38px; margin: 0; }
+  .sf-card .sf-ph-icon svg { width: 21px; height: 21px; }
+  .sf-card .sf-ph-actions { margin: 0; }
+}
+/* せまい列の 16:9・4 枚の並びなど: 縦に並べたまま、小さく詰める */
+@container (max-width: 480px) and (max-height: 210px) {
+  .sf-card { padding: 9px 16px 11px; }
+  .sf-card .sf-ph-icon { width: 38px; height: 38px; margin-bottom: 3px; }
+  .sf-card .sf-ph-icon svg { width: 21px; height: 21px; }
+  .sf-card .sf-ph-actions { margin-top: 7px; }
+}
+/* 小さな枠（引用の中の小さな画像・小さなカード）: 傘の丸いボタンだけ。押すと 5 秒だけ見る */
+@container (max-width: 259px) or (max-height: 90px) or ((max-width: 480px) and (max-height: 155px)) {
+  .sf-card { padding: 0; background: none; box-shadow: none; }
+  .sf-card .sf-ph-icon, .sf-card .sf-ph-body, .sf-card .sf-btn:not(.sf-look) { display: none; }
+  .sf-card .sf-ph-actions { margin: 0; }
+  .sf-card .sf-btn.sf-look { width: 40px; min-height: 40px; padding: 0; font-size: 0; forced-color-adjust: none; background: var(--sf-cover-mark) no-repeat center / 22px 22px, var(--sf-disc); }
+}
 
 /* 検索欄の候補（仕様 2.16） */
 [data-sf-suggest="hide"] {
@@ -312,7 +526,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 }
 
 /* ---------- ボタン ----------
-   丸い形。主なボタンは塗り、ほかは細い縁だけ。案内の中のボタンは高さ 44px（押しやすさ）、帯の中の小さいボタンは 32px */
+   丸い形。主なボタンは塗り、ほかは細い縁だけ。カバーの中のボタンは高さ 36px、帯の中の小さいボタンは 32px */
 .sf-btn {
   font: 700 14px/1 var(--sf-font);
   border: 1px solid var(--sf-btn-line);
@@ -342,16 +556,18 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   min-height: 32px;
 }
 /* ボタンの名前のうしろの札（「自分だけ」「みんなに報告」「記録だけ」）。名前より軽くして、名前が先に読めるようにする */
+/* 全角のかっこは外側に空きを持つので、そのぶん詰める（「まちがいなら」の段が、X の列の幅で 1 行に収まるように） */
 .sf-btn .sf-tag {
   font-weight: 400;
   font-size: 11px;
-  margin-left: 2px;
+  margin: 0 -4px 0 -2px;
 }
 .sf-btn:not(.sf-small) .sf-tag {
   font-size: 12px;
 }
 /* カーソルを合わせたとき・キーボードで移ったときの説明（content.js の button の tip）。
-   帯やカバーの左上、すぐ上に出す（どのボタンでも同じ場所。帯の幅を超えない）。
+   「まちがいなら」の段では、その段のすぐ上（帯の 1 段目の上）に重ねる。帯の外には出さないので、名前の行も本文も隠れない。
+   画像の帯（.sf-mediabar）では、これまでどおり帯の左上のすぐ上に出す。
    スクリプトも追加の要素も動きも使わず、押せる投稿にだけある属性から CSS で描く */
 .sf-revealbar,
 .sf-mediabar,
@@ -377,6 +593,12 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
   z-index: 3;
   pointer-events: none;
+}
+.sf-fix .sf-btn[data-sf-tip]:hover::after,
+.sf-fix .sf-btn[data-sf-tip]:focus-visible::after {
+  left: 0;
+  bottom: calc(100% + 4px);
+  max-width: 100%;
 }
 .sf-btn:focus-visible,
 .sf-menu button:focus-visible,
@@ -544,12 +766,22 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   }
 }
 
+/* お知らせの文は、語の途中で折り返さない（文節で折る。対応していない Chrome では、これまでどおり） */
+.sf-toast,
+.sf-stop,
+.sf-compose,
+.sf-btn[data-sf-tip]::after {
+  word-break: auto-phrase;
+}
+
 /* ---------- 通知 ---------- */
 .sf-toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 32px;
-  transform: translateX(-50%);
+  width: fit-content; /* 「left: 50%」で真ん中に置くと、窓の半分の幅までしか使えない */
+  margin: 0 auto;
   z-index: 2147483647;
   font: 700 15px/1.45 var(--sf-font);
   background: var(--sf-chip-bg);
@@ -557,6 +789,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   padding: 12px 20px;
   border-radius: 24px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sf-edge);
+  box-sizing: border-box;
   max-width: min(640px, 92vw);
   display: flex;
   align-items: center;
@@ -578,7 +811,7 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 @keyframes sf-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 
@@ -594,12 +827,15 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-stop {
   position: fixed;
   top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   z-index: 2147483647;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
+  box-sizing: border-box;
   max-width: min(640px, 92vw);
   padding: 10px 12px 10px 14px;
   border-radius: 20px;
@@ -618,6 +854,15 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
 .sf-stop .sf-msg {
   flex: 1 1 auto;
 }
+@media (max-width: 480px) {
+  /* 狭い窓では、ボタンを次の行に送る（はみ出していた） */
+  .sf-stop {
+    flex-wrap: wrap;
+  }
+  .sf-stop .sf-msg {
+    flex-basis: 190px;
+  }
+}
 
 /* ---------- 投稿する前のネタバレ警告（仕様 2.21） ---------- */
 .sf-compose {
@@ -628,14 +873,21 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   align-items: center;
   gap: 8px 10px;
   margin: 8px 0 4px;
-  padding: 12px 14px;
-  border-radius: 20px;
+  padding: 11px 12px;
+  border-radius: 16px;
   background: var(--sf-glass) var(--sf-base);
   border: 1px solid var(--sf-edge);
   box-shadow: inset 0 1px 0 var(--sf-hi);
 }
-.sf-compose .sf-msg {
-  flex: 1 1 240px;
+/* 新しい X の投稿欄: 書く欄とボタンの段のあいだに、箱の幅いっぱいで置く */
+.sf-compose.sf-wide {
+  flex: none;
+  align-self: stretch;
+  grid-column: 1 / -1;
+  margin: 4px 12px 8px;
+}
+.sf-compose .sf-btn.sf-small {
+  min-height: 36px;
 }
 
 /* 傘のボタンは、薄くしすぎない（X の背景に対して 3:1 以上を保つ） */
@@ -646,4 +898,103 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   background-color: #ffd84d;
   color: #0f1419;
   text-decoration: underline 2px #e0245e;
+}
+/* FF14の話題の語は、ネタバレ語ではないので、赤い下線を引かず、青にする */
+::highlight(sf-topic) {
+  background-color: #b9dcff;
+  color: #0f1419;
+}
+
+/* ---------- 投稿の外（guard.js） ----------
+   通知の抜き書き・ニュース・記事・プロフィールなどの 1 行（1 段落）。文字は描かず、同じ大きさのガラスの面を重ねる。
+   大きさは変えないので、X の並びは動かない（低い行だけ、押せる大きさの 24px まで広げる） */
+[data-sf-stray="hide"] {
+  visibility: hidden !important;
+}
+:where([data-sf-stray="hide"]) {
+  position: relative;
+  min-height: 24px;
+  box-sizing: border-box;
+}
+.sf-stray {
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--sf-edge);
+  border-radius: 10px;
+  background: var(--sf-glass) var(--sf-base);
+  box-shadow: inset 0 1px 0 var(--sf-hi);
+  color: var(--sf-fg);
+  font: 600 12px/1.2 var(--sf-font);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* 長い段落（記事など）では、案内を上に出す（まん中だと、画面の外になることがある） */
+.sf-stray.sf-long {
+  align-items: flex-start;
+  padding-top: 10px;
+}
+.sf-stray svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: currentColor;
+}
+.sf-stray-t {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sf-stray-do {
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sf-stray:hover {
+  background: linear-gradient(var(--sf-hover), var(--sf-hover)), var(--sf-glass) var(--sf-base);
+}
+.sf-stray:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 1px;
+}
+/* 画像の一覧（メディア欄・検索の画像）と、画像の目印に当たらない絵（リンクのカード・記事の表紙）。投稿の画像のカバーと同じ面。
+   一覧の方は、位置の基準を X のまま使う（リンクに基準がなければ、画像と同じ外側の箱を覆う） */
+:where([data-sf-action="blurMedia"] [data-sf-pic]) {
+  position: relative;
+  overflow: hidden;
+}
+[data-sf-shot="hide"] > *,
+[data-sf-action="blurMedia"] [data-sf-pic] > * {
+  visibility: hidden !important;
+}
+[data-sf-shot="hide"]::before,
+[data-sf-action="blurMedia"] [data-sf-pic]::before {
+  content: "";
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  background: var(--sf-cover-mark) no-repeat center / 28px 28px, var(--sf-cover-pattern), var(--sf-cover-bg);
+  box-shadow: inset 0 0 0 1px var(--sf-cover-line);
+}
+/* 拡大表示の案内（絵を隠すスタイルは guard.js が、隠すあいだだけ足す） */
+.sf-ph.sf-viewer-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  margin: 0;
+  z-index: 2147483000;
 }

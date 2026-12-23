@@ -13,6 +13,7 @@
 // cron（wrangler.toml の [triggers]）で 15 分ごとに外部の語リストを取り込む（importer.js）
 
 import { normalize, MIN_USER_WORD_LENGTH, MAX_WORD_LENGTH } from './normalize.js';
+import { bareWord, isEveryday } from './everyday.js';
 import { validateConfig } from './config.js';
 import { runImport } from './importer.js';
 
@@ -61,6 +62,8 @@ export function thresholds(env, conf = {}) {
       min: Number.isInteger(conf && conf.postRemoveMin) ? conf.postRemoveMin : int(env.POST_REMOVE_MIN, 5),
     },
     dailyLimit: int(env.DAILY_LIMIT, 50),
+    // 外し方の決まりの版。決まりを変えたら上げる（配布リストを作り直すきっかけになる。currentSnapshot）
+    rule: 3,
   };
 }
 
@@ -90,7 +93,8 @@ function json(data, status = 200, headers = {}) {
 function obfuscate(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  // 1 文字ずつつなぐと 3 倍かかる（無料プランで 1 回に使える計算時間は 10 ミリ秒）
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(bin);
 }
 
@@ -126,14 +130,28 @@ export function normalizeValue(kind, raw, { dev = false } = {}) {
   return v;
 }
 
-function isPublished(row, t, kind) {
+// 語・アカウントが「間違い」で外れたか。人数の下限に加えて、登録した人の半分以上が必要（多くの人が登録した語を、少人数では消せない）
+export function wordRemoved(row, t) {
+  return row.wrongs >= t.remove && row.wrongs * 2 >= row.adds;
+}
+
+export function isPublished(row, t, kind) {
   if (!row) return false;
   if (row.dev_removed) return false;
   if (row.dev) return true;
+  // ありふれた言葉と話題の語は、登録がそろっても配らない（全員の画面が隠れるため）。運営が確かめて入れたら配る
+  if (row.held) return false;
   const k = kind || row.kind;
+  // FF14の話題の語は、運営が用意したものだけを配る（2026-12-19 の決定。2 人で、本物のネタバレ語を「話題の語」にして封じられないように）
+  if (k === 'related') return false;
   const need = t.add[k] ?? t.add.spoiler;
   if (k === 'post') return row.adds >= need && !postRemoved(row, t);
-  return row.adds >= need && row.wrongs < t.remove;
+  return row.adds >= need && !wordRemoved(row, t);
+}
+
+// 登録がしきい値に届いているか（配られているか、「間違い」で外れたか）。運営が入れた語も届いているとみなす
+function reached(row, t, kind) {
+  return !!row && (!!row.dev || row.adds >= (t.add[kind] ?? t.add.spoiler));
 }
 
 async function readBody(request) {
@@ -156,11 +174,11 @@ export async function rebuildSnapshot(env, origin) {
   const t = await loadThresholds(env);
   const { results } = await env.DB.prepare(
     `SELECT kind, value FROM entries
-      WHERE kind IN ('spoiler', 'related', 'author') AND dev_removed = 0 AND (dev = 1 OR (wrongs < ?1 AND (
-        (kind = 'spoiler' AND adds >= ?2) OR (kind = 'related' AND adds >= ?3) OR (kind = 'author' AND adds >= ?4))))
+      WHERE kind IN ('spoiler', 'related', 'author') AND dev_removed = 0 AND (dev = 1 OR (held = 0 AND NOT (wrongs >= ?1 AND wrongs * 2 >= adds) AND (
+        (kind = 'spoiler' AND adds >= ?2) OR (kind = 'author' AND adds >= ?3))))
       ORDER BY kind, value`
   )
-    .bind(t.remove, t.add.spoiler, t.add.related, t.add.author)
+    .bind(t.remove, t.add.spoiler, t.add.author)
     .all();
   const lists = { spoiler: [], related: [], author: [], post: [] };
   for (const r of results) lists[r.kind]?.push(r.value);
@@ -173,6 +191,10 @@ export async function rebuildSnapshot(env, origin) {
     .bind(t.add.post, t.postRemove.min, t.postRemove.ratio, MAX_SHARED_POSTS)
     .all();
   for (const r of posts.results) lists.post.push(r.value);
+  // 運営が消したネタバレ語。拡張機能は、票で外れた語をしばらく隠し続けるが、ここにある語はすぐに外す
+  const dropped = await env.DB.prepare(
+    `SELECT value FROM entries WHERE kind = 'spoiler' AND dev_removed = 1 ORDER BY rowid DESC LIMIT 500`
+  ).all();
   const version = Date.now();
   const body = JSON.stringify({
     version,
@@ -180,6 +202,7 @@ export async function rebuildSnapshot(env, origin) {
     related: obfuscate(lists.related),
     authors: obfuscate(lists.author),
     posts: obfuscate(lists.post),
+    dropped: obfuscate(dropped.results.map((r) => r.value)),
     counts: { spoiler: lists.spoiler.length, related: lists.related.length, authors: lists.author.length, posts: lists.post.length },
     config: { dailyLimit: t.dailyLimit },
   });
@@ -310,8 +333,8 @@ async function getEntries(request, env, ctx) {
   return cached(request, ctx, cacheKey(request.url, '/v1/entries'), ENTRIES_CACHE_SECONDS, async () => {
     const t = await loadThresholds(env);
     const { results } = await env.DB.prepare(
-      `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed FROM entries
-       WHERE kind IN ('spoiler', 'related') AND dev_removed = 0 AND (adds > 0 OR dev = 1)
+      `SELECT rowid AS id, kind, adds, wrongs, dev, dev_removed, held FROM entries
+       WHERE dev_removed = 0 AND ((kind = 'spoiler' AND (adds > 0 OR dev = 1)) OR (kind = 'related' AND dev = 1))
        ORDER BY rowid DESC LIMIT ?`
     )
       .bind(ENTRIES_LIMIT)
@@ -320,8 +343,8 @@ async function getEntries(request, env, ctx) {
     const counts = { spoiler: 0, related: 0, pending: 0 };
     for (const r of results) {
       const published = isPublished(r, t);
-      // 「間違い」で外れた語は出さない
-      if (!published && r.wrongs >= t.remove) continue;
+      // 「間違い」で外れた語と、人数がそろっても配らない語（held）は出さない（「あと 1 人」と言えないので）
+      if (!published && (r.held || wordRemoved(r, t))) continue;
       if (published) counts[r.kind] += 1;
       else counts.pending += 1;
       entries.push({ id: r.id, kind: r.kind, reporters: r.adds, status: published ? 'published' : 'pending', dev: !!r.dev });
@@ -333,15 +356,30 @@ async function getEntries(request, env, ctx) {
 
 // ---- 報告 ----
 
+// 匿名 ID は作り放題なので、同じ場所からの送りすぎは Cloudflare のしくみで止める（wrangler.toml の [[ratelimits]]。IP アドレスは保存しない）。
+// 429 だと拡張機能は「今日はここまで」と受け取るので、少しあとで送り直す 503 を返す。設定を消したときと、ローカルのテストでは止めない
+async function underLimit(request, env) {
+  if (!env.PER_ADDRESS) return true;
+  const { success } = await env.PER_ADDRESS.limit({ key: network(request.headers.get('CF-Connecting-IP') || 'none') });
+  return success;
+}
+// IPv6 では、ひとつの回線がうしろの 4 組を自由に変えられるので、前の 4 組（/64）だけを見る
+export function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::').map((s) => (s ? s.split(':') : []));
+  return (tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head).slice(0, 4).join(':');
+}
+
 async function postReport(request, env) {
   const body = await readBody(request);
   if (!body) return json({ ok: false, error: 'bad_json' }, 400);
   const { uid, kind, action } = body;
   if (typeof uid !== 'string' || !UID_RE.test(uid)) return json({ ok: false, error: 'bad_uid' }, 400);
   if (!KINDS.includes(kind)) return json({ ok: false, error: 'bad_kind' }, 400);
-  if (!(action in ACTIONS)) return json({ ok: false, error: 'bad_action' }, 400);
+  if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action)) return json({ ok: false, error: 'bad_action' }, 400);
   const value = normalizeValue(kind, body.value);
   if (!value) return json({ ok: false, error: 'bad_value' }, 400);
+  if (!(await underLimit(request, env))) return json({ ok: false, error: 'busy' }, 503);
 
   const t = await loadThresholds(env);
   const reporter = await reporterKey(uid, env);
@@ -361,7 +399,7 @@ async function postReport(request, env) {
   }
 
   const before = await db
-    .prepare('SELECT adds, wrongs, dev, dev_removed FROM entries WHERE kind = ?1 AND value = ?2')
+    .prepare('SELECT adds, wrongs, dev, dev_removed, held FROM entries WHERE kind = ?1 AND value = ?2')
     .bind(kind, value)
     .first();
   const prev = await db
@@ -369,8 +407,18 @@ async function postReport(request, env) {
     .bind(kind, value, reporter)
     .first();
   const oldVote = prev ? prev.vote : 0;
-  const newVote = ACTIONS[action];
+  let newVote = ACTIONS[action];
+  // まだ登録がそろっていない語への「間違い」は数えない（これから登録される語を、先回りして封じられないように）。
+  // 自分で登録した語なら、登録の取り消しとして扱う。いちど配られて外れた語への票は、そのまま数える
+  if (newVote === -1 && oldVote !== -1 && !reached(before, t, kind)) {
+    if (oldVote !== 1) return json({ ok: true, reporters: before ? before.adds : 0, published: false });
+    newVote = 0;
+  }
 
+  // 配る・配らないが変わる票には、配布リストへの「古い」の印も付ける。作り直す前に失敗しても、次に版番号を聞かれたときに
+  // 作り直す（currentSnapshot）。票と別に書くと、そのあいだの失敗では、送り直しても（もう数えた票なので）作り直しにならない
+  const stale = db.prepare("UPDATE snapshot SET thresholds = '' WHERE id = 1");
+  let marked = false;
   if (oldVote !== newVote) {
     const stmts = [];
     if (newVote === 0) {
@@ -390,7 +438,15 @@ async function postReport(request, env) {
     // 人数は差分で足し引きせず、同じトランザクション内で reports から数え直す
     // （同じ人の同時送信で人数が水増しされないようにする）
     stmts.push(
-      db.prepare('INSERT INTO entries (kind, value) VALUES (?1, ?2) ON CONFLICT(kind, value) DO NOTHING').bind(kind, value),
+      // ありふれた言葉と、運営が「FF14 の話題の語」にしている語は、止めておく（held。isPublished）。
+      // 前からある行も、登録のたびに見直す（held を足す前に入った行や、あとから話題の語になった語のため）
+      db
+        .prepare(
+          `INSERT INTO entries (kind, value, held) VALUES (?1, ?2, CASE WHEN ?3 = 1 OR (?1 = 'spoiler' AND EXISTS (
+             SELECT 1 FROM entries WHERE kind = 'related' AND value IN (?2, ?4) AND dev = 1 AND dev_removed = 0)) THEN 1 ELSE 0 END)
+           ON CONFLICT(kind, value) DO UPDATE SET held = 1 WHERE excluded.held = 1`
+        )
+        .bind(kind, value, (kind === 'spoiler' || kind === 'related') && isEveryday(value) ? 1 : 0, kind === 'spoiler' ? bareWord(value) : value),
       db
         .prepare(
           `UPDATE entries SET
@@ -400,15 +456,22 @@ async function postReport(request, env) {
         )
         .bind(kind, value)
     );
+    const { adds, wrongs } = before || { adds: 0, wrongs: 0 };
+    const next = { ...before, adds: adds + (newVote === 1) - (oldVote === 1), wrongs: wrongs + (newVote === -1) - (oldVote === -1) };
+    marked = isPublished(next, t, kind) !== isPublished(before, t, kind);
+    if (marked) stmts.push(stale);
     await db.batch(stmts);
   }
 
   const after = await db
-    .prepare('SELECT adds, wrongs, dev, dev_removed FROM entries WHERE kind = ?1 AND value = ?2')
+    .prepare('SELECT adds, wrongs, dev, dev_removed, held FROM entries WHERE kind = ?1 AND value = ?2')
     .bind(kind, value)
     .first();
   const published = isPublished(after, t, kind);
-  if (published !== isPublished(before, t, kind)) await rebuildSnapshot(env, request.url);
+  if (published !== isPublished(before, t, kind)) {
+    if (!marked) await stale.run(); // 同時に届いた票や、止めておく語（held）になったことで変わった
+    await rebuildSnapshot(env, request.url);
+  }
 
   // 返すのは件数だけ（語の一覧は返さない。仕様 2.5）
   return json({ ok: true, reporters: after ? after.adds : 0, published });
@@ -421,6 +484,7 @@ async function postMetrics(request, env) {
   if (!body || typeof body.uid !== 'string' || !UID_RE.test(body.uid)) {
     return json({ ok: false, error: 'bad_request' }, 400);
   }
+  if (!(await underLimit(request, env))) return json({ ok: false, error: 'busy' }, 503);
   const data = JSON.stringify(body.metrics ?? {});
   if (data.length > 4096) return json({ ok: false, error: 'too_large' }, 413);
   const reporter = await reporterKey(body.uid, env);
@@ -440,6 +504,7 @@ async function postAdminEntries(request, env) {
   const body = await readBody(request);
   if (!body || !Array.isArray(body.entries)) return json({ ok: false, error: 'bad_request' }, 400);
   const stmts = [];
+  let applied = 0;
   const rejected = [];
   for (const e of body.entries) {
     if (!KINDS.includes(e.kind)) {
@@ -458,17 +523,22 @@ async function postAdminEntries(request, env) {
          ON CONFLICT(kind, value) DO UPDATE SET dev = excluded.dev, dev_removed = excluded.dev_removed`
       ).bind(e.kind, value, removed ? 0 : 1, removed)
     );
+    // 話題の語にした語は、みんなの登録がもうそろっていても、ネタバレ語としては配らない
+    if (e.kind === 'related' && !removed) {
+      stmts.push(env.DB.prepare(`UPDATE entries SET held = 1 WHERE kind = 'spoiler' AND value = ?1 AND dev = 0`).bind(value));
+    }
+    applied++;
   }
   if (stmts.length) await env.DB.batch(stmts);
   const snap = await rebuildSnapshot(env, request.url);
-  return json({ ok: true, applied: stmts.length, rejected: rejected.length, version: snap.version });
+  return json({ ok: true, applied, rejected: rejected.length, version: snap.version });
 }
 
 async function getAdminSummary(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
   const t = await loadThresholds(env);
   const { results: entries } = await env.DB.prepare(
-    'SELECT kind, value, adds, wrongs, dev, dev_removed FROM entries ORDER BY adds DESC LIMIT 1000'
+    'SELECT kind, value, adds, wrongs, dev, dev_removed, held FROM entries ORDER BY adds DESC LIMIT 1000'
   ).all();
   const { results: metrics } = await env.DB.prepare(
     'SELECT day, COUNT(*) AS users, GROUP_CONCAT(data, char(10)) AS data FROM metrics GROUP BY day ORDER BY day DESC LIMIT 31'
@@ -481,10 +551,16 @@ async function getAdminSummary(request, env) {
   });
 }
 
+// 外部の語リストを 1 回取り込む。もう配っている語かどうかは、配布リストと同じ決まりで見る
+async function importOnce(env, url, force = false) {
+  const t = await loadThresholds(env);
+  return runImport(env, { force, published: (row) => isPublished(row, t), rebuild: (e) => rebuildSnapshot(e, url) });
+}
+
 async function postAdminImport(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
   const force = new URL(request.url).searchParams.get('force') === '1';
-  const result = await runImport(env, { force, rebuild: (e) => rebuildSnapshot(e, request.url) });
+  const result = await importOnce(env, request.url, force);
   if (result.added) await purge(request.url, '/v1/entries');
   return json({ ok: true, ...result });
 }
@@ -492,7 +568,7 @@ async function postAdminImport(request, env) {
 export default {
   // 15 分ごとの取り込み。キャッシュは版番号が最大 30 秒で入れ替わるので、ここでは消さない
   async scheduled(event, env, ctx) {
-    const result = await runImport(env, { rebuild: (e) => rebuildSnapshot(e, null) });
+    const result = await importOnce(env, null);
     console.log('import', JSON.stringify(result));
   },
 
@@ -504,6 +580,11 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/list') return await getList(request, env, ctx);
       if (request.method === 'GET' && url.pathname === '/v1/config') return await getConfig(request, env, ctx);
       if (request.method === 'GET' && url.pathname === '/v1/entries') return await getEntries(request, env, ctx);
+      // 登録・報告・計測は、拡張機能からだけ受け付ける。Web ページを開いた人のブラウザーから、本人の知らないうちに票を入れさせられないように
+      const from = request.headers.get('Origin');
+      if (request.method === 'POST' && from && !from.startsWith('chrome-extension://') && !url.pathname.startsWith('/v1/admin/')) {
+        return json({ ok: false, error: 'forbidden' }, 403);
+      }
       if (request.method === 'POST' && url.pathname === '/v1/admin/config') return await postAdminConfig(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/report') return await postReport(request, env);
       if (request.method === 'POST' && url.pathname === '/v1/metrics') return await postMetrics(request, env);

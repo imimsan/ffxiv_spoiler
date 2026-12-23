@@ -39,6 +39,8 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
     await cdp.send('Extensions.loadUnpacked', { path: EXT });
     await x.waitForTimeout(3000);
     await x.bringToFront();
+    // 混んだ機械では、判定が落ち着いてから出る通知が 3 秒に間に合わないことがあるので、出るまで待つ（出なければ、下で失敗にする）
+    await x.waitForSelector('.sf-toast .sf-msg', { timeout: 15000 }).catch(() => {});
     const after = await x.evaluate(() => ({
       done: document.querySelectorAll('[data-sf-done]').length,
       toast: (document.querySelector('.sf-toast .sf-msg') || {}).textContent || '',

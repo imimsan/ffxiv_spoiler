@@ -47,7 +47,7 @@ const { launch } = require('../e2e/harness.js');
     console.log('失敗させた投稿:', added.map((a) => a.action).join(', '));
     for (const a of added) {
       assert.equal(a.action, 'hide', '判定に失敗した投稿は隠す');
-      assert.match(a.text, /うまく確かめられなかった/);
+      assert.match(a.text, /うまく確かめられませんでした/);
     }
     // 「表示する」で見られる
     await x.click('article.added .sf-ph button');

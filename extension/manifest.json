@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_appName__",
   "short_name": "__MSG_appShortName__",
-  "version": "0.2.5",
+  "version": "0.3.3",
   "description": "__MSG_appDesc__",
   "default_locale": "ja",
   "minimum_chrome_version": "116",
@@ -31,12 +31,14 @@
         "src/shared/brand.js",
         "src/shared/config.js",
         "src/shared/remote-config.js",
+        "src/shared/care.js",
         "src/shared/judge.js",
         "src/data/initial-lists.js",
         "src/content/extract.js",
         "src/content/dom.js",
         "src/content/texts.js",
         "src/content/layout.js",
+        "src/content/guard.js",
         "src/content/content.js"
       ]
     }

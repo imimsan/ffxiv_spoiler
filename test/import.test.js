@@ -150,7 +150,7 @@ test('取り込み: 新しい語だけ足して即時配布。出どころを残
   assert.deepEqual(l.related, ['ウィンタラー']);
 });
 
-test('取り込み: すでにある語は種類を問わず変えない・消さない（取り消し済みも戻さない）', async () => {
+test('取り込み: 配っている語・取り消した語は変えない・消さない。確認待ちの語は開発者の登録に上げる', async () => {
   const e = env();
   const db = e.DB.raw;
   db.prepare(`INSERT INTO entries (kind, value, dev) VALUES ('spoiler', 'バルドル', 1)`).run();
@@ -170,11 +170,41 @@ test('取り込み: すでにある語は種類を問わず変えない・消さ
   );
   const r = await imp.runImport(e, { fetchImpl: f, rebuild: () => {} });
   assert.equal(r.status, 'ok');
-  assert.equal(r.added, 1);
-  assert.equal(r.detail.existing, 3);
+  assert.equal(r.added, 2);
+  assert.equal(r.detail.existing, 2);
   const after = db.prepare(`SELECT * FROM entries WHERE value != 'ヴィスナ' ORDER BY kind, value`).all();
-  assert.deepEqual(after, before);
-  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM imports`).get().n, 1);
+  // 確認待ち（adds = 1）だった 1 件だけが、開発者の登録に変わる
+  assert.deepEqual(after, before.map((x) => (x.adds === 1 ? Object.assign(Object.create(null), x, { dev: 1 }) : x)));
+  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM imports`).get().n, 2);
+});
+
+// みんなの登録で配っている語を開発者の登録に上げると、「間違い」の票では外せなくなる
+test('取り込み: みんなの登録でもう配っている語は、上げない。あとから「間違い」の票で外せる', async () => {
+  const e = env();
+  const db = e.DB.raw;
+  const add = db.prepare(`INSERT INTO entries (kind, value, adds, wrongs, held) VALUES ('spoiler', ?1, ?2, ?3, ?4)`);
+  add.run('モーグリノヒミツ', 2, 0, 0); // 2 人の登録で、配っている
+  add.run('シロイトビラ', 9, 5, 0); // 「間違い」は 5 票あるが、登録の半分に届かず、配っている
+  add.run('アオイトビラ', 1, 0, 0); // 確認待ち（人数が足りない）
+  add.run('クロイトビラ', 3, 0, 1); // 確認待ち（自動では配らない語として止めている）
+  const f = fakeFetch(file(['モーグリノヒミツ', 'シロイトビラ', 'アオイトビラ', 'クロイトビラ'].map((w) => [w, '30', '確定'])));
+  // 管理者 API と cron が使う道を、そのまま通す
+  const real = globalThis.fetch;
+  globalThis.fetch = f;
+  try {
+    const res = await worker.fetch(new Request('https://api.example/v1/admin/import', { method: 'POST', headers: { Authorization: 'Bearer secret' } }), e, { waitUntil() {} });
+    const r = await res.json();
+    assert.deepEqual([r.status, r.added, r.detail.existing], ['ok', 2, 2]);
+  } finally {
+    globalThis.fetch = real;
+  }
+  const dev = db.prepare(`SELECT value FROM entries WHERE dev = 1 ORDER BY value`).all().map((x) => x.value);
+  assert.deepEqual(dev, ['アオイトビラ', 'クロイトビラ']);
+  // 配っていた語は、5 人の「間違い」で、これまでどおり外れる
+  const { isPublished, thresholds } = await import('../server/src/index.js');
+  db.prepare(`UPDATE entries SET wrongs = 5 WHERE value = 'モーグリノヒミツ'`).run();
+  const row = db.prepare(`SELECT * FROM entries WHERE value = 'モーグリノヒミツ'`).get();
+  assert.equal(isPublished(row, thresholds(e)), false);
 });
 
 test('取り込み: 同じファイルなら何もしない。force で読み直す', async () => {
@@ -200,9 +230,9 @@ test('取り込み: 同じファイルなら何もしない。force で読み直
 test('取り込み: 1 回の上限を超えた分は次の回に足す', async () => {
   const e = env({ IMPORT_MAX_PER_RUN: '2' });
   const body = file([
-    ['アアアア', '50', '確定'],
-    ['イイイイ', '40', '確定'],
-    ['ウウウウ', '30', '関連'],
+    ['アケノト', '50', '確定'],
+    ['イスルガ', '40', '確定'],
+    ['ウツロギ', '30', '関連'],
   ]);
   const r1 = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} });
   assert.equal(r1.added, 2);
@@ -217,9 +247,9 @@ test('取り込み: 1 回の上限を超えた分は次の回に足す', async (
 test('取り込み: force で読み直して上限を超えたら、次の回も読み直す', async () => {
   const e = env({ IMPORT_MIN_COUNT: '50' });
   const body = file([
-    ['アアアア', '50', '確定'],
-    ['イイイイ', '40', '確定'],
-    ['ウウウウ', '30', '関連'],
+    ['アケノト', '50', '確定'],
+    ['イスルガ', '40', '確定'],
+    ['ウツロギ', '30', '関連'],
   ]);
   assert.equal((await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: () => {} })).added, 1);
   // しきい値を下げ、上限 1 で同じファイルを読み直す
@@ -298,4 +328,43 @@ test('管理者 API: トークン必須で今すぐ 1 回取り込める', async
   const res = await call({ Authorization: 'Bearer secret' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: true, status: 'disabled' });
+});
+
+test('取り込み: 何百語あっても、データベースへの問い合わせは数回で済む（無料プランは 1 回の実行で 50 回まで）', async () => {
+  const e = env();
+  let n = 0;
+  const wrap = (s) => ({
+    raw: s,
+    bind: (...a) => wrap(s.bind(...a)),
+    first: () => (n++, s.first()),
+    all: () => (n++, s.all()),
+    run: () => (n++, s.run()),
+  });
+  const db = e.DB;
+  e.DB = { raw: db.raw, prepare: (q) => wrap(db.prepare(q)), batch: (l) => (n++, db.batch(l.map((x) => x.raw))) };
+  const rows = Array.from({ length: 400 }, (_, i) => ['架空の人物名' + String.fromCodePoint(0x4e00 + i), '9', '確定']);
+  const { rebuildSnapshot } = await import('../server/src/index.js');
+  const r = await imp.runImport(e, { fetchImpl: fakeFetch(file(rows)), rebuild: (x) => rebuildSnapshot(x, null) });
+  assert.equal(r.added, 30);
+  assert.ok(n < 20, `${n} 回`);
+});
+
+test('取り込み: だれかが先に 1 回登録しただけの語も配る。ありふれた言葉は配らない', async () => {
+  const e = env();
+  const post = (value, action) =>
+    worker.fetch(
+      new Request('https://api.example/v1/report', {
+        method: 'POST',
+        body: JSON.stringify({ uid: '00000000-0000-4000-8000-000000000001', kind: 'spoiler', value, action }),
+      }),
+      e,
+      { waitUntil() {} }
+    );
+  await post('ヴァルド', 'add');
+  await post('ミルシェ', 'wrong');
+  const { rebuildSnapshot } = await import('../server/src/index.js');
+  const body = file([['ヴァルド', '40', '確定'], ['ミルシェ', '12', '確定'], ['ました', '900', '確定']]);
+  const r = await imp.runImport(e, { fetchImpl: fakeFetch(body), rebuild: (x) => rebuildSnapshot(x, null) });
+  assert.equal(r.detail.everyday, 1);
+  assert.deepEqual((await list(e)).spoiler, ['ミルシェ', 'ヴァルド']);
 });

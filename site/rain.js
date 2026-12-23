@@ -2,13 +2,22 @@
 // 手前の言葉だけ傘に当たり、奥の言葉は傘の後ろを通る（奥行き）。
 // 動きを減らす設定では、止まった 1 枚の絵だけを描く。
 // ガラスのデザイン（2026-12-21）: 傘は右のガラスのカードの丸の中に置き、マウスで動かせる。色は style.css の変数から読む。
+// 提供が終わったあとは「雨上がり」で、何も降らせない。遠隔設定の日付で「まだ終わっていない」とわかったら、そこで降らせ始める
 (() => {
+  const ended = () => !!window.SF_STATE && SF_STATE.phase === 'ended';
+  if (!ended()) return rain();
+  addEventListener('sf-phase', () => ended() || rain(), { once: true });
+})();
+
+function rain() {
   'use strict';
   const canvas = document.getElementById('rain');
   const hero = canvas.closest('.hero');
   const spot = document.getElementById('umb-spot'); // 傘の置き場所（ガラスのカードの丸）
   const copy = hero.querySelector('.hero-copy');
   const hitsEl = document.getElementById('hits');
+  const head = hero.querySelector('.hc-head'); // カードの見出し。この上では言葉の札を薄くして、文字を読めるようにする
+  let headBox = null;
   let ctx = canvas.getContext('2d');
   const params = new URLSearchParams(location.search);
   const MANUAL = params.has('manual'); // 録画用: 時間を外から進める
@@ -74,6 +83,8 @@
     umb.R = Math.max(40, s.width * 0.3134);
     umb.baseX = s.left - c.left + s.width / 2;
     umb.baseY = s.top - c.top + s.height / 2 + umb.R * 0.31;
+    const h = head.getBoundingClientRect();
+    headBox = { l: h.left - c.left, r: h.right - c.left, y: h.top - c.top + h.height / 2 };
   }
 
   function newDrop(anywhere) {
@@ -218,6 +229,10 @@
     let alpha = p.near ? 1 : 0.18 + p.z * 0.4;
     // カードが見出しの下にあるときは見出しの上を避け、カードの少し上から現れるように
     if (stacked) alpha *= Math.max(0, Math.min(1, (p.y - (umb.baseY - umb.R * 3.2)) / 50));
+    if (headBox && p.x + p.w / 2 > headBox.l && p.x - p.w / 2 < headBox.r) {
+      const near = Math.max(0, 1 - Math.max(0, Math.abs(p.y - headBox.y) - 24) / 30);
+      alpha *= 1 - 0.88 * near;
+    }
     if (alpha <= 0.01) return;
     const sp = masked ? (p.sprM ||= sprite(p, true)) : (p.spr ||= sprite(p, false));
     ctx.globalAlpha = alpha;
@@ -341,10 +356,16 @@
   }
   const perf = [], cost = [];
   function start() {
-    if (!ready || running || MANUAL || reduceMq.matches || !visible || document.hidden) return;
+    if (over || !ready || running || MANUAL || reduceMq.matches || !visible || document.hidden) return;
     running = true; last = performance.now(); requestAnimationFrame(frame);
   }
   function stop() { running = false; }
+  // 開いているあいだに、終わりの日が過ぎていたとわかったとき
+  let over = false;
+  addEventListener('sf-phase', () => {
+    over = SF_STATE.phase === 'ended';
+    if (over) { stop(); ctx.clearRect(0, 0, canvas.width, canvas.height); } else start();
+  });
 
   function setPointer(x, y) {
     const r = canvas.getBoundingClientRect();
@@ -382,4 +403,4 @@
     else if (MANUAL) draw();
     else start();
   });
-})();
+}

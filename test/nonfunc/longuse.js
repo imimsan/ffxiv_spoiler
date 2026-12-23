@@ -41,11 +41,17 @@ const { launch } = require('../e2e/harness.js');
       items.push({ type: 'readLater', items: list });
     }
     await send(items);
-    const later = (await h.storage()).readLater || [];
+    const all = async () => {
+      const { readLater, readLaterOld } = await h.storage();
+      return (readLater || []).concat(readLaterOld || []);
+    };
+    const later = await all();
     console.log(`クリアしたら読む: ${later.length} 件（200 件送った）`);
     assert.equal(later.length, 200, '同時に来ても取りこぼさない');
-    await send([{ type: 'readLater', items: Array.from({ length: 150 }, (_, k) => ({ id: String(5000 + k), h: 'more', r: 'word' })) }]);
-    assert.equal(((await h.storage()).readLater || []).length, 300, '300 件まで');
+    // 33 日のあいだ、毎日たくさん隠れたとき
+    await send(Array.from({ length: 25 }, (_, n) => ({ type: 'readLater', items: Array.from({ length: 100 }, (_, k) => ({ id: String(5000 + n * 100 + k), h: 'more', r: 'word' })) })));
+    const full = await all();
+    assert.ok(full.length <= 2000 && full.length > 1890, `2,000 件まで（${full.length} 件）`);
 
     // 3. 保存の大きさ
     const bytes = await h.sw.evaluate(() => chrome.storage.local.getBytesInUse(null));

@@ -63,7 +63,7 @@ async function main() {
     await pa.waitForSelector('.sf-toast');
     const toastA = await pa.textContent('.sf-toast .sf-msg');
     console.log('A:', toastA);
-    assert.match(toastA, /ネタバレ語に追加しました/);
+    assert.match(toastA, /ネタバレ語に登録しました/);
     // 送信は 8 秒待ってから（その間は手元で取り消せる。仕様 2.16）
     await pa.waitForTimeout(9000);
 
@@ -82,7 +82,7 @@ async function main() {
     const results = await pb.$$eval('#results li', (lis) => lis.map((l) => l.textContent));
     console.log('B:', results);
     assert.equal(results.length, 1);
-    assert.match(results[0], /報告 2 件・全員に配布中/);
+    assert.match(results[0], /報告 2 件・みんなに配布中/);
     assert.equal(await pb.inputValue('#words'), 'ああ', 'はじいた行は入力欄に残る');
     // 自分の登録の一覧に出る
     await pb.waitForFunction((w) => document.getElementById('mine').textContent.includes(w), WORD, { timeout: 5000 });
@@ -91,7 +91,7 @@ async function main() {
     await waitFor(pc, () => document.querySelector('article').dataset.sfAction === 'hide', null, '新しい語');
     const actions = await pc.$$eval('article', (as) => as.map((x) => [x.dataset.sfKey, x.dataset.sfAction, (x.querySelector('.sf-ph-reason') || {}).textContent]));
     console.log('C:', actions);
-    assert.deepEqual(actions[0], ['901', 'hide', '理由: ネタバレとして登録された語が入っています']);
+    assert.deepEqual(actions[0], ['901', 'hide', 'ネタバレ語が入っています']);
     assert.equal(actions[1][1], 'show');
     // 画面に語そのものは出ていない（隠した投稿の中身も含めて表示されていない）
     const visible = await pc.evaluate(() => document.body.innerText);

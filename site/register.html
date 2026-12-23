@@ -3,28 +3,46 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex" />
   <meta name="color-scheme" content="dark" />
   <title>ネタバレ語を登録する</title>
+  <meta name="description" content="ネタバレになる語を登録すると、後から追う人の傘になります。クリアの確認をするまで、語は表示されません。" />
+  <link rel="canonical" href="https://ffxiv-spoiler.pages.dev/register" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="ネタバレよけ傘" />
+  <meta property="og:title" content="クリアした人へ。ネタバレ語を登録する" />
+  <meta property="og:description" content="ネタバレになる語を登録すると、後から追う人の傘になります。クリアの確認をするまで、語は表示されません。" />
+  <meta property="og:url" content="https://ffxiv-spoiler.pages.dev/register" />
+  <meta property="og:image" content="https://ffxiv-spoiler.pages.dev/img/og-register.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="朝の山の前に、開いた傘。あなたの一語が、だれかの傘になる。" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b0f2a" />
   <link rel="icon" href="umbrella.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="img/icon-180.png" />
   <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="state.js"></script>
 </head>
 <body class="reg-page">
   <!-- 語の登録ページ（仕様 2.22）。ガラスのデザイン（2026-12-21） -->
   <header class="top">
     <a class="brand" href="./">
       <svg class="ic" aria-hidden="true"><use href="#umbrella" /></svg>
-      <span class="brand-name"><b data-brand></b><small data-brand-en></small></span>
+      <span class="brand-name"><b data-brand>ネタバレよけ傘</b><small data-brand-en></small></span>
     </a>
     <button type="button" class="btn menu-btn" id="menu-btn" aria-label="メニュー" aria-expanded="false" aria-controls="nav">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
     <nav id="nav" class="nav">
-      <a href="./#how">しくみ</a>
-      <a href="guide.html">使い方</a>
-      <a href="./#list">ネタバレ語の一覧</a>
-      <a href="register.html" aria-current="page">語を登録する</a>
-      <a class="btn pri install-only" data-store href="#">拡張機能を入れる</a>
+      <a class="not-ended" href="./#how">しくみ</a>
+      <a class="not-ended" href="guide.html">使い方</a>
+      <a class="not-ended" href="./#umbrella-of-words">みんなの傘</a>
+      <a class="not-ended" href="register.html" aria-current="page">語を登録する</a>
+      <a class="on-ended" href="./#remove">外し方</a>
+      <a class="on-ended" href="privacy.html">データの扱い</a>
+      <a class="btn pri on-install" data-store>拡張機能を入れる</a>
     </nav>
   </header>
 
@@ -33,13 +51,31 @@
     <div class="page-head">
       <p class="eyebrow">クリアした人へ</p>
       <h1 id="r-title" class="h-page">語を登録する</h1>
-      <p class="rlead">あなたが登録した語が、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると、利用者全員に配られます。</p>
-      <ol class="rsteps" id="steps">
+      <p class="rlead not-ended">あなたが登録した語が、後から追う人の傘になります。<span data-threshold>2</span> 人が同じ語を登録すると、みんなに配られます。</p>
+      <ol class="rsteps not-ended" id="steps">
         <li data-step="1"><span class="rnum">1</span>拡張機能とつなぐ</li>
         <li data-step="2"><span class="rnum">2</span>クリアの確認</li>
         <li data-step="3"><span class="rnum">3</span>語を書いて登録</li>
       </ol>
     </div>
+
+    <!-- 提供が終わったあと -->
+    <div id="st-ended" class="card center-card hidden">
+      <div class="center-head">
+        <span class="logo" aria-hidden="true"><svg class="ic"><use href="#umbrella" /></svg></span>
+        <h2>登録の受け付けは、終わりました</h2>
+      </div>
+      <p>たくさんの語を、ありがとうございました。サーバーのデータは、すべて削除します。傘のアイコンの画面から登録した語は、このパソコンだけで使えます。</p>
+      <div class="btns"><a class="btn pri" href="./">トップにもどる</a></div>
+    </div>
+
+    <noscript>
+      <style>#st-checking { display: none; }</style>
+      <div class="card center-card">
+        <h2>この画面には、JavaScript が必要です</h2>
+        <p>ブラウザの設定で JavaScript をオンにして、開き直してください。X で文字を選んで出る「ネタバレに追加」や、傘のアイコンの画面からも登録できます。</p>
+      </div>
+    </noscript>
 
     <!-- 調べている間 -->
     <div id="st-checking" class="card center-card" role="status">
@@ -53,13 +89,13 @@
     <div id="st-unsupported" class="card center-card hidden">
       <div class="center-head">
         <span class="logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></span>
-        <h2>パソコンの Chrome か Edge で開いてください</h2>
+        <h2><span class="only-phone">パソコンの </span>Chrome か Edge で開いてください</h2>
       </div>
       <p>登録は、拡張機能を入れたパソコンのブラウザから行います。スマホや、Chrome・Edge 以外のブラウザでは登録できません。</p>
       <div class="btns">
-        <button type="button" class="btn pri" data-copy-url>このページの URL をコピー</button>
+        <button type="button" class="btn pri" data-send><span class="only-phone">パソコンに送る</span><span class="only-pc">このページの URL をコピー</span></button>
       </div>
-      <p class="small" data-copied hidden>コピーしました。パソコンに送って開いてください。</p>
+      <p class="small" data-sent role="status"></p>
     </div>
 
     <!-- 拡張機能が見つからない -->
@@ -70,13 +106,13 @@
       </div>
       <p>登録した語は、拡張機能が匿名の ID をつけてサーバーに送ります。そのため、登録には拡張機能が必要です。</p>
       <ol class="rlist">
-        <li class="store-ready"><b>拡張機能を入れる。</b>Chrome ウェブストアから入れられます（無料）。</li>
-        <li class="store-wait"><b>ストアでの公開は準備中です。</b>公開したらここから入れられるようになります。</li>
-        <li><b>入れたら、このページを再読み込み</b>してください。</li>
+        <li class="on-install"><b>拡張機能を入れる。</b>Chrome ウェブストアから入れられます（無料）。</li>
+        <li class="on-wait store-wait"><b>ストアで公開準備中です。</b>公開したらここから入れられるようになります。</li>
+        <li><b>入れたら、このページを読み込み直して</b>ください。</li>
       </ol>
       <div class="btns">
-        <a class="btn pri store-ready" data-store href="#">拡張機能を入れる</a>
-        <button type="button" class="btn" data-reload>再読み込み</button>
+        <a class="btn pri on-install" data-store>拡張機能を入れる</a>
+        <button type="button" class="btn" data-reload>読み込み直す</button>
       </div>
     </div>
 
@@ -88,7 +124,7 @@
       </div>
       <p>次の順に試してください。</p>
       <ol class="rlist">
-        <li><b>ツールバーの傘のアイコン → いちばん下の「登録ページ」</b>からこのページを開き直す。拡張機能がこのページに自分の場所を伝えるので、つながります。</li>
+        <li><b>ツールバーの傘のアイコン → いちばん下の「登録ページ」</b>からこのページを開き直す。こうすると、拡張機能とこのページがつながります。</li>
         <li><b>拡張機能を最新版にする。</b><code>chrome://extensions</code> で更新するか、入れ直してください。</li>
       </ol>
       <div class="alt">
@@ -96,7 +132,7 @@
         <p><b>このページを使わなくても登録できます。</b>X で語を選んで出てくる「ネタバレに追加」、または傘のアイコン →「ネタバレ語を登録する」からも登録できます。</p>
       </div>
       <div class="btns">
-        <button type="button" class="btn pri" data-reload>再読み込み</button>
+        <button type="button" class="btn pri" data-reload>読み込み直す</button>
       </div>
     </div>
 
@@ -120,11 +156,11 @@
       <section class="card sect reg-card" aria-labelledby="f-title">
         <h2 id="f-title">語を書く</h2>
 
-        <!-- 登録するのは「ネタバレ語」だけ（2026-12-20 決定。関連語は運営のリスト） -->
+        <!-- 登録するのは「ネタバレ語」だけ（2026-12-20 決定。FF14の話題の語は開発者のリスト） -->
 
         <label class="field" for="words">登録する語 <span class="sub">1 行に 1 語・3 文字以上</span></label>
         <textarea id="words" rows="6" placeholder="例）新しいキャラクターの名前&#10;例）ボスの名前&#10;例）その略称・愛称（別の行に）" aria-describedby="words-help"></textarea>
-        <p id="words-help" class="small sub">全角・半角、ひらがな・カタカナ、空白の違いは自動でそろえます。略称や愛称は、別の行に書いてください。まとめて 100 語まで。</p>
+        <p id="words-help" class="small sub">全角・半角、ひらがな・カタカナ、空白の違いは自動でそろえます。略称や愛称は、別の行に書いてください。一度に 100 語まで。サーバーに送るのは 1 日 50 語までで、超えた分は、次の日から 50 語ずつ自動で送ります。ふだんの投稿にもよく出る言葉は、このパソコンだけで使います（みんなの画面で、関係のない投稿まで隠さないためです）。</p>
 
         <!-- 1 行ずつの下見 -->
         <ul id="preview" class="preview" aria-live="polite"></ul>
@@ -156,8 +192,9 @@
   </main>
 
   <footer class="foot">
-    <span class="sub">FF14 8.0 用・一定期間後に終了します</span>
+    <span class="sub">FF14 8.0 用<span class="not-ended">・語の配布は、発売から一定期間で終わります</span></span>
     <a href="privacy.html">プライバシーポリシー</a>
+    <p class="sub unofficial">非公式の拡張機能です。株式会社スクウェア・エニックスおよび X Corp. とは関係ありません。</p>
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -165,7 +202,6 @@
   </svg>
 
   <script src="brand.js"></script>
-  <script src="config.js"></script>
   <script src="ext.js"></script>
   <script src="register.js"></script>
 </body>
