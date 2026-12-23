@@ -26,11 +26,13 @@ async function main() {
     for (const size of set.sizes) {
       // 小さいサイズほど余白を減らして傘を大きく描く
       const pad = size <= 16 ? 0.06 : size <= 32 ? 0.1 : 0.16;
-      const radius = size * 0.22;
+      // ストアに出る 128 は、絵を 96×96 に収め、まわりの 16px を透明に空ける（Chrome ウェブストアの画像の決まり）
+      const box = size === 128 ? 96 : size;
+      const radius = box * 0.22;
       await page.setViewportSize({ width: size, height: size });
       await page.setContent(`<html><body style="margin:0;background:transparent">
-      <div style="width:${size}px;height:${size}px;border-radius:${radius}px;background:${set.bg};display:grid;place-items:center">
-        <svg viewBox="0 0 24 24" width="${size * (1 - pad * 2)}" height="${size * (1 - pad * 2)}"><path fill="#fff" d="${set.path}"/></svg>
+      <div style="width:${box}px;height:${box}px;margin:${(size - box) / 2}px;border-radius:${radius}px;background:${set.bg};display:grid;place-items:center">
+        <svg viewBox="0 0 24 24" width="${box * (1 - pad * 2)}" height="${box * (1 - pad * 2)}"><path fill="#fff" d="${set.path}"/></svg>
       </div></body></html>`);
       await page.screenshot({ path: path.join(__dirname, `../extension/icons/${set.name}${size}.png`), omitBackground: true });
     }
