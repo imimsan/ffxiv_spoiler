@@ -13,7 +13,7 @@
 - **概要（132 文字以内。`branding.json` の `description` がそのまま使われる。ここだけ直しても変わらない）**:
   FF14 8.0 のネタバレ防止に。X のタイムラインで、ネタバレを含みそうな投稿だけを隠します。クリアした人が登録した語が、後から遊ぶ人の傘になります。パソコンの Chrome・Edge 用、無料。
 - **ホームページの URL**: `https://ffxiv-spoiler.pages.dev/`
-- **サポートの URL**: 【問い合わせフォームなどの URL。なければ `https://ffxiv-spoiler.pages.dev/guide.html#help`】
+- **サポートの URL**: `https://ffxiv-spoiler.pages.dev/guide.html#help`（よくある質問のいちばん下に、連絡先の X @letsimim を載せてある）
 
 ## 詳しい説明
 

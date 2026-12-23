@@ -55,7 +55,7 @@ cd server && npm run seed:remote
 
 ## 4. 登録サイトを公開する（無料）
 
-- 公開する前に、`site/privacy.html` の「連絡先」と `docs/store-listing.md` の「サポートの URL」にある【 】を、本当の内容に書き換えます（【 】のまま公開すると、書きかけの文がだれにでも見えます）。
+- 連絡先は、`site/privacy.html` と `site/guide.html` の「困ったとき」に X の @letsimim を載せてあります。変えるときは、この 2 か所と `docs/store-listing.md` を直します。
 
 ```sh
 cd server
