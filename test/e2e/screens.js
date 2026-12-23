@@ -187,8 +187,8 @@ async function main() {
     await render('promo-440x280.png', `<!doctype html><meta charset="utf-8"><style>${A.BASE}
       body{width:440px;height:280px;position:relative;color:#fff;background:url(${A.SCENES.dark}) 50% 74%/cover}
       .veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,15,42,.6),rgba(11,15,42,.05))}
-      h1{position:absolute;left:26px;bottom:28px;font-size:33px;font-weight:700;line-height:1.3;text-shadow:0 2px 14px rgba(11,15,42,.6)}
-      .u{position:absolute;right:22px;top:16px}</style>${A.rain(440, 280, 34)}<div class="veil"></div><div class="u">${A.umbrella({ size: 214 })}</div><h1>ネタバレ<br>よけ傘</h1>`, { width: 440, height: 280 });
+      h1{position:absolute;left:28px;bottom:24px;font-size:42px;font-weight:700;line-height:1.3;letter-spacing:.02em;white-space:nowrap;text-shadow:0 2px 14px rgba(11,15,42,.6)}
+      .u{position:absolute;right:22px;top:16px}</style>${A.rain(440, 280, 34)}<div class="veil"></div><div class="u">${A.umbrella({ size: 214 })}</div><h1>ネタバレよけ傘</h1>`, { width: 440, height: 280 }); // 名前は 1 行で（2 行に割ると、小さく出たときに「ネタバレ」だけに見える）
     await render('marquee-1400x560.png', `<!doctype html><meta charset="utf-8"><style>${A.BASE}
       body{width:1400px;height:560px;position:relative;color:#fff;background:url(${A.SCENES.dark}) 50% 74%/cover}
       .veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,15,42,.66),rgba(11,15,42,.08) 70%)}
