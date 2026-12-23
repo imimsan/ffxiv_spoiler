@@ -899,6 +899,11 @@ article[data-sf-action="blurMedia"] [data-testid="card.layoutSmall.media"]::afte
   color: #0f1419;
   text-decoration: underline 2px #e0245e;
 }
+/* FF14の話題の語は、ネタバレ語ではないので、赤い下線を引かず、青にする */
+::highlight(sf-topic) {
+  background-color: #b9dcff;
+  color: #0f1419;
+}
 
 /* ---------- 投稿の外（guard.js） ----------
    通知の抜き書き・ニュース・記事・プロフィールなどの 1 行（1 段落）。文字は描かず、同じ大きさのガラスの面を重ねる。

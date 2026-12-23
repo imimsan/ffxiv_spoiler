@@ -1,9 +1,10 @@
 // 開いた投稿で、隠すもとになった語に色を付ける（2026-12-20）。
 //   - 開く前（カバー）は語を出さない・色も付けない
 //   - 「5 秒だけ見る」「表示する」で開いたら、本文と引用の中のその語に色を付ける（表記ゆれも）
-//   - 帯で「色を付けた語で隠していました」と伝える（語そのものは帯に書かない）
+//   - 帯で、どちらの語で隠していたかを色の名前で伝える（語そのものは帯に書かない）
 //   - X の要素は書き換えない（読み上げが変わらない）。X が本文を描き直しても付け直す
-//   - FF14の話題の語で隠した投稿も同じ
+//   - FF14の話題の語は青。黄色だと「FF14」までネタバレ語に見える（2026-12-23 の報告）
+//   - 絵文字のうしろの語でも、印の位置がずれない（同じ報告。「FF14」の印が 1 文字うしろに付いていた）
 //   - 旧 X・新 X
 // サーバーの代わりに差し替えで答える（本番には送らない）
 const assert = require('node:assert/strict');
@@ -15,6 +16,7 @@ const TWEETS = [
   { id: '972', handle: 'b_user', name: 'にばんめ', text: 'これ見て', quote: { id: '700', handle: 'q_user', name: 'いんよう', text: 'ヴァルドのところで泣いた' } },
   { id: '973', handle: 'c_user', name: 'さんばん', text: '今日は白銀の塔に行った' },
   { id: '974', handle: 'd_user', name: 'よんばん', text: 'ふつうの投稿' },
+  { id: '975', handle: 'e_user', name: 'ごばんめ', text: '⚠️記念に比較🥳👨‍👩‍👧 #白銀の塔 #白銀の塔SS' },
 ];
 
 (async () => {
@@ -29,11 +31,11 @@ const TWEETS = [
     },
   });
   // ページ側から、色を付けた範囲の文字を読む
-  const marks = (p) =>
-    p.evaluate(() => {
-      const hl = CSS.highlights.get('sf-word');
+  const marks = (p, name = 'sf-word') =>
+    p.evaluate((k) => {
+      const hl = CSS.highlights.get(k);
       return hl ? [...hl].filter((r) => r.startContainer.isConnected).map((r) => r.toString()) : [];
-    });
+    }, name);
   try {
     await h.sw.evaluate(() => sync());
     await h.setLevel(2);
@@ -42,9 +44,9 @@ const TWEETS = [
       h.setFixture({ theme: 'light', newX, tweets: TWEETS });
       const p = await h.ctx.newPage();
       await p.goto('https://x.com/home');
-      await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length >= 4);
+      await p.waitForFunction(() => document.querySelectorAll('article[data-sf-done]').length >= 5);
       const acts = await p.$$eval('article[data-sf-done]', (as) => as.map((a) => a.dataset.sfAction));
-      assert.deepEqual(acts, ['hide', 'hide', 'hide', 'show'], `${tag}: ${acts}`);
+      assert.deepEqual(acts, ['hide', 'hide', 'hide', 'show', 'hide'], `${tag}: ${acts}`);
       assert.deepEqual(await marks(p), [], `${tag}: 開く前は色を付けない`);
       assert.doesNotMatch(await p.textContent('article[data-sf-done] >> nth=0 >> .sf-ph'), /ヴァルド/, 'カバーに語を出さない');
       const html0 = await p.$eval('article[data-sf-done] >> nth=0', (a) => a.querySelector('.text').innerHTML);
@@ -54,7 +56,7 @@ const TWEETS = [
       await p.waitForTimeout(300);
       assert.deepEqual(await marks(p), ['ｳﾞｧﾙﾄﾞ', 'ヴァルド'], `${tag}: 5 秒だけ見る`);
       const bar = await p.textContent('.sf-revealbar .sf-msg');
-      assert.equal(bar, '5 秒だけ表示しています色を付けた語で隠していました');
+      assert.equal(bar, '5 秒だけ表示しています黄色の語（ネタバレ語）で隠していました');
       assert.doesNotMatch(bar, /ヴァルド/, '帯に語を書かない');
       assert.equal(await p.$eval('article[data-sf-done] >> nth=0', (a) => a.querySelector('.text').innerHTML), html0, 'X の要素を書き換えない（読み上げは同じ）');
       if (!newX) await p.locator('article[data-sf-done]').nth(0).screenshot({ path: '/tmp/shots/hl-peek.png' });
@@ -71,7 +73,7 @@ const TWEETS = [
       await p.click('.sf-revealbar button:has-text("このまま表示")');
       await p.waitForTimeout(300);
       assert.deepEqual(await marks(p), ['ｳﾞｧﾙﾄﾞ', 'ヴァルド']);
-      assert.equal(await p.textContent('article[data-sf-done] >> nth=0 >> .sf-revealbar .sf-msg'), '色を付けた語で隠していました');
+      assert.equal(await p.textContent('article[data-sf-done] >> nth=0 >> .sf-revealbar .sf-msg'), '黄色の語（ネタバレ語）で隠していました');
       // 「隠す」で戻すと色も消える
       await p.click('article[data-sf-done] >> nth=0 >> .sf-revealbar button:text-is("隠す")');
       await p.waitForTimeout(300);
@@ -86,7 +88,14 @@ const TWEETS = [
       // FF14の話題の語で隠した投稿
       await p.locator('article[data-sf-done]').nth(2).locator('.sf-ph button:has-text("表示する")').click();
       await p.waitForTimeout(300);
-      assert.ok((await marks(p)).includes('白銀の塔'), `${tag}: FF14の話題の語`);
+      assert.deepEqual(await marks(p, 'sf-topic'), ['白銀の塔'], `${tag}: FF14の話題の語は青`);
+      assert.ok(!(await marks(p)).includes('白銀の塔'), `${tag}: ネタバレ語の黄にはしない`);
+      assert.equal(await p.textContent('article[data-sf-done] >> nth=2 >> .sf-revealbar .sf-msg'), '青色の語（FF14の話題の語）で隠していました');
+      // 絵文字（1 文字で length が 2 以上）のうしろでも、語にぴったり付く
+      await p.locator('article[data-sf-done]').nth(4).locator('.sf-ph button:has-text("表示する")').click();
+      await p.waitForTimeout(300);
+      assert.deepEqual(await marks(p, 'sf-topic'), ['白銀の塔', '白銀の塔', '白銀の塔'], `${tag}: 絵文字のうしろ`);
+      await p.locator('article[data-sf-done]').nth(4).screenshot({ path: `/tmp/shots/hl-topic-${newX ? 'new' : 'old'}.png` });
       await p.close();
     }
     console.log('OK: 開いた投稿で隠すもとになった語に色を付ける（5 秒だけ見る・表示する・引用・表記ゆれ・描き直し・FF14の話題の語、旧 X・新 X）');

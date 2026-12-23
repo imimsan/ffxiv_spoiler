@@ -122,12 +122,12 @@
     ]));
   }
   function drawShown() {
-    drawOpened(D.openBar(D.icon('closed'), T.opened.marked, '', [D.button(T.opened.rehide, drawHidden, 'small')]));
+    drawOpened(D.openBar(D.icon('closed'), T.opened.marked.spoiler, '', [D.button(T.opened.rehide, drawHidden, 'small')]));
   }
   function drawPeek() {
     const count = el('span', 'sf-count');
     count.setAttribute('aria-hidden', 'true');
-    drawOpened(D.openBar(count, T.peek.title, T.opened.marked, [
+    drawOpened(D.openBar(count, T.peek.title, T.opened.marked.spoiler, [
       D.button(T.peek.keep, drawShown, 'small'),
       D.button(T.peek.hideNow, drawHidden, 'small'),
     ]));

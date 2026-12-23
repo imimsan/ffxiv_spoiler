@@ -612,29 +612,33 @@
   // その語に色を付けて、「隠しすぎ」「この語は間違い」を決めやすくする。
   // X の要素は書き換えず、CSS のハイライト（CSS.highlights）で色だけ付ける。文字は変わらないので、読み上げも変わらない。
   // X が本文を描き直したら、付け直す（process のたびに、範囲が外れていないか確かめる）
-  const HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function' ? new Highlight() : null;
-  if (HL) CSS.highlights.set('sf-word', HL);
-  const hlRanges = new WeakMap();
+  // ネタバレ語は黄、FF14の話題の語は青に分ける（同じ色だと、「FF14」までネタバレ語に見える）
+  const HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function' ? { word: new Highlight(), topic: new Highlight() } : null;
+  if (HL) for (const k of Object.keys(HL)) CSS.highlights.set(`sf-${k}`, HL[k]);
+  const hlRanges = new WeakMap(); // 投稿 → 色を付けた範囲
+  const whyOpened = (key) => (viewed.get(key) || {}).result || revealedWhy.get(key) || {};
+  const byTopicWord = (key) => whyOpened(key).reason === SF.REASON.RELATED;
   function wordsFor(key) {
     if (feedbackDone.has(key)) return []; // 「この語は間違い」などで直したあと（取り消すまで）は、もう隠すもとではない
-    const v = viewed.get(key);
-    const res = (v && v.result) || revealedWhy.get(key);
-    return res && Array.isArray(res.matched) ? res.matched.filter(Boolean) : [];
+    const { matched } = whyOpened(key);
+    return Array.isArray(matched) ? matched.filter(Boolean) : [];
   }
   function clearHighlight(article) {
     const rs = hlRanges.get(article);
     if (!rs) return;
-    for (const rg of rs) HL.delete(rg);
+    for (const rg of rs) for (const h of Object.values(HL)) h.delete(rg);
     hlRanges.delete(article);
   }
   // 表記をそろえた（SF.normalize）文字列の中で語を探し、元の文字の位置に戻して範囲を作る
   const UNIT_RE = /.[\uFF9E\uFF9F\u3099\u309A\p{M}]*/gsu;
-  function highlightWords(article, words) {
+  function highlightWords(article, key) {
     if (!HL) return 0;
     clearHighlight(article);
     // 外れた範囲（消えた投稿のもの）を片付ける
-    for (const rg of [...HL]) if (!rg.startContainer.isConnected) HL.delete(rg);
+    for (const h of Object.values(HL)) for (const rg of [...h]) if (!rg.startContainer.isConnected) h.delete(rg);
+    const words = wordsFor(key);
     if (!words.length) return 0;
+    const paint = byTopicWord(key) ? HL.topic : HL.word;
     const ranges = [];
     const boxes = [...article.querySelectorAll(`${sel.text}, ${sel.card}`)].filter(
       (n) => !(n.parentElement && n.parentElement.closest(`${sel.text}, ${sel.card}`) && article.contains(n.parentElement.closest(`${sel.text}, ${sel.card}`)))
@@ -648,10 +652,9 @@
         // 濁点・半濁点（半角カナの ﾞ ﾟ など）は前の文字とひとまとめにして、表記をそろえる（ｳﾞ → ヴ）
         for (const m of node.data.matchAll(UNIT_RE)) {
           const n = SF.normalize(m[0]);
-          for (const ch of n) {
-            norm += ch;
-            src.push([node, m.index, m.index + m[0].length]);
-          }
+          norm += n;
+          // 🥳 のような絵文字は、1 文字でも length は 2。indexOf の位置と合うよう、length の数だけ入れる
+          for (let i = 0; i < n.length; i++) src.push([node, m.index, m.index + m[0].length]);
         }
       }
       if (!norm) continue;
@@ -666,7 +669,7 @@
           rg.setStart(a[0], a[1]);
           rg.setEnd(b[0], b[2]);
           ranges.push(rg);
-          HL.add(rg);
+          paint.add(rg);
         }
       }
     }
@@ -683,7 +686,7 @@
       return;
     }
     if (rs && rs.every((rg) => rg.startContainer.isConnected && rg.endContainer.isConnected && !rg.collapsed)) return;
-    highlightWords(article, wordsFor(key));
+    highlightWords(article, key);
   }
   function failSafe(article, err) {
     failCount++;
@@ -794,7 +797,7 @@
       }
       mark(article, key, sig, info);
       apply(article, { action: SF.ACTION.SHOW, stage: 'revealed' }, info, key);
-      const marked = highlightWords(article, wordsFor(key));
+      const marked = highlightWords(article, key);
       const bar = peeking.has(key) ? peekBar(article, key, marked) : knownBar(article, key, marked);
       const v = viewed.get(key);
       if (bar) placeBar(article, bar, info.handle, v && v.result && v.result.action === SF.ACTION.BLUR_MEDIA ? 'media' : 'head');
@@ -1058,6 +1061,7 @@
   const SHOW_RECORD_ONLY = false;
   // まちがいを直すボタンは、カバーと帯の 2 段目に分ける
   const withFix = (box, buttons) => D.withFix(box, T.opened.fix, buttons);
+  const markedText = (key) => T.opened.marked[byTopicWord(key) ? 'related' : 'spoiler'];
   function peekBar(article, key, marked) {
     // 残りの秒は、左の丸の中の数字だけで見せる（文は変えない。毎秒読み上げられないように、数字は読み上げから外す）
     const count = el('span', 'sf-count');
@@ -1070,7 +1074,7 @@
       if (left !== shown) count.textContent = String((shown = left));
       if (left > 0) setTimeout(tick, 250);
     };
-    const bar = D.openBar(count, T.peek.title, marked ? T.opened.marked : '', [
+    const bar = D.openBar(count, T.peek.title, marked ? markedText(key) : '', [
       button(T.peek.keep, () => {
         peeking.delete(key);
         revealed.add(key);
@@ -1119,7 +1123,7 @@
     if (!why && !fb.length && (!v || feedbackDone.has(key))) return null;
     const from = why || (v && v.result) || {};
     const { reason } = from;
-    const bar = D.openBar(icon('closed'), marked ? T.opened.marked : T.opened.why[from.again ? 'again' : reason] || '', '', [
+    const bar = D.openBar(icon('closed'), marked ? markedText(key) : T.opened.why[from.again ? 'again' : reason] || '', '', [
       button(T.opened.rehide, () => {
         revealed.delete(key);
         revealedWhy.delete(key);
@@ -2416,7 +2420,7 @@
     [reloadTimer, loadRetry, turnTimer, verifyTimer, metricsTimer, relatedTimer, laterTimer, toastTimer, followingTimer, composeTimer].forEach(clearTimeout);
     ctx = null;
     guard.stop();
-    if (HL) HL.clear();
+    if (HL) for (const h of Object.values(HL)) h.clear();
     if (dynStyle) dynStyle.remove();
     document.querySelectorAll('[data-sf-done], [data-sf-action]').forEach((a) => {
       cleanup(a);

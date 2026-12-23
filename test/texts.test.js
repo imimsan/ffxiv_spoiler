@@ -40,7 +40,7 @@ test('画面の言葉: 強さは呼び名で、パソコンは「このパソコ
 });
 
 test('カバーと帯の言葉に、作る側の呼び名を出さない', () => {
-  const all = [...Object.values(T.cover.reason), ...Object.values(T.media.reason), ...Object.values(T.opened.why), T.cover.title, T.opened.marked, T.peek.title];
+  const all = [...Object.values(T.cover.reason), ...Object.values(T.media.reason), ...Object.values(T.opened.why), T.cover.title, ...Object.values(T.opened.marked), T.peek.title];
   for (const s of all) assert.doesNotMatch(s, /確定語|関連語|FF14 勢/, s);
 });
 
