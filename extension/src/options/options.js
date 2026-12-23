@@ -76,17 +76,22 @@
     (next[nth] || next[0] || card.querySelector('input') || head).focus();
   }
 
-  // 長い一覧は、はじめの 8 行だけ出す（クリアした人の「読む」一覧は 300 行になる）。1 度開いたら、描き直しても開いたまま
+  // 長い一覧は、はじめの 8 行だけ出し、押すたびに 100 行ずつ足す（クリアした人の「読む」一覧は 2,000 行になる）。
+  // 1 度開いたら、描き直しても開いたまま
   const SHOWN = 8;
-  const opened = new Set();
+  const STEP = 100;
+  const opened = new Map(); // 一覧 → 出してある行の数
   function fold(ul) {
-    const rest = [...ul.children].slice(SHOWN);
-    if (rest.length < 3 || opened.has(ul)) return; // 残りが 1・2 行なら、そのまま出す
+    const at = opened.get(ul) || SHOWN;
+    const rest = [...ul.children].slice(at);
+    if (rest.length < 3) return; // 残りが 1・2 行なら、そのまま出す
     rest.forEach((e) => e.classList.add('hidden'));
-    const more = li(btn(`残り ${rest.length} 件を見る`, () => {
-      opened.add(ul);
+    const some = rest.length > STEP;
+    const more = li(btn(some ? `次の ${STEP} 件を見る（残り ${rest.length.toLocaleString('ja-JP')} 件）` : `残り ${rest.length} 件を見る`, () => {
+      opened.set(ul, some ? at + STEP : Infinity);
       more.remove();
       rest.forEach((e) => e.classList.remove('hidden'));
+      fold(ul);
       rest[0].querySelector('a, button').focus({ preventScroll: true });
     }, 'link'));
     more.className = 'more';
@@ -348,7 +353,7 @@
     const s = await SF.getSettings();
     const { items } = await send({ type: 'listReadLater' });
     const cleared = s.state === 'cleared';
-    $('later-count').textContent = `${items.length} 件`;
+    $('later-count').textContent = `${items.length.toLocaleString('ja-JP')} 件`;
     $('later-clear').classList.toggle('hidden', !items.length);
     $('later-note').textContent = !items.length
       ? (s.features || {}).readLater === false
@@ -371,7 +376,7 @@
   askTwice($('later-clear'), '本当にすべて消す', () => send({ type: 'removeReadLater' }));
   // 一覧は、保存が変わったら描き直す（この画面で押したときも、X の上やポップアップで変えたときも）
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.readLater || ch.settings) drawLater();
+    if (ch.readLater || ch.readLaterOld || ch.settings) drawLater();
     if (ch.settings || ch.remoteConfig) drawLevels();
     if (ch.settings) {
       drawFeatures();

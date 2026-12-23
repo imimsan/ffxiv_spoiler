@@ -952,7 +952,7 @@ async function sendMetrics() {
 // ---------- 状態（ポップアップ用。語そのものは返さない） ----------
 
 async function getStatus() {
-  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords', 'readLater', 'hits']);
+  const s = await store.get(['shared', 'myWords', 'manualAuthors', 'metrics', 'settings', 'daily', 'pending', 'ignoredWords', 'manualHidden', 'remoteConfig', 'syncInfo', 'knownWords', 'readLater', 'readLaterOld', 'hits']);
   const config = SF.sanitizeConfig(s.remoteConfig && s.remoteConfig.body);
   const my = SF.decode(s.myWords, []);
   const initial = {
@@ -968,7 +968,7 @@ async function getStatus() {
     endDate: config.endDate,
     days: SF.dayInfo(config),
     review: SF.dueReview(config, s.settings),
-    readLater: (s.readLater || []).length,
+    readLater: asList(s.readLater).length + asList(s.readLaterOld).length,
     shared: s.shared ? { version: s.shared.version, fetchedAt: s.syncInfo && s.syncInfo.checkedAt, counts: s.shared.counts } : null,
     initial,
     mine: {
@@ -989,38 +989,52 @@ async function getStatus() {
 
 // ---------- メッセージ ----------
 
-// クリアしたら読むリスト（仕様 2.21）。隠した投稿の ID・投稿者・理由だけを手元に控える。新しい順に 300 件まで
-const READ_LATER_MAX = 300;
+// クリアしたら読むリスト（仕様 2.21）。隠した投稿の ID・投稿者・理由だけを手元に控える。
+// 語を配る 33 日のあいだ、ネタバレ語・断り書きで隠した投稿が 1 日 60 件あっても残る数にしてある
+const READ_LATER_MAX = 2000;
+// 保存が変わると、Chrome は前と後の中身を、開いている X のタブすべてに配る（2,000 件なら、1 回 8ms ほど X が止まる）。
+// よく書き換える新しい分（readLater）は小さく保ち、たまったら古い分（readLaterOld）へまとめて移す
+const READ_LATER_NEW = 200;
+const asList = (v) => (Array.isArray(v) ? v : []);
+async function readLaterLists() {
+  const s = await store.get(['readLater', 'readLaterOld']);
+  return [asList(s.readLater), asList(s.readLaterOld)];
+}
 async function addReadLater(items) {
   // 複数のタブから同時に来ても取りこぼさないよう、順に書く
   return serial(() => addReadLaterNow(items));
 }
 async function addReadLaterNow(items) {
-  const { readLater } = await store.get('readLater');
-  const list = readLater || [];
-  const have = new Set(list.map((x) => x.id));
+  const [list, old] = await readLaterLists();
+  const have = new Set(list.concat(old).map((x) => x.id));
   const now = Date.now();
   for (const it of items || []) {
     if (!it || !/^\d{1,25}$/.test(String(it.id)) || !/^[A-Za-z0-9_]{1,15}$/.test(String(it.h)) || have.has(String(it.id))) continue;
     have.add(String(it.id));
     list.unshift({ id: String(it.id), h: String(it.h).toLowerCase(), r: String(it.r || ''), t: now });
   }
+  if (list.length <= READ_LATER_NEW) {
+    await store.set({ readLater: list });
+    return { ok: true };
+  }
+  const moved = list.splice(READ_LATER_NEW / 2).concat(old);
   // あふれたら、話題・人だけで隠した投稿の古いものから消す（クリアして読みたいのは、ネタバレ語・断り書き・報告で隠したもの）
-  let over = list.length - READ_LATER_MAX;
-  for (let i = list.length - 1; i >= 0 && over > 0; i--) if (['related', 'author'].includes(list[i].r)) over -= list.splice(i, 1).length;
-  await store.set({ readLater: list.slice(0, READ_LATER_MAX) });
+  let over = READ_LATER_NEW + moved.length - READ_LATER_MAX;
+  for (let i = moved.length - 1; i >= 0 && over > 0; i--) if (['related', 'author'].includes(moved[i].r)) over -= moved.splice(i, 1).length;
+  if (over > 0) moved.length -= over;
+  await store.set({ readLater: list, readLaterOld: moved });
   return { ok: true };
 }
 
 const put = (o) => serial(() => store.set(o)).then(() => ({ ok: true }));
 const handlers = {
   readLater: (m) => addReadLater(m.items),
-  listReadLater: async () => ({ items: (await store.get('readLater')).readLater || [] }),
+  listReadLater: async () => ({ items: (await readLaterLists()).flat() }),
   removeReadLater: (m) => serial(async () => {
-    const { readLater } = await store.get('readLater');
-    const list = (readLater || []).filter((x) => (m.id ? x.id !== m.id : false));
-    await store.set({ readLater: list });
-    return { ok: true, count: list.length };
+    const keep = (x) => (m.id ? x.id !== m.id : false);
+    const [readLater, readLaterOld] = (await readLaterLists()).map((l) => l.filter(keep));
+    await store.set({ readLater, readLaterOld });
+    return { ok: true, count: readLater.length + readLaterOld.length };
   }),
   // 強さを見直す案内を閉じた（その節目までは二度と出さない）
   reviewSeen: (m) => serial(async () => {

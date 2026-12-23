@@ -566,3 +566,40 @@ test('更新のとき、返事をしないタブがあっても、ほかのタ�
   await h.settle();
   assert.deepEqual(done, [2], '返事のないタブ・眠っているタブ・もう動いているタブには差し込まない');
 });
+
+// 保存が変わると、前と後の中身が、開いている X のタブすべてに配られる。2,000 件をまるごと書き直すと、そのたびに X が止まる
+test('クリアしたら読む: 2,000 件まで控え、ふだん書き直すのは新しい分だけ。あふれたら、話題・人だけで隠した投稿の古いものから消す', async () => {
+  const before = Array.from({ length: 300 }, (_, i) => ({ id: String(900 - i), h: 'mae', r: i % 2 ? 'word' : 'related', t: 1 })); // 300 件までだった版の控え
+  const h = open({ data: { readLater: before }, server: () => OK });
+  const list = async () => plain((await h.send({ type: 'listReadLater' })).items);
+  assert.deepEqual((await list()).map((x) => x.id), before.map((x) => x.id), '前の版の控えは、そのまま読める');
+  const item = (id, r = 'word') => ({ id: String(id), h: 'hito', r });
+  // 増えた分は、新しい順に頭へ。前からある投稿は、2 回目に見ても増やさない
+  await h.send({ type: 'readLater', items: [item(1001), item(1002), item(900), item(601)] });
+  assert.deepEqual((await list()).slice(0, 3).map((x) => x.id), ['1002', '1001', '900']);
+  assert.equal((await list()).length, 302);
+  assert.ok(plain(h.data.readLater).length <= 200, 'よく書き直す分は 200 件まで');
+  let big = 0; // 古い分まで書き直した回数
+  h.chrome.storage.onChanged.addListener((ch) => (big += 'readLaterOld' in ch ? 1 : 0));
+  for (let i = 0; i < 1600; i += 10) await h.send({ type: 'readLater', items: Array.from({ length: 10 }, (_, k) => item(10000 + i + k)) });
+  assert.equal((await list()).length, 1902);
+  assert.ok(big <= 17, `古い分を書き直すのは、100 件たまるごと（${big} 回）`);
+  // あふれたら、話題だけで隠した古い投稿から消える。ネタバレ語で隠した投稿は残る
+  for (let i = 0; i < 300; i += 10) await h.send({ type: 'readLater', items: Array.from({ length: 10 }, (_, k) => item(20000 + i + k)) });
+  const now = await list();
+  assert.ok(now.length <= 2000 && now.length > 1890, `${now.length} 件`);
+  assert.equal(now.filter((x) => x.r === 'related').length, 0);
+  assert.ok(now.filter((x) => x.r === 'word').length === now.length && now.filter((x) => x.h === 'mae').length < 150, '話題の分がなくなってから、古いものが消える');
+  assert.equal(new Set(now.map((x) => x.id)).size, now.length, '同じ投稿は 1 つ');
+  // 1 件だけ消す（古い分からも）・全部消す
+  await h.send({ type: 'removeReadLater', id: now[now.length - 1].id });
+  assert.equal((await list()).length, now.length - 1);
+  assert.equal((await h.send({ type: 'removeReadLater' })).count, 0);
+  assert.equal((await list()).length, 0);
+});
+
+test('クリアしたら読む: 控えがこわれていても、続きから控える', async () => {
+  const h = open({ data: { readLater: 'x', readLaterOld: { a: 1 } }, server: () => OK });
+  await h.send({ type: 'readLater', items: [{ id: '5', h: 'hito', r: 'care' }] });
+  assert.deepEqual(plain((await h.send({ type: 'listReadLater' })).items).map((x) => x.id), ['5']);
+});
