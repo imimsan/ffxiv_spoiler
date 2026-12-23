@@ -135,7 +135,7 @@ export function wordRemoved(row, t) {
   return row.wrongs >= t.remove && row.wrongs * 2 >= row.adds;
 }
 
-function isPublished(row, t, kind) {
+export function isPublished(row, t, kind) {
   if (!row) return false;
   if (row.dev_removed) return false;
   if (row.dev) return true;
@@ -551,10 +551,16 @@ async function getAdminSummary(request, env) {
   });
 }
 
+// 外部の語リストを 1 回取り込む。もう配っている語かどうかは、配布リストと同じ決まりで見る
+async function importOnce(env, url, force = false) {
+  const t = await loadThresholds(env);
+  return runImport(env, { force, published: (row) => isPublished(row, t), rebuild: (e) => rebuildSnapshot(e, url) });
+}
+
 async function postAdminImport(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: 'unauthorized' }, 401);
   const force = new URL(request.url).searchParams.get('force') === '1';
-  const result = await runImport(env, { force, rebuild: (e) => rebuildSnapshot(e, request.url) });
+  const result = await importOnce(env, request.url, force);
   if (result.added) await purge(request.url, '/v1/entries');
   return json({ ok: true, ...result });
 }
@@ -562,7 +568,7 @@ async function postAdminImport(request, env) {
 export default {
   // 15 分ごとの取り込み。キャッシュは版番号が最大 30 秒で入れ替わるので、ここでは消さない
   async scheduled(event, env, ctx) {
-    const result = await runImport(env, { rebuild: (e) => rebuildSnapshot(e, null) });
+    const result = await importOnce(env, null);
     console.log('import', JSON.stringify(result));
   },
 

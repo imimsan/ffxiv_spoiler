@@ -178,6 +178,35 @@ test('取り込み: 配っている語・取り消した語は変えない・消
   assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM imports`).get().n, 2);
 });
 
+// みんなの登録で配っている語を開発者の登録に上げると、「間違い」の票では外せなくなる
+test('取り込み: みんなの登録でもう配っている語は、上げない。あとから「間違い」の票で外せる', async () => {
+  const e = env();
+  const db = e.DB.raw;
+  const add = db.prepare(`INSERT INTO entries (kind, value, adds, wrongs, held) VALUES ('spoiler', ?1, ?2, ?3, ?4)`);
+  add.run('モーグリノヒミツ', 2, 0, 0); // 2 人の登録で、配っている
+  add.run('シロイトビラ', 9, 5, 0); // 「間違い」は 5 票あるが、登録の半分に届かず、配っている
+  add.run('アオイトビラ', 1, 0, 0); // 確認待ち（人数が足りない）
+  add.run('クロイトビラ', 3, 0, 1); // 確認待ち（自動では配らない語として止めている）
+  const f = fakeFetch(file(['モーグリノヒミツ', 'シロイトビラ', 'アオイトビラ', 'クロイトビラ'].map((w) => [w, '30', '確定'])));
+  // 管理者 API と cron が使う道を、そのまま通す
+  const real = globalThis.fetch;
+  globalThis.fetch = f;
+  try {
+    const res = await worker.fetch(new Request('https://api.example/v1/admin/import', { method: 'POST', headers: { Authorization: 'Bearer secret' } }), e, { waitUntil() {} });
+    const r = await res.json();
+    assert.deepEqual([r.status, r.added, r.detail.existing], ['ok', 2, 2]);
+  } finally {
+    globalThis.fetch = real;
+  }
+  const dev = db.prepare(`SELECT value FROM entries WHERE dev = 1 ORDER BY value`).all().map((x) => x.value);
+  assert.deepEqual(dev, ['アオイトビラ', 'クロイトビラ']);
+  // 配っていた語は、5 人の「間違い」で、これまでどおり外れる
+  const { isPublished, thresholds } = await import('../server/src/index.js');
+  db.prepare(`UPDATE entries SET wrongs = 5 WHERE value = 'モーグリノヒミツ'`).run();
+  const row = db.prepare(`SELECT * FROM entries WHERE value = 'モーグリノヒミツ'`).get();
+  assert.equal(isPublished(row, thresholds(e)), false);
+});
+
 test('取り込み: 同じファイルなら何もしない。force で読み直す', async () => {
   const e = env();
   const body = file([['白銀のワンダラー', '120', '確定']]);

@@ -118,9 +118,10 @@ async function sha256Hex(text) {
 
 /**
  * 読んだ語を足す。配っている語・取り消した語には触らない（同じ種類で確認待ちの語だけ、開発者の登録に上げる）。
+ * published は、その行をもう配っているか（index.js の isPublished）。みんなの登録で配っている語まで上げると、「間違い」の票で外せなくなる
  * 戻り値: { added: [{ kind, value, count }], existing, overCap, everyday }
  */
-export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null, now = Date.now() } = {}) {
+export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null, now = Date.now(), published = () => false } = {}) {
   const added = [];
   let existing = 0;
   let overCap = 0;
@@ -129,7 +130,7 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
   // 1 語ずつ問い合わせない（無料プランでは 1 回の実行で 50 回までなので、44 語を超えると毎回失敗していた）
   const { results } = await db
     .prepare(
-      `SELECT kind, value, adds, wrongs, dev, dev_removed FROM entries
+      `SELECT kind, value, adds, wrongs, dev, dev_removed, held FROM entries
         WHERE kind IN ('spoiler', 'related') AND value IN (SELECT value FROM json_each(?1))`
     )
     .bind(JSON.stringify(entries.map((e) => e.value)))
@@ -140,7 +141,7 @@ export async function mergeEntries(db, entries, { maxPerRun = 30, updated = null
     const found = rows.get(e.value);
     // 「間違い」の票が多い語は、開発者の登録には上げない
     const waiting =
-      found && found.length === 1 && found[0].kind === e.kind && !found[0].dev && !found[0].dev_removed &&
+      found && found.length === 1 && found[0].kind === e.kind && !found[0].dev && !found[0].dev_removed && !published(found[0]) &&
       (!found[0].wrongs || found[0].wrongs * 2 < found[0].adds);
     if (found && !waiting) {
       existing += 1;
@@ -210,9 +211,9 @@ async function saveState(db, state) {
 
 /**
  * 1 回分の取り込み。cron と /v1/admin/import から呼ぶ。
- * rebuild は配布リストを作り直す関数（index.js の rebuildSnapshot）
+ * rebuild は配布リストを作り直す関数（index.js の rebuildSnapshot）、published はその行をもう配っているか（同 isPublished）
  */
-export async function runImport(env, { fetchImpl = fetch, rebuild, force = false, now = Date.now() } = {}) {
+export async function runImport(env, { fetchImpl = fetch, rebuild, published, force = false, now = Date.now() } = {}) {
   const s = importSettings(env);
   if (!s.fileId) return { status: 'disabled' };
   const db = env.DB;
@@ -246,7 +247,7 @@ export async function runImport(env, { fetchImpl = fetch, rebuild, force = false
   const parsed = parseKeywordFile(text, { minCount: s.minCount });
   if (!parsed.ok) return await done(parsed.error, { detail: { skipped: parsed.skipped } });
 
-  const merged = await mergeEntries(db, parsed.entries, { maxPerRun: s.maxPerRun, updated: parsed.updated, now });
+  const merged = await mergeEntries(db, parsed.entries, { maxPerRun: s.maxPerRun, updated: parsed.updated, now, published });
   // 足した語があるとき、または前の回で足したのに配布リストを作り直せずに終わっていたとき
   // （取り込んだ時刻が配布リストの版より新しい）は作り直す
   if (rebuild && (merged.added.length || (await publishPending(db)))) await rebuild(env);
