@@ -100,6 +100,7 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 > デベロッパー登録には Google の登録料（一度だけ 5 米ドル）がかかります。
 
 1. https://chrome.google.com/webstore/devconsole でデベロッパー登録をします。
+   - 先に、特許庁の J-PlatPat（無料）で「ネタバレよけ傘」「よけ傘」を引き、ソフトウェアの区分（第 9 類・第 42 類）に他人の登録がないことを確かめます。公開したあとに名前を変えるには、審査がもう一度要ります。
 2. 「新しいアイテム」から `dist/spoiler-umbrella-<版>.zip` を上げます。この時点ではまだ公開されません。拡張機能の ID が決まります。
 3. 決まった ID を `site/config.js` の `EXTENSION_ID` に入れます。ストアの URL は ID から自動で決まります。`STORE_PUBLIC` は、まだ `false` のままにします（審査中のストアのページは、ほかの人には開けません）。
 4. 手順 4 のコマンドで、サイトを公開し直します。
