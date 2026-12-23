@@ -1,5 +1,5 @@
 // 重さの試験: 拡張機能を読み込んだ本物の Chromium（headless）で、X に似せたタイムライン（300 件）を
-// CPU を 4 倍遅くして流し、拡張機能の処理の量を測る。予算を超えたら失敗にする。
+// CPU を遅くして流し、拡張機能の処理の量を測る。予算を超えたら失敗にする。
 //
 //   npm run perf                        # 30 秒スクロール × 3 回、60 秒メモリ
 //   PERF_SCROLL_SECONDS=60 PERF_MEMORY_SECONDS=600 npm run perf   # 長め（10 分）
@@ -21,6 +21,13 @@ const MEM_S = +(process.env.PERF_MEMORY_SECONDS || 60);
 const ROUNDS = Math.max(1, +(process.env.PERF_ROUNDS || 3));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// CPU を何倍遅くするかは、機械の速さに合わせて決める（calibrate）。PERF_CPU で決め打ちもできる。
+// 共有の CI 機は、速さが回ごとに違う。どれも 4 倍遅くしていたときは、遅い機械では、条件そのものが重くなっていた
+// （2026-12-23: 中身が同じでも、50ms を超えて延びた時間が 0.2% の回と 2.3% の回があった。拡張機能なしでも、長いコマが 0 回の機械と 78 回の機械があった）。
+// そこで、拡張機能なしの見本を流したときに、メインスレッドが動いている割合が BUSY_PCT になる倍率を、その場で測って決める
+const BUSY_PCT = +(process.env.PERF_BUSY || 26); // 速い CI 機で 4 倍遅くしたときと同じくらい（拡張機能なしなら、60 コマ/秒を保てる）
+let RATE = +(process.env.PERF_CPU || 0);
+
 // 予算（ここを超えたら失敗）
 const BUDGET = {
   judgePerNewPost: 1.02, // 新しい投稿 1 件あたりの判定（戻ってきた投稿は 0 回のはず）
@@ -35,6 +42,7 @@ const BUDGET = {
   droppedFramesPct: 5, // 落ちたフレームの、拡張機能なしより増えた分（描けたフレームに対する割合）
   heapGrowthMB: 3, // 長くスクロールしたときのメモリの増え方（前半と後半の差）
   framesVsBaselineMin: 0.8, // 描けたフレームの数（拡張機能なしの何倍以上）。描画が重いと減る
+  workPerPost: 1.4, // 投稿 1 件を足すたびの、メインスレッドの仕事の量（拡張機能なしの何倍まで）。50ms などの境目がないので、ぶれにくい
   blankPosts: 12, // 判定を待っていて、まだ描いていない投稿の数（1 秒ごとに数えた真ん中の値）。X が 1 度に足す 6 件の 2 回分まで
 };
 
@@ -74,6 +82,48 @@ async function readPerf(p) {
   });
 }
 
+// 見本のページを開く（x.com への通信は見本に差し替え、ほかは 503 を返す）
+const metrics = async (cdp) => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+const busyMs = async (cdp) => (await metrics(cdp)).TaskDuration * 1000;
+async function openMock(b) {
+  const p = await b.newPage();
+  await p.setRequestInterception(true);
+  p.on('request', (q) => {
+    if (q.url().startsWith('https://x.com/')) q.respond({ contentType: 'text/html; charset=utf-8', body: mockPage({ count: 300 }) });
+    else if (q.url().startsWith('data:')) q.continue();
+    else q.respond({ status: 503, body: '' });
+  });
+  const cdp = await p.createCDPSession();
+  await cdp.send('Performance.enable');
+  return [p, cdp];
+}
+
+async function calibrate() {
+  const b = await puppeteer.launch({ headless: true, args: ['--no-sandbox', ...OFFLINE_ARGS, '--window-size=1280,900'], defaultViewport: { width: 1280, height: 900 } });
+  try {
+    const [p, cdp] = await openMock(b);
+    await p.goto('https://x.com/home', { waitUntil: 'load' });
+    await sleep(1500);
+    await p.evaluate(() => __mock.startScroll());
+    await sleep(3000);
+    let rate = 3;
+    let share = 0;
+    for (let i = 0; i < 4; i++) {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+      await sleep(500);
+      const t = Date.now();
+      const b0 = await busyMs(cdp);
+      await sleep(3000);
+      share = ((await busyMs(cdp)) - b0) / (Date.now() - t) * 100;
+      rate = Math.min(10, Math.max(1, (rate * BUSY_PCT) / share));
+    }
+    console.log(`この機械では、CPU を ${rate.toFixed(2)} 倍遅くする（拡張機能なしの忙しさが ${BUSY_PCT}% になる倍率。最後に測った値は ${share.toFixed(1)}%）`);
+    return rate;
+  } finally {
+    await b.close();
+  }
+}
+
 async function run(withExtension, full) {
   const ext = withExtension ? prepare() : null;
   const args = ['--no-sandbox', ...OFFLINE_ARGS, '--window-size=1280,900'];
@@ -99,15 +149,8 @@ async function run(withExtension, full) {
       }, enc(['ヴァルド', 'ゼノリス', 'アルヴィナ'].map((v) => ({ v, kind: 'spoiler' }))), sharedList(), REAL);
       for (const t of b.targets()) if (t.type() === 'page' && t.url().includes('welcome')) await (await t.page()).close();
     }
-    const p = await b.newPage();
-    await p.setRequestInterception(true);
-    p.on('request', (q) => {
-      if (q.url().startsWith('https://x.com/')) q.respond({ contentType: 'text/html; charset=utf-8', body: mockPage({ count: 300 }) });
-      else if (q.url().startsWith('data:')) q.continue();
-      else q.respond({ status: 503, body: '' });
-    });
-    const cdp = await p.createCDPSession();
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: +(process.env.PERF_CPU || 4) });
+    const [p, cdp] = await openMock(b);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
     await cdp.send('HeapProfiler.enable');
     const heap = async () => {
       await cdp.send('HeapProfiler.collectGarbage');
@@ -127,6 +170,7 @@ async function run(withExtension, full) {
     // スクロール（X のテーマも途中で 2 回変える）
     await p.evaluate(() => { __mock.reset(); __mock.startScroll(); __mock.startLiving(); });
     const ts = Date.now();
+    const work0 = await busyMs(cdp);
     for (let s = 0; s < SCROLL_S; s++) {
       if (s === Math.floor(SCROLL_S / 3)) await p.evaluate(() => __mock.setTheme('dark'));
       if (s === Math.floor((2 * SCROLL_S) / 3)) await p.evaluate(() => __mock.setTheme('dim'));
@@ -134,12 +178,14 @@ async function run(withExtension, full) {
       if (ext) (r.blank = r.blank || []).push(await p.evaluate(() => document.querySelectorAll('article[data-testid="tweet"]:not([data-sf-done])').length));
     }
     const wall = Date.now() - ts;
+    const work = (await busyMs(cdp)) - work0;
     const M = await p.evaluate(() => ({ ...__mock }));
     r.frames = M.frames;
     r.droppedFrames = M.longFrames;
     r.longTasks = M.longTasks;
     r.loaf = Object.fromEntries(Object.entries(M.loaf || {}).map(([k, v]) => [k, Math.round(v)]));
     const added = M.added - m0.added;
+    r.workPerPost = +(work / added).toFixed(3);
     const newPosts = added - (M.returning - m0.returning);
     if (ext) {
       const P = await readPerf(p);
@@ -218,6 +264,7 @@ async function loadRealList() {
 
 async function main() {
   if (process.env.PERF_REAL_LIST) await loadRealList();
+  if (!RATE) RATE = await calibrate();
   const bases = [];
   const exts = [];
   let cur = null;
@@ -232,12 +279,15 @@ async function main() {
     frames: median(bases.map((x) => x.frames)),
     longFramesMs: median(bases.map(over50)),
     droppedFrames: median(bases.map((x) => x.droppedFrames)),
+    workPerPost: Math.min(...bases.map((x) => x.workPerPost)),
   };
-  // 機械の都合でぶれる値は、何回か流した真ん中の値を使う
+  // 機械の都合でぶれる値は、何回か流した真ん中の値を使う。仕事の量だけは、いちばん少なかった回どうしで比べる
+  // （ほかの仕事にじゃまされると増えるだけで、減ることはないため）
   const ext = {
     frames: median(exts.map((x) => x.frames)),
     longFramesMs: median(exts.map(over50)),
     droppedFrames: median(exts.map((x) => x.droppedFrames)),
+    workPerPost: Math.min(...exts.map((x) => x.workPerPost)),
     maxBatchMs: median(exts.map((x) => x.maxBatchMs)),
     extensionSharePct: median(exts.map((x) => x.extensionSharePct)),
     blankPosts: median(exts.map((x) => median(x.blank))),
@@ -249,6 +299,7 @@ async function main() {
     ['1 回のまとまりの最大', ext.maxBatchMs, BUDGET.maxBatchMs, 'ms'],
     ['8ms を超えたまとまりの割合', cur.over8Share, BUDGET.over8Share, ''],
     ['スクロール中の拡張機能の処理の割合', ext.extensionSharePct, BUDGET.extensionSharePct, '%'],
+    ['投稿 1 件あたりのメインスレッドの仕事（拡張機能なしの何倍か）', ext.workPerPost / base.workPerPost, BUDGET.workPerPost, '倍'],
     ['何もしないときの処理', cur.idleMsPerSec, BUDGET.idleMsPerSec, 'ms/秒'],
     ['タブが隠れているときの処理', cur.hiddenMsPerSec, BUDGET.hiddenMsPerSec, 'ms/秒'],
     ['監視の中での見た目の読み取り', cur.layoutReadsInObserver, BUDGET.layoutReadsInObserver, '回'],
@@ -264,13 +315,13 @@ async function main() {
   checks.push(['描けたフレーム（拡張機能なしとの比）', ext.frames / Math.max(1, base.frames), BUDGET.framesVsBaselineMin, '倍', 'min']);
   if (MEM_S > 0) checks.push(['長くスクロールしたときのメモリの増え方', cur.heapGrowthMB, BUDGET.heapGrowthMB, 'MB']);
   let ok = true;
-  console.log(`スクロール ${SCROLL_S} 秒 × ${ROUNDS} 回（あり・なしを交互）・メモリ ${MEM_S} 秒・CPU 4 倍遅く・投稿 300 件`);
+  console.log(`スクロール ${SCROLL_S} 秒 × ${ROUNDS} 回（あり・なしを交互）・メモリ ${MEM_S} 秒・CPU ${RATE.toFixed(2)} 倍遅く・投稿 300 件`);
   for (const [name, v, lim, unit, kind] of checks) {
     const pass = kind === 'min' ? v >= lim : v <= lim;
     if (!pass) ok = false;
     console.log(`${pass ? '○' : '×'} ${name}: ${(+v).toFixed(2)}${unit}（予算 ${lim}${unit} ${kind === 'min' ? '以上' : 'まで'}）`);
   }
-  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, droppedFrames: e.droppedFrames, longTasks: e.longTasks, loaf: e.loaf, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct, blank: e.blank })) }));
+  console.log(JSON.stringify({ baseline: bases, extension: exts.map((e, i) => (i === 0 ? e : { frames: e.frames, workPerPost: e.workPerPost, droppedFrames: e.droppedFrames, longTasks: e.longTasks, loaf: e.loaf, maxBatchMs: e.maxBatchMs, extensionSharePct: e.extensionSharePct, blank: e.blank })) }));
   if (cur.hiddenState !== 'hidden') console.log('注意: タブを隠せなかったので、隠れているときの値は当てにならない');
   process.exit(ok ? 0 : 1);
 }
