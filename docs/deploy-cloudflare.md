@@ -170,7 +170,7 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 1. Chrome で `chrome://extensions` を開き、右上の **デベロッパー モード** をオンにします。
 2. **パッケージ化されていない拡張機能を読み込む** を押し、このリポジトリの `extension` フォルダを選びます。
 3. 拡張機能のカードに出る **ID**（英小文字 32 文字）をコピーします。
-4. `site/config.js` の `EXTENSION_ID: 'REPLACE_WITH_EXTENSION_ID'` をその ID に置き換え、サイトを公開し直します。
+4. `site/config.js` の `EXTENSION_ID` をその ID にして、サイトを公開し直します（ストアの ID `gkmobfpmaaikceembihfiiodolkfhdkd` は、もう入れてあります）。
    ```sh
    npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
    ```

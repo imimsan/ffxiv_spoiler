@@ -52,7 +52,7 @@ function serveSite(extId) {
     const file = path.join(dir, path.normalize(p));
     if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
     let body = fs.readFileSync(file);
-    if (p === 'config.js') body = body.toString('utf8').replace('REPLACE_WITH_EXTENSION_ID', extId);
+    if (p === 'config.js') body = body.toString('utf8').replace(/EXTENSION_ID: '[^']*'/, `EXTENSION_ID: '${extId}'`);
     route.fulfill({ contentType: types[p.split('.').pop()] || 'application/octet-stream', body });
   };
 }

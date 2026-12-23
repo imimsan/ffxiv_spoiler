@@ -10,6 +10,8 @@
 
 ## 2. サーバーを最新のコードで公開し直す（無料）
 
+> 2026-12-23 に、main の 57ae27a で公開し直しました（データベースの更新 `0004_held.sql` も済み）。このあと `server/` を変えたときだけ、ここをやり直します。
+
 ```sh
 cd server
 npm install                         # wrangler を、同じ場所からの送りすぎを止めるしくみに対応した版にそろえる
@@ -53,7 +55,7 @@ cd server && npm run seed:remote
 
 ## 4. 登録サイトを公開する（無料）
 
-- 公開する前に、`site/privacy.html` の「連絡先」と `docs/store-listing.md` の「サポートの URL」にある【 】を、本当の内容に書き換えます（【 】のまま公開すると、書きかけの文がだれにでも見えます）。
+- 連絡先は、`site/privacy.html` と `site/guide.html` の「困ったとき」に X の @letsimim を載せてあります。変えるときは、この 2 か所と `docs/store-listing.md` を直します。
 
 ```sh
 cd server
@@ -95,15 +97,14 @@ npx wrangler pages deploy ../site --project-name ffxiv-spoiler --branch main
 
 - うまく動かない項目は、画面ごとスクリーンショットを送ってください。X の画面の見つけ方は、遠隔設定の `selectors` で直せます。拡張機能の更新は要りません。
 
-## 6. Chrome ウェブストアに提出する
+## 6. Chrome ウェブストアに、更新として出す
 
-> デベロッパー登録には Google の登録料（一度だけ 5 米ドル）がかかります。
+> 0.1.0 をもう公開しています（ID は `gkmobfpmaaikceembihfiiodolkfhdkd`）。新しい版は「更新」として上げます。ID・使っている人の設定・登録した語は、そのまま残ります。
 
-1. https://chrome.google.com/webstore/devconsole でデベロッパー登録をします。
-   - 先に、特許庁の J-PlatPat（無料）で「ネタバレよけ傘」「よけ傘」を引き、ソフトウェアの区分（第 9 類・第 42 類）に他人の登録がないことを確かめます。公開したあとに名前を変えるには、審査がもう一度要ります。
-2. 「新しいアイテム」から `dist/spoiler-umbrella-<版>.zip` を上げます。この時点ではまだ公開されません。拡張機能の ID が決まります。
-3. 決まった ID を `site/config.js` の `EXTENSION_ID` に入れます。ストアの URL は ID から自動で決まります。`STORE_PUBLIC` は、まだ `false` のままにします（審査中のストアのページは、ほかの人には開けません）。
-4. 手順 4 のコマンドで、サイトを公開し直します。
+1. 名前を広める前に、特許庁の J-PlatPat（無料）で「ネタバレよけ傘」「よけ傘」を引き、ソフトウェアの区分（第 9 類・第 42 類）に他人の登録がないことを確かめます。名前を変えるときも、審査がもう一度要ります。
+2. https://chrome.google.com/webstore/devconsole で「ネタバレよけ傘」を開き、「パッケージ」の「新しいパッケージをアップロード」から `dist/spoiler-umbrella-<版>.zip` を上げます。審査が通るまでは、前の版が公開されたままです。
+3. `site/config.js` の `EXTENSION_ID` は、ストアの ID を入れてあります。`STORE_PUBLIC` は、審査が通るまで `false` のままにします。
+4. 手順 4 のコマンドで、サイトを公開し直します（プライバシーポリシーが、新しい版の動きと合うようにするためです）。
 5. 掲載情報を `docs/store-listing.md` のとおりに入れます。入れるのは次のものです。
    - 名前、概要、説明、カテゴリ
    - 単一用途、権限の理由、データの使用
