@@ -8,7 +8,7 @@ const OUT = path.join(__dirname, '../../site/img');
 const og = ({ scene, fg, chip, l1, l2, sub, art, pos, fs = 88 }) => `<!doctype html><meta charset="utf-8"><style>${A.BASE}
   body{width:1200px;height:630px;position:relative;color:${fg};background:url(${A.SCENES[scene]}) ${pos}/cover}
   .veil{position:absolute;inset:0;background:${scene === 'dark' ? 'linear-gradient(90deg,rgba(11,15,42,.72),rgba(11,15,42,.12) 72%)' : 'linear-gradient(90deg,rgba(255,255,255,.62),rgba(255,255,255,.05) 72%)'}}
-  .copy{position:absolute;left:72px;top:74px;bottom:66px;display:flex;flex-direction:column}
+  .copy{position:absolute;left:72px;top:74px;bottom:122px;/* 左下には、X がページの題名を重ねる */display:flex;flex-direction:column}
   .chip{align-self:flex-start;display:flex;align-items:center;gap:12px;font-size:25px;font-weight:600;letter-spacing:.04em;padding:11px 24px;border-radius:99px;border:1.5px solid ${scene === 'dark' ? 'rgba(255,255,255,.4)' : 'rgba(27,35,64,.3)'};background:${scene === 'dark' ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.55)'}}
   h1{font-size:${fs}px;line-height:1.24;font-weight:500;letter-spacing:.01em;margin-top:44px;white-space:nowrap}h1 b{font-weight:700}
   .by{margin-top:auto;display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700}.by small{font-size:25px;font-weight:500;opacity:.86}

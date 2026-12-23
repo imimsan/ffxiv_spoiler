@@ -4,7 +4,7 @@
   const brand = window.SF_BRAND || {};
   document.querySelectorAll('[data-brand]').forEach((e) => (e.textContent = brand.name));
   document.querySelectorAll('[data-brand-en]').forEach((e) => (e.textContent = brand.nameEn || ''));
-  document.title = `ネタバレの雨は、傘の外で。 | ${brand.name}`;
+  document.title = `${brand.name} - FF14 8.0 のネタバレ防止（パソコンの X 用）`;
   const $ = (id) => document.getElementById(id);
 
   function el(tag, cls, text) {
