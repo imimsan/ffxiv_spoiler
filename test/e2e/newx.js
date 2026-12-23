@@ -80,6 +80,17 @@ const ready = (p) => p.waitForFunction(() => document.querySelectorAll('article[
     assert.deepEqual((await actions(p)).slice(0, 2), ['blurMedia', 'blurMedia'], '画像つきの 2 件にカバー');
     const cover = await p.$eval('article[data-sf-action="blurMedia"] [id$="-attachments"]', (m) => getComputedStyle(m, '::after').content);
     assert.match(cover, /ネタバレの可能性/, '画像にカバーがかかる');
+    // ホームは「フォロー中」で開き、おすすめユーザーの枠は出さない（新しい X には primaryColumn や UserCell の目印がない）
+    h.setFixture({ theme: 'dark', tweets: TWEETS, newX: true, extras: true });
+    const q = await h.ctx.newPage();
+    await q.goto('https://x.com/home');
+    await ready(q);
+    await q.waitForFunction(() => document.querySelectorAll('[role=tab]')[1].getAttribute('aria-selected') === 'true', null, { timeout: 4000 });
+    const shown = (id) => q.$eval(id, (e) => getComputedStyle(e).display !== 'none');
+    assert.equal(await shown('#reco-cell'), false, 'タイムラインの「おすすめユーザー」');
+    assert.equal(await shown('#reco-side'), false, '右の列の「おすすめユーザー」');
+    assert.equal(await shown('#keep-side'), true, 'ほかの枠は出したまま');
+
     console.log('OK: 新しい X の画面（見つける・判定・登録ですぐ隠れる・再読み込み・傘のボタンとメニュー・強さ 5 の画像カバー・ポップアップの数）');
     await p.close();
   } finally {

@@ -139,12 +139,12 @@ function page({ theme = 'light', tweets = DEFAULT_TWEETS, late = null, extras = 
   .box h2{font-size:20px;margin:0 0 8px}
   </style></head><body><div class="wrap">
   <nav class="nav" aria-label="メインのナビゲーション"><div>𝕏</div><div>ホーム</div><div>話題を検索</div><div>通知</div><div>${me ? `<a href="/${me}" ${newX ? 'aria-label="プロフィール"' : 'data-testid="AppTabBar_Profile_Link"'}>プロフィール</a>` : 'プロフィール'}</div></nav>
-  <main data-testid="primaryColumn">${extras ? `<div class="head" role="tablist"><a role="tab" aria-selected="true" href="#">おすすめ</a> <a role="tab" aria-selected="false" href="#">フォロー中</a></div>
+  <main${newX ? '' : ' data-testid="primaryColumn"'}>${extras ? `<div class="head" role="tablist"><a role="tab" aria-selected="true" href="#">おすすめ</a> <a role="tab" aria-selected="false" href="#">フォロー中</a></div>
     <div class="compose"><div data-testid="tweetTextarea_0_label"><div data-testid="tweetTextarea_0" contenteditable="true" role="textbox" style="min-height:40px;border:1px solid ${c.line};padding:8px"></div></div></div>` : '<div class="head">おすすめ</div>'}
-    <section id="tl">${newX ? `<div id="urt:home"><ul style="list-style:none;margin:0;padding:0">${tweets.map(one).join('')}</ul></div>` : tweets.map(one).join('')}${extras ? '<div data-testid="cellInnerDiv" id="reco-cell"><div data-testid="UserCell">おすすめユーザー: @ff_fan</div></div>' : ''}</section></main>
-  <div data-testid="sidebarColumn"><aside><div class="box"><h2>検索</h2></div>
+    <section id="tl">${newX ? `<div id="urt:home"><ul style="list-style:none;margin:0;padding:0">${tweets.map(one).join('')}</ul></div>` : tweets.map(one).join('')}${!extras ? '' : newX ? '<ul><li data-index="9" id="reco-cell"><div>おすすめユーザー <a href="/ff_fan">@ff_fan</a> <a href="/i/connect_people">さらに表示</a></div></li></ul>' : '<div data-testid="cellInnerDiv" id="reco-cell"><div data-testid="UserCell">おすすめユーザー: @ff_fan</div></div>'}</section></main>
+  <div${newX ? '' : ' data-testid="sidebarColumn"'}><aside><div class="box"><h2>検索</h2></div>
     <div class="box" aria-label="タイムライン: トレンド"><h2>いまどうしてる？</h2>
-      <div data-testid="trend">日本のトレンド<br><b>ヴァルド</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>${extras ? '<aside id="reco-side"><div class="box"><h2>おすすめユーザー</h2><div data-testid="UserCell">@ff_fan</div></div></aside>' : ''}</div>
+      <div data-testid="trend">日本のトレンド<br><b>ヴァルド</b></div><div data-testid="trend">ゲーム · トレンド<br><b>#FF14</b></div></div></aside>${!extras ? '' : newX ? '<aside><section id="reco-side"><div class="box"><h2>おすすめユーザー</h2><a href="/ff_fan">@ff_fan</a> <a href="/i/connect_people">さらに表示</a></div></section><section id="keep-side"><div class="box"><h2>プレミアムにサブスクライブ</h2></div></section></aside>' : '<aside id="reco-side"><div class="box"><h2>おすすめユーザー</h2><div data-testid="UserCell">@ff_fan</div></div></aside>'}</div>
   </div>
   ${extras ? `<script>document.querySelectorAll('[role=tab]').forEach(t=>t.addEventListener('click',e=>{e.preventDefault();document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',String(x===t)))}))</script>` : ''}
   ${late ? `<script>setTimeout(()=>document.getElementById('tl').insertAdjacentHTML('beforeend', ${JSON.stringify(one(late, 9))}), 600)</script>` : ''}

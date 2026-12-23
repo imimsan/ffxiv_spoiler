@@ -39,14 +39,23 @@
   // 投稿の中で、文字を読まないところ: 名前の行・アイコン・日時・操作の行（数字）・「…」などのボタン・自分で足した部品。
   // 人のページへのリンク（返信先・リポストした人の名前）も読まない。名前に話題の語がある人が流した投稿を、ぜんぶ隠さないように
   const QUIET = 'time, a[id$="-time"], [role="group"], [data-testid="Tweet-User-Avatar"], [data-post-avatar], [data-testid="socialContext"], [data-testid="caret"], .sf-ph, .sf-mediabar, .sf-revealbar, .sf-mcover, .sf-menu, .sf-menu-btn';
+  // 開いた投稿の中には、返信を書く欄もある（新しい X では form の中の data-composer）。自分が書いている文と、欄の下に出した案内は、投稿の文ではない。
+  // 読むと、返信に語を書いただけで、元の投稿ごと（書いている欄も）隠れる
+  const WRITING = '[data-composer], form:has(textarea, [contenteditable]), textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .sf-compose';
+  // 目印のない場所に描かれた「書いている文」は、欄に入っている文と同じかどうかで見分ける
+  const bare = (x) => SF.normalize(x).replace(/[^\p{L}\p{N}]+/gu, '');
+  function typedIn(article) {
+    const f = article.getElementsByTagName('textarea');
+    return f.length ? [...f].map((x) => bare(x.value)).filter(Boolean) : [];
+  }
   const PROFILE = /^\/[A-Za-z0-9_]{1,15}$/;
   const REPOSTED = /(?:リポスト(?:しました)?|reposted)$/i;
   let skipFor = null; // 目印（sel）が変わったときだけ作り直す
   let skip = '';
-  function restText(article, sel) {
+  function restText(article, sel, typed) {
     if (skipFor !== sel) {
       skipFor = sel;
-      skip = `${QUIET}, ${sel.user}, ${sel.text}, ${sel.card}`;
+      skip = `${QUIET}, ${WRITING}, ${sel.user}, ${sel.text}, ${sel.card}`;
     }
     let out = '';
     (function walk(n) {
@@ -65,7 +74,7 @@
       .replace(/@[A-Za-z0-9_]{1,15}/g, ' ')
       .split('\n')
       .map((l) => l.replace(/\s+/g, ' ').trim())
-      .filter((l) => l && !REPOSTED.test(l))
+      .filter((l) => l && !REPOSTED.test(l) && !typed.some((t) => t.includes(bare(l) || '\n')))
       .join('\n');
   }
   // 画像の置き場所の目印に当たらない絵（リンクのカード・記事の表紙）。画像の置き場（CDN）の道筋で見分けるので、画面の作りが変わっても効く
@@ -142,9 +151,14 @@
     const parts = [];
     const marks = []; // 同じ文に絵文字を足したもの
     // 旧・新の目印が同じ本文の外側と内側に当たったときは、外側だけを使う（同じ文を 2 回読まない）
+    const typed = typedIn(article);
     for (const el of article.querySelectorAll(sel.text)) {
       const outer = el.parentElement && el.parentElement.closest(sel.text);
       if (outer && article.contains(outer)) continue;
+      if (typed.length) {
+        const w = el.closest(WRITING);
+        if ((w && article.contains(w)) || typed.some((t) => t.includes(bare(el.textContent || '') || '\n'))) continue;
+      }
       parts.push(el.textContent || '');
       marks.push(withEmoji(el));
     }
@@ -157,7 +171,7 @@
     // 目印に当たらない部品（アンケート・記事・背景情報・新しい X のカードなど）の文字も読む。
     // 「読むところ」を並べると X が部品を足すたびに漏れるので、「読まないところ」だけを決める
     const base = id ? '' : SF.normalize(parts.join('\n')); // 投稿 ID がないときの目印に使う（票の数・残り時間などで変わらない分）
-    const rest = restText(article, sel);
+    const rest = restText(article, sel, typed);
     if (rest) parts.push(rest);
     const rawText = marks.concat(parts.slice(marks.length)).join('\n');
 

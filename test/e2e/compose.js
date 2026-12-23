@@ -36,6 +36,11 @@ const CASES = {
   'ホームの上の投稿欄': page(`<div>${body(field('いまどうしてる？', 'over'))}${tools('ポストする')}</div>`),
   '返信の窓（元の投稿が上にある）': page('', dialog(post('902', 'sora', 'おはよう') + body(field('返信をポスト', 'size')) + tools('返信'))),
   '返信の 1 行（アイコン・欄・ボタンが横並び）': page(`<div class="line"><div class="ava"></div>${field('返信をポスト', 'over')}<button class="send">返信</button></div>`),
+  // 開いた投稿の中にある、返信の欄（新しい X）。書いた語で、元の投稿ごと隠さない
+  '開いた投稿の中の返信の欄': ['/sora/status/902', page(`<article class="flex" id="focal"><div><a href="/sora">sora</a> <a href="/sora/status/902">午後1:00 · 2027年2月20日</a></div><div class="max-w-full whitespace-pre-wrap" dir="auto">おはよう</div>
+    <form><div data-composer="v1">${body(field('返信をポスト', 'over'))}${tools('返信')}</div></form></article>`)],
+  '開いた投稿の中の返信の欄（目印なし）': ['/sora/status/902', page(`<article class="flex" id="focal"><div><a href="/sora">sora</a> <a href="/sora/status/902">午後1:00 · 2027年2月20日</a></div><div class="max-w-full whitespace-pre-wrap" dir="auto">おはよう</div>
+    <div>${body(field('返信をポスト', 'over').replace('class="mirror"', 'class="mirror whitespace-pre-wrap"'))}${tools('返信')}</div></article>`)],
   '続きのポスト（欄が 2 つ）': page('', dialog(body(field('いまどうしてる？', 'size')) + body(field('別のポストを追加', 'size').replace('<textarea', '<textarea id="box"')) + tools('すべてポスト'))),
   '英語の画面': page('', dialog(body(field("What's happening?", 'size')) + tools('Post'))),
   '文字だけを書ける欄': page('', dialog(body(`<div class="grow"><div id="box" contenteditable="plaintext-only" aria-label="いまどうしてる？"></div></div>`) + tools('ポスト'))),
@@ -85,6 +90,9 @@ const text = (p) => p.evaluate(() => { const b = document.querySelector('#box, t
       await p.keyboard.type(`${V}がよかった`);
       await p.waitForSelector('.sf-compose', { timeout: 3000 }).catch(() => assert.fail(`${name}: 案内が出ない`));
       assert.ok(await readable(p), `${name}: 書いている文を隠さない`);
+      await p.waitForTimeout(400); // 案内を出したあとも、投稿を判定し直す
+      const act = await p.$eval('#focal', (e) => e.dataset.sfAction).catch(() => 'show');
+      assert.equal(act, 'show', `${name}: 返信に語を書いても、元の投稿は隠さない`);
       const at = await p.evaluate(() => {
         const r = (e) => e.getBoundingClientRect();
         const c = document.querySelector('.sf-compose');
@@ -123,6 +131,8 @@ const text = (p) => p.evaluate(() => { const b = document.querySelector('#box, t
       await p.keyboard.type(V);
       await p.waitForSelector('.sf-compose', { timeout: 3000 }).catch(() => assert.fail(`${name}: 次のポストでも聞く`));
       assert.ok(await p.$('#other[data-sf-stray]'), `${name}: ほかの人の文は隠れたまま`);
+      const focal = await p.$('#focal');
+      if (focal) assert.equal(await focal.getAttribute('data-sf-action'), 'show', `${name}: 返信に語を書いても、元の投稿は隠さない`);
       await p.close();
       console.log('  ✔', name);
     }

@@ -37,14 +37,15 @@
         'div:is([data-testid="sidebarColumn"] *):has(> [data-testid="news_sidebar"], > section [data-testid="trend"]), ' +
         // 新しい X: 右の列の箱と、話題を検索の 1 行ずつ
         'section:is(aside *):has(a[href^="/i/trending/"], a[href*="src=trend_click"]), li[data-index] [role="link"]:is([data-href^="/i/trending/"], [data-href^="/search?"])',
-      // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）
-      homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
+      // ホーム上部の「おすすめ」「フォロー中」タブ（仕様 2.21）。新しい X には primaryColumn の目印がない。どのタブかは、文字で見分ける
+      homeTabs: '[role="tablist"] [role="tab"]',
       // 投稿を書く欄（仕様 2.21）。新しい X では、目印のない textarea。ここに当たらなくても、「ポストする」のボタンと組になっている欄は、content.js が見つける
       compose:
         '[data-testid^="tweetTextarea_"][contenteditable="true"], :is(textarea, [contenteditable="true"]):is([aria-label="いまどうしてる？"], [placeholder="いまどうしてる？"], [aria-label="返信をポスト"], [placeholder="返信をポスト"], [aria-label^="What"][aria-label$="s happening?"], [aria-label="Post your reply"])',
       // 判定の届かない「おすすめユーザー」などの枠。ホームと話題を検索でだけ隠す（仕様 2.21）
+      // 新しい X には目印がないので、枠の「さらに表示」の行き先で見分ける
       recommend:
-        '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])',
+        '[data-testid="sidebarColumn"] aside:has([data-testid="UserCell"]), [data-testid="cellInnerDiv"]:has([data-testid="UserCell"]), section:is(aside *):has(a[href^="/i/connect_people"]), li[data-index]:has(a[href^="/i/connect_people"])',
       // 自分のプロフィールへのリンク（左の列）。自分の投稿を隠さないために、行き先の ID だけを見る
       me: '[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="プロフィール"], nav a[aria-label="Profile"]',
     }),
