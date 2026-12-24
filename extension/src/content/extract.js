@@ -130,8 +130,8 @@
     // 先頭の 1 人だけを見る。下の「返信先: @ID」などを、投稿者と取り違えないように
     const people = [...article.querySelectorAll('a[href^="/"]')].filter((a) => PROFILE.test(a.getAttribute('href')) && !inQuote(a, article) && !a.closest(`[data-testid="socialContext"], ${sel.text}, ${sel.card}`) && !REPOSTED.test((a.textContent || '').trim()));
     const top = people[0] && !/^@/.test((people[0].textContent || '').trim()) ? people[0].getAttribute('href').slice(1).toLowerCase() : null; // 「@…」は、名前ではなく「返信先: @ID」のほう
-    // 2 つが食い違うときは、リンクのほうを信じない（本文に目印がなく、本文の中の URL を拾ったことがある）
-    if (at && (!top || top === at.handle)) return at.handle;
+    // 2 つが食い違うときは、だれの投稿か分からないとする（本文の中の URL や、リポストした人の名前を拾ったことがある）
+    if (at) return !top || top === at.handle ? at.handle : null;
     if (!top) return null;
     const said = [...article.querySelectorAll('span, div, a')].find((n) => !n.firstElementChild && /^@[A-Za-z0-9_]{1,15}$/.test((n.textContent || '').trim()) && !inQuote(n, article) && !n.closest(`${sel.text}, ${sel.card}`));
     return said && said.textContent.trim().toLowerCase() === '@' + top ? top : null;
