@@ -202,6 +202,7 @@ test('ID を引用・本文・動画のリンクから借りたときは、そ�
   const cases = [
     [strip(page({ tweets: [{ ...base, quote }], me: 'Watashi', newX: true })), 'https://x.com/Watashi/status/900/quotes'],
     [strip(page({ tweets: [{ ...base, text: `${spoiler} <a href="/Watashi/status/900">x</a>` }], me: 'Watashi', newX: true })), 'https://x.com/Watashi/status/900'],
+    [strip(page({ tweets: [{ ...base, text: `${spoiler} <a href="/Watashi/status/900">x</a>` }], me: 'Watashi', newX: true })).replace('id="_r_0_-text"', ''), 'https://x.com/someone/status/901'],
     [video(noMark(page({ tweets: [base], me: 'Watashi', newX: true })).replace('id="_r_0_-time"', '')), 'https://x.com/someone/status/901'],
   ];
   for (const [html, url] of cases) {

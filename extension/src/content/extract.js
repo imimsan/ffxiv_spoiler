@@ -125,18 +125,16 @@
     // 1. この投稿を指す行き先（囲む要素・本文やカードの外のリンク・開いているページの URL）
     const wrap = article.parentElement && article.parentElement.closest('[data-href*="/status/"]');
     const paths = [wrap && wrap.getAttribute('data-href'), ...ownStatusLinks(article, sel).map((a) => a.getAttribute('href')), typeof location === 'undefined' ? '' : location.pathname];
-    for (const p of paths) {
-      const s = statusOf(p);
-      if (s && id && s.id === id) return s.handle;
-    }
+    const at = id ? paths.map(statusOf).find((s) => s && s.id === id) : null;
     // 2. いちばん上にある人へのリンクと、その人の「@ID」の文字がそろっているとき（投稿を指すリンクがどこにもない画面）。
     // 先頭の 1 人だけを見る。下の「返信先: @ID」などを、投稿者と取り違えないように
     const people = [...article.querySelectorAll('a[href^="/"]')].filter((a) => PROFILE.test(a.getAttribute('href')) && !inQuote(a, article) && !a.closest(`[data-testid="socialContext"], ${sel.text}, ${sel.card}`) && !REPOSTED.test((a.textContent || '').trim()));
-    if (!people.length) return null;
-    const who = people[0].getAttribute('href').slice(1).toLowerCase();
-    if (/^@/.test((people[0].textContent || '').trim())) return null; // 名前ではなく「返信先: @ID」のほう
+    const top = people[0] && !/^@/.test((people[0].textContent || '').trim()) ? people[0].getAttribute('href').slice(1).toLowerCase() : null; // 「@…」は、名前ではなく「返信先: @ID」のほう
+    // 2 つが食い違うときは、リンクのほうを信じない（本文に目印がなく、本文の中の URL を拾ったことがある）
+    if (at && (!top || top === at.handle)) return at.handle;
+    if (!top) return null;
     const said = [...article.querySelectorAll('span, div, a')].find((n) => !n.firstElementChild && /^@[A-Za-z0-9_]{1,15}$/.test((n.textContent || '').trim()) && !inQuote(n, article) && !n.closest(`${sel.text}, ${sel.card}`));
-    return said && said.textContent.trim().toLowerCase() === '@' + who ? who : null;
+    return said && said.textContent.trim().toLowerCase() === '@' + top ? top : null;
   }
   // 投稿の中で、この投稿を指しているリンク。引用・本文・カードの中（ほかの投稿の URL を書いただけのことがある）と、
   // 画像・動画（ほかの人の動画を使った投稿では、元の投稿を指す）は除く
