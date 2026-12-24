@@ -16,7 +16,8 @@
   function parseUser(el) {
     if (!el) return { handle: null, displayName: '' };
     const nameLink = el.querySelector('a[role="link"]') || el.querySelector('a');
-    const m = nameLink && /^\/([A-Za-z0-9_]{1,15})(?:$|[/?])/.exec(nameLink.getAttribute('href') || '');
+    // 人のページか、その人の投稿への行き先だけを見る（日時の行にある「/i/…」などを、人と取り違えないように）
+    const m = nameLink && /^\/(?!i\/)([A-Za-z0-9_]{1,15})(?:$|\?|\/status\/)/.exec(nameLink.getAttribute('href') || '');
     const linked = m ? m[1].toLowerCase() : null;
     let handle = null;
     for (const span of el.querySelectorAll('span')) {
@@ -112,6 +113,46 @@
     return c.textContent;
   }
 
+  // 「/ID/status/数字」を読む。「/i/status/…」「/i/web/status/…」は、だれの投稿か分からない
+  const STATUS = /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/status\/(\d+)/;
+  function statusOf(path) {
+    const m = STATUS.exec(path || '');
+    return m ? { handle: m[1].toLowerCase(), id: m[2] } : null;
+  }
+  // 名前の行に目印がないときの、投稿者の ID
+  // id: この投稿の ID。引用や本文のリンクから借りた ID なら null（引用された人を投稿者と取り違える）
+  function authorWithoutMark(article, sel, id) {
+    // 1. この投稿を指す行き先（囲む要素・本文やカードの外のリンク・開いているページの URL）
+    const wrap = article.parentElement && article.parentElement.closest('[data-href*="/status/"]');
+    const paths = [wrap && wrap.getAttribute('data-href'), ...ownStatusLinks(article, sel).map((a) => a.getAttribute('href')), typeof location === 'undefined' ? '' : location.pathname];
+    const at = id ? paths.map(statusOf).find((s) => s && s.id === id) : null;
+    // 2. いちばん上にある人へのリンクと、その人の「@ID」の文字がそろっているとき（投稿を指すリンクがどこにもない画面）。
+    // 先頭の 1 人だけを見る。下の「返信先: @ID」などを、投稿者と取り違えないように
+    const people = [...article.querySelectorAll('a[href^="/"]')].filter((a) => PROFILE.test(a.getAttribute('href')) && !inQuote(a, article) && !a.closest(`[data-testid="socialContext"], ${sel.text}, ${sel.card}`) && !REPOSTED.test((a.textContent || '').trim()));
+    const top = people[0] && !/^@/.test((people[0].textContent || '').trim()) ? people[0].getAttribute('href').slice(1).toLowerCase() : null; // 「@…」は、名前ではなく「返信先: @ID」のほう
+    // 2 つが食い違うときは、だれの投稿か分からないとする（本文の中の URL や、リポストした人の名前を拾ったことがある）
+    if (at) return !top || top === at.handle ? at.handle : null;
+    if (!top) return null;
+    const said = [...article.querySelectorAll('span, div, a')].find((n) => !n.firstElementChild && /^@[A-Za-z0-9_]{1,15}$/.test((n.textContent || '').trim()) && !inQuote(n, article) && !n.closest(`${sel.text}, ${sel.card}`));
+    return said && said.textContent.trim().toLowerCase() === '@' + top ? top : null;
+  }
+  // 投稿の中で、この投稿を指しているリンク。引用・本文・カードの中（ほかの投稿の URL を書いただけのことがある）と、
+  // 画像・動画（ほかの人の動画を使った投稿では、元の投稿を指す）は除く
+  function ownStatusLinks(article, sel) {
+    return [...article.querySelectorAll('a[href*="/status/"]')].filter((a) => {
+      const box = a.closest(`${sel.text}, ${sel.card}`);
+      return !inQuote(a, article) && !(box && article.contains(box)) && !/\/status\/\d+\/(?:photo|video)\b/.test(a.getAttribute('href'));
+    });
+  }
+  // 引用の枠らしい入れ子の article があるか。行き先が X の外だけなら、リンクのカード
+  function hasQuoteFrame(article) {
+    return [...article.querySelectorAll('article')].some((q) => {
+      const box = q.closest('[data-href]');
+      const to = [box && box !== article && article.contains(box) ? box.getAttribute('data-href') : null, ...[...q.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))].filter(Boolean);
+      return !to.length || to.some((h) => !/^https?:\/\/(?!(?:[a-z]+\.)?(?:x|twitter)\.com\/)/i.test(h));
+    });
+  }
+
   /**
    * 投稿 ID、本文、ハッシュタグ、投稿者（表示名・ID）、引用元、画像の有無を取り出す。
    * 本文は表記をそろえた（正規化した）ものを返す。
@@ -134,18 +175,30 @@
       }
     }
     let id = mainIds[0] || null;
+    let borrowed = false; // ほかの投稿のものかもしれない ID
     if (!id) {
       // 新しい X のタイムラインでは、投稿を囲む要素（data-href）にパーマリンクがある
       const wrap = article.parentElement && article.parentElement.closest('[data-href*="/status/"]');
       id = parseStatusId(wrap && wrap.getAttribute('data-href'));
     }
     if (!id) {
-      const links = [...article.querySelectorAll('a[href*="/status/"]')];
-      const a = links.find((x) => !inQuote(x, article)) || links[0];
+      const own = ownStatusLinks(article, sel)[0];
+      const a = own || article.querySelector('a[href*="/status/"]');
+      borrowed = !own;
       id = parseStatusId(a && a.getAttribute('href'));
     }
     // 引用の枠が見分けられないとき（目印が変わったときなど）は、これまでどおり 2 つ目の日時を引用元とする
-    const quotedId = quoteIds.find((q) => q !== id) || mainIds.find((m) => m !== id) || null;
+    let quotedId = quoteIds.find((q) => q !== id) || mainIds.find((m) => m !== id) || null;
+    // 引用の枠そのものが持つ行き先（新しい X の data-href）。枠の中の日時・名前に目印がないときに使う
+    let frame = null;
+    for (const n of article.querySelectorAll('[data-href*="/status/"]')) {
+      const s = statusOf(n.getAttribute('data-href'));
+      if (s && s.id !== id && (!quotedId || s.id === quotedId)) {
+        frame = s;
+        quotedId = s.id;
+        break;
+      }
+    }
 
     // 本文（ハッシュタグは本文内のリンクとして含まれる）＋リンクカードの文字
     const parts = [];
@@ -188,14 +241,17 @@
     }
     if (!main.handle && permaHref) {
       // 名前の行に目印がないとき（新しい X の詳細ページなど）: パーマリンク「/ID/status/数字」の ID
-      const m = /^\/([A-Za-z0-9_]{1,15})\/status\/\d+/.exec(permaHref);
-      if (m) main.handle = m[1].toLowerCase();
+      const s = statusOf(permaHref);
+      if (s) main.handle = s.handle;
     }
+    if (!main.handle) main.handle = authorWithoutMark(article, sel, borrowed ? null : id);
     const quoted = parseUser(inner[0] || outer[1]);
+    if (!quoted.handle && frame) quoted.handle = frame.handle;
 
     return {
       id,
       quotedId,
+      hasQuote: !!quotedId || hasQuoteFrame(article), // だれの投稿か読めない引用も含む
       rawText,
       base,
       text: SF.normalize(parts.join('\n')),

@@ -192,7 +192,8 @@
       if (m && host.isOpen(m[2])) return false;
       // 判定し直すのを待っている投稿（data-sf-done がない）でも、前の判定で決める。裏のタブでは、戻るまで判定し直さない
       const a = m && document.querySelector(`[data-sf-key="${m[2]}"][data-sf-action]`);
-      const mine = a && m[1].toLowerCase() === host.ctx().me && a.dataset.sfAction !== HIDE; // 自分の投稿は、語があっても隠さない
+      const me = host.ctx().me;
+      const mine = a && me && (m[1].toLowerCase() === me || a.dataset.sfH === me) && a.dataset.sfAction !== HIDE; // 自分の投稿は、語があっても隠さない
       if (words(real) && !mine) return true;
       if (!m) return false;
       if (a && (a.dataset.sfAction === HIDE || host.fresh(a))) return a.dataset.sfAction === HIDE;

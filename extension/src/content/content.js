@@ -191,19 +191,26 @@
   }
 
   // いま X を使っている本人の ID（左の列の「プロフィール」の行き先）。自分の投稿は隠さない（judge.js の isMine）。
-  // 見つかるまで、投稿を判定するたびに探す。ページ全体を見るので、見つからないあいだは間を倍ずつあける（0.5 秒から 30 秒まで。
+  // 見つかるまで、投稿を判定するたびと、間をおいて自分でも探す（投稿を開いたページでは、左の列があとから出たときに、判定し直す
+  // きっかけがなく、自分の投稿が隠れたまま残っていた。2026-12-24 の報告）。ページ全体を見るので、間をあける（0.5 秒、そのあとは 1 秒。
   // ログインしていないときや、窓がとても狭いときは、左の列がない）
   let me = null;
   let meNext = 0;
   let meWait = 500;
+  let meTimer = 0;
   function findMe() {
     const now = performance.now();
-    if (me || !ctx || now < meNext) return;
+    if (me || !ctx || now < meNext || document.hidden) return;
     meNext = now + meWait;
-    meWait = Math.min(meWait * 2, 30000);
     const a = document.querySelector(sel.me);
     const m = a && /^\/([A-Za-z0-9_]{1,15})$/.exec(a.getAttribute('href') || '');
-    if (!m) return;
+    if (!m) {
+      clearTimeout(meTimer);
+      meTimer = setTimeout(findMe, meWait + 20);
+      meWait = Math.min(meWait * 2, 1000);
+      return;
+    }
+    clearTimeout(meTimer);
     me = ctx.me = m[1].toLowerCase();
     rejudgeSome(new Set([me]), new Set());
   }
@@ -762,7 +769,7 @@
     // ID が読めない投稿（広告など）は、投稿者と本文で見分ける（本文だけだと、文のない広告がすべて同じ投稿になる）
     const key = info.id || textKey(`${info.handle || ''}|${info.base}`);
     // 本文や画像があとから描かれることがあるので、中身が変わったら判定し直す
-    const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId, info.repostedBy].join('|'));
+    const sig = textKey([info.text, info.hasMedia, info.handle, info.quotedHandle, info.quotedId, info.hasQuote, info.repostedBy].join('|'));
     // （中身が同じでも、X が投稿の中を作り直すと、カバー・帯・目印が一緒に消える。そのときは付け直す）
     const whole = article.dataset.sfKey !== key || intact(article);
     if (!whole && !mayRepair(article)) return;
@@ -812,9 +819,10 @@
     // 同じ投稿の判定は、中身が増えて強くなることはあっても、中身が消えて弱くなることはない。
     // X は隠した部分（リンクのカードなど）の中身を外すことがあり、そのたびに「出す」に戻すと、
     // 出す → X がカードを描く → 隠す → X がカードを外す…をくり返して、投稿がチカチカしていた。
-    // 弱めるのは、設定が変わったとき（gen が変わる）と、FF14 勢の登録などで控えを消したときだけ
-    if (before && before.sig !== sig && RANK[result.action] < RANK[before.action]) {
-      result = { action: before.action, reason: before.reason, matched: before.matched, again: before.again, stage: 'kept', related: result.related };
+    // 弱めるのは、設定が変わったとき（gen が変わる）と、FF14 勢の登録などで控えを消したとき、あとから自分の投稿だと分かったときだけ
+    // （ほかの人の投稿を引用した自分の投稿は別。X が引用の中身を外すと、自分の文だけに見えて、引用が見えてしまう）
+    if (before && before.sig !== sig && !(result.stage === 'mine' && (!before.other || info.quotedHandle)) && RANK[result.action] < RANK[before.action]) {
+      result = { action: before.action, reason: before.reason, matched: before.matched, again: before.again, other: before.other, stage: 'kept', related: result.related };
     }
     // 当て方が今と同じなら、付け直さない（中身の印だけ新しくする）。
     // 話題の語で隠した投稿に、ネタバレ語のあるカードがあとから付いたときは、カバーの理由も書き直す（理由を見て開くかを決めるため）。
@@ -867,6 +875,8 @@
     h: info.handle, qh: info.quotedHandle, rb: info.repostedBy, qid: info.quotedId,
     // 理由になった人。リポストで見た投稿を開くと、リポストした人は画面にいなくなる
     by: r.reason === SF.REASON.AUTHOR ? blamedAuthor(info) : null,
+    // ほかの人（か、だれか読めない人）の投稿を引用しているか
+    other: info.quotedHandle ? info.quotedHandle !== ctx.me : !!r.other || info.hasQuote,
   });
 
   // X は表示の部品を使い回すので、別の投稿になっていたら作り直す。判定し直しで探せるよう、投稿者と引用元を印にしておく
@@ -2417,7 +2427,7 @@
     titleObserver.disconnect();
     themeObserver.disconnect();
     [checkTimer, orphanTimer].forEach(clearInterval);
-    [reloadTimer, loadRetry, turnTimer, verifyTimer, metricsTimer, relatedTimer, laterTimer, toastTimer, followingTimer, composeTimer].forEach(clearTimeout);
+    [meTimer, reloadTimer, loadRetry, turnTimer, verifyTimer, metricsTimer, relatedTimer, laterTimer, toastTimer, followingTimer, composeTimer].forEach(clearTimeout);
     ctx = null;
     guard.stop();
     if (HL) for (const h of Object.values(HL)) h.clear();
